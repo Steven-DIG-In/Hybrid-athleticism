@@ -11,6 +11,9 @@ export type MaxOutcome =
 /**
  * Accept calls the action; decline writes nothing, by not having anything to call.
  * Lives outside the .tsx so that claim has a test.
+ *
+ * With no signal a Server Action rejects instead of returning a result. That is
+ * reported as a failure so the prompt stays open, not thrown to the error boundary.
  */
 export async function resolveMaxDecision(
     decision: MaxDecision,
@@ -18,6 +21,10 @@ export async function resolveMaxDecision(
     accept: (exercise: string, trainingMaxKg: number) => Promise<ActionResult<unknown>>,
 ): Promise<MaxOutcome> {
     if (decision === 'decline') return { status: 'declined' }
-    const result = await accept(suggestion.exercise, suggestion.suggestedKg)
-    return result.success ? { status: 'accepted' } : { status: 'failed', error: result.error }
+    try {
+        const result = await accept(suggestion.exercise, suggestion.suggestedKg)
+        return result.success ? { status: 'accepted' } : { status: 'failed', error: result.error }
+    } catch {
+        return { status: 'failed', error: 'No connection' }
+    }
 }

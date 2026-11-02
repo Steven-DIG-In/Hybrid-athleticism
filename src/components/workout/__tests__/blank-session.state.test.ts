@@ -7,6 +7,7 @@ import {
     localDateString,
     setsReducer,
     type LocalSet,
+    type SetAction,
 } from '../blank-session.state'
 
 const draft = { clientSetId: 'a', exerciseName: 'Squat', reps: 5, weightKg: 100, rir: 2 }
@@ -37,6 +38,55 @@ describe('setsReducer', () => {
 
     it('removes a set only when told', () => {
         expect(setsReducer([saved], { type: 'removed', clientSetId: 'a' })).toEqual([])
+    })
+
+    describe('with several sets', () => {
+        const other: LocalSet = { ...saved, clientSetId: 'b', exerciseName: 'Row', weightKg: 60 }
+
+        it('appends an added set after the existing ones', () => {
+            const out = setsReducer([saved, other], { type: 'add', set: { ...draft, clientSetId: 'c' } })
+            expect(out.map(s => [s.clientSetId, s.status])).toEqual([['a', 'saved'], ['b', 'saved'], ['c', 'saving']])
+            expect(out[0]).toBe(saved)
+            expect(out[1]).toBe(other)
+        })
+
+        it('saved changes only the target set', () => {
+            const saving: LocalSet = { ...saved, status: 'saving', exerciseName: 'squat' }
+            const out = setsReducer([saving, other], { type: 'saved', clientSetId: 'a', exerciseName: 'Squat' })
+            expect(out[0]).toMatchObject({ clientSetId: 'a', exerciseName: 'Squat', status: 'saved' })
+            expect(out[1]).toBe(other)
+        })
+
+        it('failed changes only the target set', () => {
+            const saving: LocalSet = { ...other, status: 'saving' }
+            const out = setsReducer([saved, saving], { type: 'failed', clientSetId: 'b', error: 'network' })
+            expect(out[0]).toBe(saved)
+            expect(out[1]).toEqual({ ...other, status: 'failed', error: 'network' })
+        })
+
+        it('retry changes only the target set, leaving another failed set failed', () => {
+            const failedA: LocalSet = { ...saved, status: 'failed', error: 'x' }
+            const failedB: LocalSet = { ...other, status: 'failed', error: 'y' }
+            const out = setsReducer([failedA, failedB], { type: 'retry', clientSetId: 'a' })
+            expect(out[0]).toMatchObject({ clientSetId: 'a', status: 'saving' })
+            expect(out[0].error).toBeUndefined()
+            expect(out[1]).toBe(failedB)
+        })
+
+        it('removed drops only the target set and keeps the order of the rest', () => {
+            const third: LocalSet = { ...saved, clientSetId: 'c' }
+            expect(setsReducer([saved, other, third], { type: 'removed', clientSetId: 'b' })).toEqual([saved, third])
+        })
+
+        it.each<[SetAction]>([
+            [{ type: 'saved', clientSetId: 'zzz', exerciseName: 'Squat' }],
+            [{ type: 'failed', clientSetId: 'zzz', error: 'network' }],
+            [{ type: 'retry', clientSetId: 'zzz' }],
+            [{ type: 'removed', clientSetId: 'zzz' }],
+        ])('leaves state unchanged for an unknown id (%j)', action => {
+            const state = [saved, other]
+            expect(setsReducer(state, action)).toEqual([saved, other])
+        })
     })
 })
 
@@ -70,6 +120,16 @@ describe('canEndSession', () => {
     it('blocks ending an empty session', () => {
         expect(canEndSession([]).ok).toBe(false)
     })
+
+    it.each<[string, LocalSet[]]>([
+        ['saved then failed', [saved, { ...saved, clientSetId: 'b', status: 'failed' }]],
+        ['saved then saving', [saved, { ...saved, clientSetId: 'b', status: 'saving' }]],
+        ['saving then saved', [{ ...saved, status: 'saving' }, { ...saved, clientSetId: 'b' }]],
+    ])('blocks ending when one set is unsaved and another is saved (%s)', (_label, sets) => {
+        const result = canEndSession(sets)
+        expect(result.ok).toBe(false)
+        expect(result).toHaveProperty('reason')
+    })
 })
 
 describe('filterSuggestions', () => {
@@ -91,5 +151,22 @@ describe('filterSuggestions', () => {
 describe('localDateString', () => {
     it('uses local calendar fields, not UTC', () => {
         expect(localDateString(new Date(2026, 10, 2, 0, 30))).toBe('2026-11-02')
+    })
+
+    // On a UTC or Lisbon host local and UTC dates agree, so the test above cannot
+    // tell a toISOString() implementation apart. Tokyo (UTC+9) puts local 00:30 on
+    // the previous UTC day, so a UTC implementation returns 2026-11-01 here.
+    it('still returns the local day when the host timezone is east of UTC', () => {
+        const original = process.env.TZ
+        process.env.TZ = 'Asia/Tokyo'
+        try {
+            const midnightLocal = new Date(2026, 10, 2, 0, 30)
+            // Precondition: the timezone change took effect in this worker.
+            expect(midnightLocal.toISOString()).toBe('2026-11-01T15:30:00.000Z')
+            expect(localDateString(midnightLocal)).toBe('2026-11-02')
+        } finally {
+            if (original === undefined) delete process.env.TZ
+            else process.env.TZ = original
+        }
     })
 })

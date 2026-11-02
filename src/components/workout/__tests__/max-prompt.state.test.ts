@@ -24,4 +24,12 @@ describe('resolveMaxDecision', () => {
         const accept = vi.fn(async () => ({ success: false as const, error: 'nope' }))
         expect(await resolveMaxDecision('accept', suggestion, accept)).toEqual({ status: 'failed', error: 'nope' })
     })
+
+    it('reports a rejected accept, such as a dropped connection, instead of throwing', async () => {
+        const accept = vi.fn().mockRejectedValue(new TypeError('Failed to fetch'))
+        await expect(resolveMaxDecision('accept', suggestion, accept)).resolves.toEqual({
+            status: 'failed', error: 'No connection',
+        })
+        expect(accept).toHaveBeenCalledExactlyOnceWith('Back Squat', 119)
+    })
 })
