@@ -1,5 +1,6 @@
 "use client"
 
+import type { ReactNode } from "react"
 import { Button } from "@/components/ui/button"
 import { TrendingUp, TrendingDown, Minus } from "lucide-react"
 import type { RecalibrationSummaryEntry } from "@/lib/actions/recalibrate-from-top-set.actions"
@@ -18,10 +19,13 @@ export function SessionSummary({
     entries,
     durationMinutes,
     onDone,
+    children,
 }: {
     entries: RecalibrationSummaryEntry[]
     durationMinutes: number
     onDone: () => void
+    /** Replaces the strength-signal section. Blank sessions never auto-update a max. */
+    children?: ReactNode
 }) {
     return (
         <div className="min-h-screen bg-black text-white flex flex-col">
@@ -36,7 +40,7 @@ export function SessionSummary({
                     {durationMinutes} min under the bar.
                 </p>
 
-                {entries.length === 0 ? (
+                {children ?? (entries.length === 0 ? (
                     <div className="border border-[#222222] bg-[#0a0a0a] p-5">
                         <p className="text-sm font-inter text-neutral-400">
                             No new strength signal this session.
@@ -121,7 +125,7 @@ export function SessionSummary({
                             })}
                         </div>
                     </>
-                )}
+                ))}
 
                 <Button
                     onClick={onDone}

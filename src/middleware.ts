@@ -4,7 +4,7 @@ import { NextResponse, type NextRequest } from 'next/server'
 /**
  * Middleware for session refresh, route protection, and onboarding enforcement.
  *
- * Protected routes: /dashboard/*, /onboarding/*, /workout/*, /coach/*, /profile/*
+ * Protected routes: /dashboard/*, /onboarding/*, /workout/*, /session/*, /coach/*, /profile/*
  * Public routes:    /, /login, /signup, /about, /pricing, etc.
  *
  * Onboarding gate:
@@ -50,7 +50,7 @@ export async function middleware(request: NextRequest) {
     const { pathname } = request.nextUrl
 
     // Protected route prefixes — must be authenticated to access
-    const protectedPrefixes = ['/dashboard', '/onboarding', '/workout', '/coach', '/profile', '/admin', '/data']
+    const protectedPrefixes = ['/dashboard', '/onboarding', '/workout', '/session', '/coach', '/profile', '/admin', '/data']
     const isProtectedRoute = protectedPrefixes.some((prefix) =>
         pathname.startsWith(prefix)
     )

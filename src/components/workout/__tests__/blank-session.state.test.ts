@@ -1,11 +1,18 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import {
+    NO_CONNECTION,
+    callAction,
+    canDeleteSet,
     canEndSession,
     filterSuggestions,
     fromServerSets,
     groupByMovement,
+    guardUnload,
+    hasUnsavedSets,
+    loggedRows,
     localDateString,
     setsReducer,
+    toggleRir,
     type LocalSet,
     type SetAction,
 } from '../blank-session.state'
@@ -168,5 +175,104 @@ describe('localDateString', () => {
             if (original === undefined) delete process.env.TZ
             else process.env.TZ = original
         }
+    })
+})
+
+describe('canDeleteSet', () => {
+    it.each<[LocalSet['status'], boolean]>([
+        ['saved', true],
+        // A failed insert may have landed with only the response lost, so it is
+        // deletable too, through the server (the logger never removes it locally).
+        ['failed', true],
+        // A delete racing the insert still in flight could orphan the row.
+        ['saving', false],
+    ])('%s -> %s', (status, expected) => {
+        expect(canDeleteSet({ ...saved, status })).toBe(expected)
+    })
+})
+
+describe('hasUnsavedSets', () => {
+    it('is false for no sets and for all saved', () => {
+        expect(hasUnsavedSets([])).toBe(false)
+        expect(hasUnsavedSets([saved, { ...saved, clientSetId: 'b' }])).toBe(false)
+    })
+
+    it.each<[LocalSet['status']]>([['saving'], ['failed']])('is true when any set is %s', status => {
+        expect(hasUnsavedSets([saved, { ...saved, clientSetId: 'b', status }])).toBe(true)
+    })
+})
+
+describe('guardUnload', () => {
+    function fakeWindow() {
+        const added: Array<[string, (e: BeforeUnloadEvent) => void]> = []
+        const removed: Array<[string, (e: BeforeUnloadEvent) => void]> = []
+        return {
+            added,
+            removed,
+            addEventListener: (type: string, fn: (e: BeforeUnloadEvent) => void) => { added.push([type, fn]) },
+            removeEventListener: (type: string, fn: (e: BeforeUnloadEvent) => void) => { removed.push([type, fn]) },
+        }
+    }
+
+    it('registers a beforeunload handler that asks the browser to confirm leaving', () => {
+        const win = fakeWindow()
+        guardUnload(win)
+        expect(win.added).toHaveLength(1)
+        const [type, handler] = win.added[0]
+        expect(type).toBe('beforeunload')
+
+        const event = { preventDefault: vi.fn(), returnValue: undefined as unknown }
+        handler(event as unknown as BeforeUnloadEvent)
+        expect(event.preventDefault).toHaveBeenCalledTimes(1)
+        // Setting returnValue is what triggers the prompt in browsers that ignore preventDefault.
+        expect(event.returnValue).toBe('')
+    })
+
+    it('removes exactly the handler it added, and nothing more', () => {
+        const win = fakeWindow()
+        const release = guardUnload(win)
+        expect(win.removed).toHaveLength(0)
+        release()
+        expect(win.removed).toEqual([win.added[0]])
+    })
+})
+
+describe('callAction', () => {
+    it('passes a returned result through untouched', async () => {
+        const ok = { success: true as const, data: 1 }
+        const bad = { success: false as const, error: 'nope' }
+        await expect(callAction(async () => ok)).resolves.toBe(ok)
+        await expect(callAction(async () => bad)).resolves.toBe(bad)
+    })
+
+    it('turns a rejected Server Action into a failure instead of throwing', async () => {
+        const result = await callAction(async () => { throw new TypeError('Failed to fetch') })
+        expect(result).toEqual({ success: false, error: NO_CONNECTION })
+    })
+})
+
+describe('loggedRows', () => {
+    const row = (actual_reps: number | null, logged_at: string | null) => ({ actual_reps, logged_at })
+
+    it('keeps only rows with both reps and a logged time', () => {
+        const kept = row(5, '2026-11-02T18:00:00Z')
+        expect(loggedRows([row(null, null), row(5, null), row(null, '2026-11-02T18:00:00Z'), kept])).toEqual([kept])
+    })
+
+    it('keeps a zero-rep row, since 0 is a value and not a gap', () => {
+        expect(loggedRows([row(0, '2026-11-02T18:00:00Z')])).toHaveLength(1)
+    })
+})
+
+describe('toggleRir', () => {
+    it('selects a value, switches to another, and clears on a second tap', () => {
+        expect(toggleRir(null, 2)).toBe(2)
+        expect(toggleRir(2, 3)).toBe(3)
+        expect(toggleRir(2, 2)).toBeNull()
+    })
+
+    it('treats RIR 0 as a real selection, not as empty', () => {
+        expect(toggleRir(null, 0)).toBe(0)
+        expect(toggleRir(0, 0)).toBeNull()
     })
 })

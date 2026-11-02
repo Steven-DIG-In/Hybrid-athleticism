@@ -1,3 +1,5 @@
+import type { ActionResult } from '@/lib/types/training.types'
+
 /**
  * Logger state for a blank session, kept out of the .tsx so Vitest can run it.
  * A set enters as 'saving' before the network is touched, so a failed save has
@@ -66,6 +68,19 @@ export function fromServerSets(rows: Array<{
         }))
 }
 
+/**
+ * Rows the athlete actually logged. This is the same test endBlankSession uses to
+ * decide what counts, so the screen and the saved session cannot disagree.
+ */
+export function loggedRows<T extends { actual_reps: number | null; logged_at: string | null }>(rows: T[]): T[] {
+    return rows.filter(r => r.actual_reps != null && r.logged_at != null)
+}
+
+/** RIR is optional, so tapping the selected value clears it. */
+export function toggleRir(current: number | null, picked: number): number | null {
+    return current === picked ? null : picked
+}
+
 export function groupByMovement(sets: LocalSet[]): Array<{ name: string; sets: LocalSet[] }> {
     const groups = new Map<string, LocalSet[]>()
     for (const s of sets) groups.set(s.exerciseName, [...(groups.get(s.exerciseName) ?? []), s])
@@ -79,6 +94,53 @@ export function canEndSession(sets: LocalSet[]): { ok: true } | { ok: false; rea
     }
     if (sets.length === 0) return { ok: false, reason: 'No sets logged. Add a set, or discard this session.' }
     return { ok: true }
+}
+
+/**
+ * A failed set is deletable: its insert may have reached the database with only the
+ * response lost, so the delete always goes to the server. A saving set is not, since
+ * a delete racing the insert still in flight could leave the row behind.
+ */
+export function canDeleteSet(set: LocalSet): boolean {
+    return set.status !== 'saving'
+}
+
+/** True while any set exists only on this screen, or is not confirmed saved. */
+export function hasUnsavedSets(sets: LocalSet[]): boolean {
+    return sets.some(s => s.status !== 'saved')
+}
+
+function warnBeforeUnload(event: BeforeUnloadEvent): void {
+    event.preventDefault()
+    // Legacy assignment: some browsers only prompt when returnValue is set.
+    event.returnValue = ''
+}
+
+/**
+ * Asks the browser to confirm before the tab closes or reloads. Returns the
+ * function that removes the guard. This only warns: a killed tab can still lose
+ * an unsaved set, because nothing is stored offline.
+ */
+export function guardUnload(
+    target: Pick<Window, 'addEventListener' | 'removeEventListener'>,
+): () => void {
+    target.addEventListener('beforeunload', warnBeforeUnload)
+    return () => target.removeEventListener('beforeunload', warnBeforeUnload)
+}
+
+export const NO_CONNECTION = 'No connection'
+
+/**
+ * With no signal a Server Action rejects instead of returning a result, and an
+ * unhandled rejection inside a transition lands in the error boundary. This turns
+ * it into the failure result every caller already handles.
+ */
+export async function callAction<T>(run: () => Promise<ActionResult<T>>): Promise<ActionResult<T>> {
+    try {
+        return await run()
+    } catch {
+        return { success: false, error: NO_CONNECTION }
+    }
 }
 
 /** Case-insensitive match over suggestions; an empty query shows the most recent. */
