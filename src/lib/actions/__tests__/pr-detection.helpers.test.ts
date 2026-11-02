@@ -1,0 +1,43 @@
+import { describe, expect, it, vi } from 'vitest'
+import { createFakeSupabase } from '@/lib/__tests__/helpers/fake-supabase'
+import { isWeightPR } from '../pr-detection.helpers'
+
+const prior = (weight: number | null, over: Record<string, unknown> = {}) => ({
+    id: `s-${weight}`, user_id: 'u1', exercise_name: 'Back Squat', actual_weight_kg: weight, ...over,
+})
+
+function check(rows: Record<string, unknown>[], weightKg: number | null, exercise = 'Back Squat') {
+    const fake = createFakeSupabase({ tables: { exercise_sets: rows } })
+    return { result: isWeightPR(fake.client as never, 'u1', exercise, weightKg) }
+}
+
+describe('isWeightPR', () => {
+    it('counts the first logged weight for a movement as a PR', async () => {
+        expect(await check([], 60).result).toBe(true)
+    })
+
+    it('counts a heavier weight as a PR and an equal or lighter one as not', async () => {
+        const rows = [prior(100), prior(90)]
+        expect(await check(rows, 102.5).result).toBe(true)
+        expect(await check(rows, 100).result).toBe(false)
+        expect(await check(rows, 80).result).toBe(false)
+    })
+
+    it('only compares the same movement and the same athlete', async () => {
+        const rows = [prior(200, { exercise_name: 'Deadlift' }), prior(200, { user_id: 'u2' })]
+        expect(await check(rows, 60).result).toBe(true)
+    })
+
+    it.each([[null], [0]])('never counts a bodyweight set (%s) as a PR, even with no history', async weight => {
+        expect(await check([], weight).result).toBe(false)
+    })
+
+    it('returns false and logs when the history read fails, rather than blocking the set', async () => {
+        const logged = vi.spyOn(console, 'error').mockImplementation(() => {})
+        const fake = createFakeSupabase({ tables: { exercise_sets: [] } })
+        fake.failNext('exercise_sets', 'select', { message: 'read failed' })
+        expect(await isWeightPR(fake.client as never, 'u1', 'Back Squat', 100)).toBe(false)
+        expect(logged).toHaveBeenCalledOnce()
+        logged.mockRestore()
+    })
+})

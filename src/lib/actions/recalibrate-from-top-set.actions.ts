@@ -77,7 +77,7 @@ export async function recalibrateFromTopSet(
     const { data: workout, error: workoutErr } = await supabase
         .from('workouts')
         .select(`
-            id, modality, microcycle_id, session_inventory_id,
+            id, modality, source, microcycle_id, session_inventory_id,
             exercise_sets (
                 id, exercise_name, set_number,
                 target_weight_kg, target_reps,
@@ -93,6 +93,8 @@ export async function recalibrateFromTopSet(
         return summary
     }
     if (!workout || workout.modality !== 'LIFTING') return summary
+    // Blank sessions never move a training max automatically: the athlete is asked.
+    if (workout.source === 'blank') return summary
 
     // Look up mesocycle_id + week_number from session_inventory (if linked)
     let mesocycleId: string | undefined
