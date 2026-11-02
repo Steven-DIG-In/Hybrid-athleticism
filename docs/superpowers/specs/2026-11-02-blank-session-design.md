@@ -157,3 +157,14 @@ Gate: `npm test`, `npm run lint`, `npm run build`.
 
 Live cardio logging, cardio timers, mixed sessions, exercise catalogue, league-table ranking, automatic Garmin sync,
 keep-alive ping (declined), editing a ranked session's score.
+
+## Changes made during implementation
+
+- End Protocol routes to `/session/[id]?rank=1`; that page owns the summary, ranking and max prompt, with suggestions computed server-side. `BlankSessionLogger` does not render `SessionSummary`.
+- `.zip` uploads holding one `.fit` are accepted (Garmin "Export Original"), via `fflate`.
+- Rest timer uses `suggestRestSeconds(reps, rir)`, not a fixed 90s.
+- Ranking history is same-sport for cardio, so programmed cardio (no sport recorded) is excluded.
+- Next-block strategy reads blank sessions from the previous block's start, capped at 8 weeks.
+- Blank workouts also carry a CHECK forbidding any block link.
+- `endurance-series.ts` is unchanged: blank cardio shows through `getEnduranceAnalytics`.
+- Recent Activity links blank sessions only.
