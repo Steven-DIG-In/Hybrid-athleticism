@@ -4,6 +4,7 @@
  */
 
 const MAX_REPS = 1000
+const MAX_RIR = 9
 const MAX_WEIGHT_KG = 9999.99 // exercise_sets.actual_weight_kg is NUMERIC(6,2)
 
 export interface AddBlankSetInput {
@@ -60,7 +61,7 @@ export function validateSetInput(input: AddBlankSetInput): string | null {
             return 'Weight is out of range'
         }
     }
-    if (input.rirActual != null && (input.rirActual < 0 || input.rirActual > 10)) {
+    if (input.rirActual != null && (!Number.isFinite(input.rirActual) || input.rirActual < 0 || input.rirActual > MAX_RIR)) {
         return 'RIR is out of range'
     }
     return null

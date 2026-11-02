@@ -5,6 +5,7 @@ import {
     isLocalDate,
     normalizeMovementName,
     parseNumberInput,
+    validateSetInput,
 } from '../blank-session.helpers'
 
 describe('parseNumberInput', () => {
@@ -25,6 +26,21 @@ describe('parseNumberInput', () => {
 
     it.each(['abc', '1,2,3', '6 2', '-5', '1e3'])('rejects %s', raw => {
         expect(parseNumberInput(raw)).toBe('invalid')
+    })
+})
+
+describe('validateSetInput', () => {
+    const input = {
+        clientSetId: 'c', workoutId: 'w', exerciseName: 'Squat', actualReps: 5,
+        actualWeightKg: 100, rirActual: 2, localDate: '2026-11-02',
+    }
+
+    it.each([0, 9, null])('accepts RIR %s', rirActual => {
+        expect(validateSetInput({ ...input, rirActual })).toBeNull()
+    })
+
+    it.each([9.5, 10, -1, NaN, Infinity, -Infinity])('rejects RIR %s', rirActual => {
+        expect(validateSetInput({ ...input, rirActual })).toBe('RIR is out of range')
     })
 })
 
