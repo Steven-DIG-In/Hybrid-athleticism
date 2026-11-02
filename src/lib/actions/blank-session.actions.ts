@@ -13,7 +13,7 @@ import { revalidatePath } from 'next/cache'
 import { createClient } from '@/lib/supabase/server'
 import type { ActionResult, WorkoutWithSets } from '@/lib/types/training.types'
 import type { ExerciseSet } from '@/lib/types/database.types'
-import { suggestMaxChanges, type MaxSuggestion } from '@/lib/training/max-suggestion'
+import type { CurrentMaxes } from '@/lib/training/max-suggestion'
 import { setTrainingMax, type TrainingMaxEntry } from './training-maxes.actions'
 import { isWeightPR } from './pr-detection.helpers'
 import {
@@ -226,19 +226,13 @@ export async function deleteBlankSet(
     return { success: true, data: null }
 }
 
-export interface EndBlankSessionResult {
-    durationMinutes: number
-    maxSuggestions: MaxSuggestion[]
-}
-
 /**
- * Saves the session as complete, then reads current maxes to build suggestions.
- * Suggestions are best-effort: a failed read must not undo a saved session.
- * A second call (double tap, retry) reports the saved session and changes nothing.
+ * Saves the session as complete. A second call (double tap, retry) changes nothing.
+ * The summary and any max prompt belong to /session/[id]; see blank-session.view.ts.
  */
 export async function endBlankSession(
     workoutId: string,
-): Promise<ActionResult<EndBlankSessionResult>> {
+): Promise<ActionResult<null>> {
     const auth = await getAuthed()
     if (!auth) return { success: false, error: 'Not authenticated' }
     const { supabase, userId } = auth
@@ -253,12 +247,7 @@ export async function endBlankSession(
     if (!workout || workout.source !== 'blank') {
         return { success: false, error: 'Blank session not found' }
     }
-    if (workout.is_completed) {
-        return {
-            success: true,
-            data: { durationMinutes: workout.actual_duration_minutes ?? 0, maxSuggestions: [] },
-        }
-    }
+    if (workout.is_completed) return { success: true, data: null }
 
     const sets = (workout.exercise_sets ?? []) as ExerciseSet[]
     const logged = sets.filter(s => s.actual_reps != null && s.logged_at != null)
@@ -286,24 +275,9 @@ export async function endBlankSession(
         .eq('is_completed', false)
     if (updateErr) return { success: false, error: updateErr.message }
 
-    let maxSuggestions: MaxSuggestion[] = []
-    const { data: profile, error: profileErr } = await supabase
-        .from('profiles')
-        .select('training_maxes')
-        .eq('id', userId)
-        .maybeSingle()
-    if (profileErr) {
-        console.error('[endBlankSession] training max read failed', profileErr)
-    } else {
-        maxSuggestions = suggestMaxChanges(
-            logged,
-            (profile?.training_maxes ?? {}) as Record<string, { trainingMaxKg: number }>,
-        )
-    }
-
     revalidatePath('/dashboard')
     revalidatePath('/data')
-    return { success: true, data: { durationMinutes: completion.durationMinutes, maxSuggestions } }
+    return { success: true, data: null }
 }
 
 /** Deletes an open blank session. A finished one is history and cannot be discarded. */
@@ -361,6 +335,21 @@ export async function getMovementSuggestions(): Promise<ActionResult<MovementSug
         suggestions.push({ name: row.exercise_name, muscleGroup: row.muscle_group })
     }
     return { success: true, data: suggestions }
+}
+
+/** Current maxes, for the prompt on a finished session. */
+export async function getCurrentMaxes(): Promise<ActionResult<CurrentMaxes>> {
+    const auth = await getAuthed()
+    if (!auth) return { success: false, error: 'Not authenticated' }
+
+    const { data, error } = await auth.supabase
+        .from('profiles')
+        .select('training_maxes')
+        .eq('id', auth.userId)
+        .maybeSingle()
+
+    if (error) return { success: false, error: error.message }
+    return { success: true, data: (data?.training_maxes ?? {}) as CurrentMaxes }
 }
 
 /**

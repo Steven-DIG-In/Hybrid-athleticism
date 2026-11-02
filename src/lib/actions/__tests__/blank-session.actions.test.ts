@@ -20,6 +20,7 @@ import {
     deleteBlankSet,
     discardBlankSession,
     endBlankSession,
+    getCurrentMaxes,
     getOpenBlankSession,
     startBlankSession,
 } from '../blank-session.actions'
@@ -251,10 +252,9 @@ describe('endBlankSession', () => {
         })
     })
 
-    it('NO TRAINING MAX WRITE: suggests a raise but changes nothing', async () => {
+    it('NO TRAINING MAX WRITE: a heavy set changes nothing', async () => {
         withSets({ back_squat: { trainingMaxKg: 100 } })
-        const res = await endBlankSession('b1')
-        expect(res.success && res.data.maxSuggestions).toHaveLength(1)
+        expect(await endBlankSession('b1')).toEqual({ success: true, data: null })
         expect(setTrainingMax).not.toHaveBeenCalled()
         expect(recalibrateFromTopSet).not.toHaveBeenCalled()
         expect(current.fake.wrote('profiles')).toBe(false)
@@ -306,15 +306,6 @@ describe('endBlankSession', () => {
         expect(await endBlankSession('b1')).toEqual({ success: false, error: 'write failed' })
     })
 
-    it('stays saved if the suggestion read fails', async () => {
-        vi.spyOn(console, 'error').mockImplementation(() => {})
-        withSets()
-        current.fake.failNext('profiles', 'select')
-        const res = await endBlankSession('b1')
-        expect(res.success && res.data.maxSuggestions).toEqual([])
-        expect(current.fake.rows('workouts')[0].is_completed).toBe(true)
-    })
-
     it('refuses a programmed workout', async () => {
         seed({ workouts: [{ ...openWorkout, source: 'programmed', microcycle_id: 'm1' }] })
         expect((await endBlankSession('b1')).success).toBe(false)
@@ -344,6 +335,23 @@ describe('discardBlankSession', () => {
         current.fake.failNext('exercise_sets', 'delete', { message: 'nope' })
         expect(await discardBlankSession('b1')).toEqual({ success: false, error: 'nope' })
         expect(current.fake.rows('workouts')).toHaveLength(1)
+    })
+})
+
+describe('getCurrentMaxes', () => {
+    it('reads the athlete maxes', async () => {
+        seed({ profiles: [{ id: 'u1', training_maxes: { back_squat: { trainingMaxKg: 100 } } }] })
+        expect(await getCurrentMaxes()).toEqual({ success: true, data: { back_squat: { trainingMaxKg: 100 } } })
+    })
+
+    it('reports a failed read, so the page can skip the prompt rather than break', async () => {
+        current.fake.failNext('profiles', 'select', { message: 'read failed' })
+        expect(await getCurrentMaxes()).toEqual({ success: false, error: 'read failed' })
+    })
+
+    it('refuses an unauthenticated caller', async () => {
+        seed({}, null)
+        expect(await getCurrentMaxes()).toEqual({ success: false, error: 'Not authenticated' })
     })
 })
 

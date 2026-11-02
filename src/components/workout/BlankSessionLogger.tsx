@@ -6,10 +6,7 @@ import { Trash2 } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { RIRSlider } from "@/components/ui/slider"
 import { RestTimer, suggestRestSeconds } from "@/components/workout/RestTimer"
-import { SessionSummary } from "@/components/workout/SessionSummary"
 import { MovementInput } from "@/components/workout/MovementInput"
-import { SessionRankingCard } from "@/components/workout/SessionRankingCard"
-import { MaxChangePrompt } from "@/components/workout/MaxChangePrompt"
 import {
     callAction,
     canDeleteSet,
@@ -28,7 +25,6 @@ import {
     deleteBlankSet,
     discardBlankSession,
     endBlankSession,
-    type EndBlankSessionResult,
 } from "@/lib/actions/blank-session.actions"
 import { parseNumberInput, type MovementSuggestion } from "@/lib/actions/blank-session.helpers"
 import type { ExerciseSet } from "@/lib/types/database.types"
@@ -51,7 +47,6 @@ export function BlankSessionLogger({
     const [rir, setRir] = useState<number | null>(null)
     const [restSeconds, setRestSeconds] = useState<number | null>(null)
     const [formError, setFormError] = useState<string | null>(null)
-    const [ended, setEnded] = useState<EndBlankSessionResult | null>(null)
     const [isPending, startTransition] = useTransition()
 
     // Nothing is stored offline, so an unsaved set lives only in this tab. Warn before the tab goes.
@@ -122,7 +117,9 @@ export function BlankSessionLogger({
         setFormError(null)
         startTransition(async () => {
             const result = await callAction(() => endBlankSession(workout.id))
-            if (result.success) setEnded(result.data)
+            // Not local state: the action's revalidate re-renders this page as finished,
+            // which unmounts this component. The page owns the summary.
+            if (result.success) router.replace(`/session/${workout.id}?rank=1`)
             else setFormError(`Could not end the session: ${result.error}`)
         })
     }
@@ -135,21 +132,6 @@ export function BlankSessionLogger({
             if (result.success) router.push("/dashboard")
             else setFormError(`Could not discard the session: ${result.error}`)
         })
-    }
-
-    if (ended) {
-        return (
-            <SessionSummary
-                entries={[]}
-                durationMinutes={ended.durationMinutes}
-                onDone={() => router.push("/dashboard")}
-            >
-                <div className="space-y-4">
-                    <SessionRankingCard workoutId={workout.id} initial={null} autoRank />
-                    <MaxChangePrompt suggestions={ended.maxSuggestions} />
-                </div>
-            </SessionSummary>
-        )
     }
 
     return (
