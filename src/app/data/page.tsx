@@ -2,6 +2,7 @@ import { AlertTriangle } from "lucide-react"
 import { getTrainingOverview, getHealthSnapshot, getTrainingAdherence } from "@/lib/actions/data.actions"
 import { TrainingOverview } from "@/components/data/TrainingOverview"
 import { HealthSnapshotTile } from "@/components/data/overview/HealthSnapshotTile"
+import { BlankSessionEntry } from "@/components/dashboard/BlankSessionEntry"
 
 export default async function DataPage() {
     const [trainingRes, healthRes, adherenceRes] = await Promise.all([
@@ -45,6 +46,19 @@ export default async function DataPage() {
                         Start a mesocycle to see your training data here.
                     </p>
                 </div>
+                <BlankSessionEntry />
+                {data.recentSessions.length > 0 && (
+                    <div className="mb-4">
+                        <h3 className="text-[10px] font-mono text-neutral-500 uppercase tracking-widest mb-2">Recent Activity</h3>
+                        <ul className="space-y-1">
+                            {data.recentSessions.map(s => (
+                                <li key={s.id} className="text-xs font-inter text-neutral-300">
+                                    {s.scheduledDate} · {s.name}{s.keyMetric ? ` · ${s.keyMetric}` : ""}
+                                </li>
+                            ))}
+                        </ul>
+                    </div>
+                )}
                 {healthTile}
             </div>
         )
@@ -52,6 +66,7 @@ export default async function DataPage() {
 
     return (
         <div className="animate-in fade-in duration-500">
+            <div className="px-4"><BlankSessionEntry /></div>
             <TrainingOverview data={data} adherence={adherence} healthTile={healthTile} />
         </div>
     )

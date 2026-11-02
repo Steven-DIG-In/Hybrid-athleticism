@@ -535,8 +535,6 @@ export function SessionPoolClient({ data, blockIsEmpty = false }: { data: Dashbo
             <TrainingDayList
                 trainingDays={data.trainingDays}
                 sessionPool={sessionPool}
-                mesocycleId={currentMesocycle?.id}
-                weekNumber={currentWeek?.week_number}
             />
 
             {/* Upcoming weeks: unallocated inventory */}
