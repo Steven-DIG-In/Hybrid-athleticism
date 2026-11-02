@@ -149,25 +149,32 @@ export function TrainingOverview({ data, adherence, healthTile }: TrainingOvervi
                             const Icon = MODALITY_ICONS[session.modality] ?? Activity
                             const colorClass = MODALITY_COLORS[session.modality] ?? 'text-neutral-400'
 
+                            const href = recentSessionHref(session)
+                            const row = (
+                                <>
+                                    <Icon className={`w-4 h-4 flex-shrink-0 ${colorClass}`} />
+                                    <div className="flex-1 min-w-0">
+                                        <p className="text-xs font-inter text-neutral-200 truncate">{session.name}</p>
+                                        <p className="text-[9px] font-mono text-neutral-600">
+                                            {format(new Date(session.completedAt), 'MMM d')}
+                                            {session.keyMetric && ` \u00B7 ${session.keyMetric}`}
+                                        </p>
+                                    </div>
+                                    <TrendingUp className="w-3 h-3 text-neutral-700 flex-shrink-0" />
+                                </>
+                            )
+
                             return (
                                 <motion.div
                                     key={session.id}
-                                    className="border-b border-[#151515] last:border-0"
+                                    className={`border-b border-[#151515] last:border-0 ${href ? '' : 'flex items-center gap-3 py-1.5'}`}
                                     initial={{ opacity: 0, x: -10 }}
                                     animate={{ opacity: 1, x: 0 }}
                                     transition={{ delay: i * 0.04 }}
                                 >
-                                    <Link href={recentSessionHref(session.id)} className="flex items-center gap-3 min-h-11 py-1.5">
-                                        <Icon className={`w-4 h-4 flex-shrink-0 ${colorClass}`} />
-                                        <div className="flex-1 min-w-0">
-                                            <p className="text-xs font-inter text-neutral-200 truncate">{session.name}</p>
-                                            <p className="text-[9px] font-mono text-neutral-600">
-                                                {format(new Date(session.completedAt), 'MMM d')}
-                                                {session.keyMetric && ` \u00B7 ${session.keyMetric}`}
-                                            </p>
-                                        </div>
-                                        <TrendingUp className="w-3 h-3 text-neutral-700 flex-shrink-0" />
-                                    </Link>
+                                    {href ? (
+                                        <Link href={href} className="flex items-center gap-3 min-h-11 py-1.5">{row}</Link>
+                                    ) : row}
                                 </motion.div>
                             )
                         })}

@@ -53,16 +53,22 @@ export default async function DataPage() {
                     <div className="mb-4">
                         <h3 className="text-[10px] font-mono text-neutral-500 uppercase tracking-widest mb-2">Recent Activity</h3>
                         <ul className="space-y-1">
-                            {data.recentSessions.map(s => (
-                                <li key={s.id}>
-                                    <Link
-                                        href={recentSessionHref(s.id)}
-                                        className="flex items-center min-h-11 text-xs font-inter text-neutral-300 hover:text-white"
-                                    >
-                                        {s.scheduledDate} · {s.name}{s.keyMetric ? ` · ${s.keyMetric}` : ""}
-                                    </Link>
-                                </li>
-                            ))}
+                            {data.recentSessions.map(s => {
+                                const label = `${s.scheduledDate} · ${s.name}${s.keyMetric ? ` · ${s.keyMetric}` : ""}`
+                                const href = recentSessionHref(s)
+                                return href ? (
+                                    <li key={s.id}>
+                                        <Link
+                                            href={href}
+                                            className="flex items-center min-h-11 text-xs font-inter text-neutral-300 hover:text-white"
+                                        >
+                                            {label}
+                                        </Link>
+                                    </li>
+                                ) : (
+                                    <li key={s.id} className="text-xs font-inter text-neutral-300">{label}</li>
+                                )
+                            })}
                         </ul>
                     </div>
                 )}

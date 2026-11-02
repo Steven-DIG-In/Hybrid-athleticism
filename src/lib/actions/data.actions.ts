@@ -36,6 +36,7 @@ const MODALITY_COLORS: Record<string, string> = {
 interface RecentWorkoutRow {
     id: string
     name: string
+    source: string
     modality: string
     scheduled_date: string
     completed_at: string
@@ -57,6 +58,7 @@ function toRecentSessions(rows: RecentWorkoutRow[]): RecentSession[] {
         return {
             id: w.id,
             name: w.name,
+            source: w.source,
             modality: w.modality,
             completedAt: w.completed_at,
             scheduledDate: w.scheduled_date,
@@ -86,7 +88,7 @@ export async function getTrainingOverview(): Promise<ActionResult<TrainingOvervi
         // Training between blocks still counts: blank sessions stay visible here.
         const { data: recent, error: recentErr } = await supabase
             .from('workouts')
-            .select('id, name, modality, scheduled_date, completed_at, actual_duration_minutes, exercise_sets(id)')
+            .select('id, name, source, modality, scheduled_date, completed_at, actual_duration_minutes, exercise_sets(id)')
             .eq('user_id', user.id)
             .eq('is_completed', true)
             .order('completed_at', { ascending: false })
@@ -134,7 +136,7 @@ export async function getTrainingOverview(): Promise<ActionResult<TrainingOvervi
         // Recent completed workouts (last 7)
         supabase
             .from('workouts')
-            .select('id, name, modality, scheduled_date, completed_at, actual_duration_minutes, exercise_sets(id)')
+            .select('id, name, source, modality, scheduled_date, completed_at, actual_duration_minutes, exercise_sets(id)')
             .eq('user_id', user.id)
             .eq('is_completed', true)
             .order('completed_at', { ascending: false })

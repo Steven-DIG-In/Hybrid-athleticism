@@ -89,6 +89,7 @@ describe('getTrainingOverview with blank sessions', () => {
         const res = await getTrainingOverview()
         if (!res.success) throw new Error(res.error)
         expect(res.data.recentSessions.map(s => s.id)).toEqual(['b1', 'b2'])
+        expect(res.data.recentSessions.every(s => s.source === 'blank')).toBe(true)
         expect(res.data.totalScheduled).toBe(1)
         expect(res.data.totalCompleted).toBe(0)
         expect(res.data.complianceRate).toBe(0)
@@ -100,6 +101,7 @@ describe('getTrainingOverview with blank sessions', () => {
         if (!res.success) throw new Error(res.error)
         expect(res.data.mesocycleName).toBeNull()
         expect(res.data.recentSessions.map(s => s.id)).toEqual(['b1', 'b2'])
+        expect(res.data.recentSessions.every(s => s.source === 'blank')).toBe(true)
     })
 
     it('surfaces a failed read when no block is active', async () => {

@@ -1,8 +1,8 @@
 /**
- * Recent Activity mixes programmed and blank sessions. /workout/<id> serves the first
- * and redirects the second to /session/<id>, so one link reaches both, including the
- * score retry on a blank session that was never ranked.
+ * Only a blank session links. /workout/<id> redirects it to /session/<id>, its summary
+ * and score retry. A finished programmed session would open the live WorkoutLogger,
+ * where End Workout re-runs completeWorkout and advances the block pointer again.
  */
-export function recentSessionHref(id: string): string {
-    return `/workout/${id}`
+export function recentSessionHref(session: { id: string; source: string }): string | null {
+    return session.source === 'blank' ? `/workout/${session.id}` : null
 }
