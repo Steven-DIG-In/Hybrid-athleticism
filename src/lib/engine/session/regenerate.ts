@@ -66,8 +66,9 @@ export async function regenerateSingleSession(
         if (existingWorkout.is_completed) {
             return { success: false, error: 'Cannot regenerate a completed workout' }
         }
-        // A blank session has no microcycle and was never generated. Without this,
-        // replace mode would delete it and fail to put anything back.
+        // Defence in depth: a blank session has no microcycle and was never generated,
+        // so refuse it here with a clear error. Without this guard a null microcycle_id
+        // would only fail later, as "Microcycle not found".
         if (existingWorkout.microcycle_id == null) {
             return { success: false, error: 'Blank sessions cannot be regenerated' }
         }

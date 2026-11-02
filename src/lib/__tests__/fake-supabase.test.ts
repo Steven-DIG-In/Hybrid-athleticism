@@ -77,3 +77,47 @@ describe('createFakeSupabase ORDER BY NULL placement', () => {
         expect(await ordered({ ascending: false, nullsFirst: false })).toEqual(['high', 'low', 'none'])
     })
 })
+
+describe('createFakeSupabase embedded-resource filters', () => {
+    const weeks = [
+        { id: 'active', mesocycles: { is_active: true } },
+        { id: 'inactive', mesocycles: { is_active: false } },
+        { id: 'orphan', mesocycles: null },
+        { id: 'bare' },
+    ]
+    const ids = async (q: PromiseLike<unknown>) =>
+        ((await q) as { data: Array<{ id: string }> }).data.map(r => r.id)
+
+    it('reads a dotted column from the embedded resource, as an !inner filter does', async () => {
+        const { client } = createFakeSupabase({ tables: { microcycles: weeks } })
+        expect(await ids(
+            client.from('microcycles').select('id, mesocycles!inner(is_active)').eq('mesocycles.is_active', true),
+        )).toEqual(['active'])
+    })
+
+    it('excludes rows with no embedded resource, for every operator', async () => {
+        const { client } = createFakeSupabase({ tables: { microcycles: weeks } })
+        expect(await ids(client.from('microcycles').select('id').neq('mesocycles.is_active', true))).toEqual(['inactive'])
+        expect(await ids(client.from('microcycles').select('id').in('mesocycles.is_active', [true, false]))).toEqual(['active', 'inactive'])
+        expect(await ids(client.from('microcycles').select('id').not('mesocycles.is_active', 'is', null))).toEqual(['active', 'inactive'])
+    })
+
+    it('matches a to-many embed when any element matches', async () => {
+        const { client } = createFakeSupabase({
+            tables: {
+                workouts: [
+                    { id: 'some', exercise_sets: [{ n: 1 }, { n: 5 }] },
+                    { id: 'none', exercise_sets: [{ n: 1 }] },
+                    { id: 'empty', exercise_sets: [] },
+                ],
+            },
+        })
+        expect(await ids(client.from('workouts').select('id').gte('exercise_sets.n', 5))).toEqual(['some'])
+    })
+
+    it('applies to deletes, so a dotted filter cannot widen them', async () => {
+        const fake = createFakeSupabase({ tables: { microcycles: weeks } })
+        await fake.client.from('microcycles').delete().eq('mesocycles.is_active', false)
+        expect(fake.rows('microcycles').map(r => r.id)).toEqual(['active', 'orphan', 'bare'])
+    })
+})

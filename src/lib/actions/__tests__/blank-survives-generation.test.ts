@@ -23,6 +23,7 @@ vi.mock('@/lib/engine/_shared/methodology-context', () => ({
     buildMethodologyContext: vi.fn(async () => undefined),
 }))
 
+import { SessionSchema, SingleSessionResponseSchema } from '@/lib/ai/schemas/programming'
 import { generateSessionPool } from '@/lib/engine/microcycle/generate-pool'
 import { deallocateAllSessions } from '@/lib/engine/scheduling/deallocate'
 import { regenerateBlockPlan } from '@/lib/engine/mesocycle/regenerate'
@@ -37,7 +38,7 @@ const meso = {
     id: 'm1', user_id: 'u1', name: 'Block', goal: 'STRENGTH', week_count: 4, is_active: true, ai_context_json: {},
 }
 const week1 = {
-    id: 'mc1', user_id: 'u1', mesocycle_id: 'm1', week_number: 1, start_date: today, end_date: plus(6),
+    id: 'mc1', user_id: 'u1', mesocycle_id: 'm1', week_number: 1, start_date: plus(-1), end_date: plus(5),
     is_deload: false, target_rir: 2, mesocycles: meso,
 }
 const openBlank = {
@@ -47,9 +48,23 @@ const openBlank = {
 const doneBlank = { ...openBlank, id: 'done-blank', is_completed: true }
 const stale = {
     id: 'stale', user_id: 'u1', source: 'programmed', microcycle_id: 'mc1', session_inventory_id: null,
-    modality: 'LIFTING', name: 'Stale', scheduled_date: today, is_completed: false, is_allocated: false,
+    modality: 'LIFTING', name: 'Stale', scheduled_date: plus(3), is_completed: false, is_allocated: true,
 }
 const blankSet = { id: 'bs', workout_id: 'open-blank', user_id: 'u1', exercise_name: 'Squat', actual_reps: 5 }
+
+// What the mocked model returns: one valid session, so every path persists something real.
+const generated = SessionSchema.parse({
+    name: 'Generated mobility', modality: 'MOBILITY', estimatedDurationMinutes: 20,
+    focusAreas: ['hips'], description: 'Hip openers and thoracic rotations.', coachNotes: null,
+})
+const singleSession = SingleSessionResponseSchema.parse({
+    session: generated, rationale: 'Fits the week without adding load.', fatigueNotes: null,
+})
+const sessionPool = {
+    weekNumber: 1, isDeloadWeek: false, sessions: [generated], weekRationale: 'Recovery emphasis for the week.',
+    volumeDistribution: { strengthPercent: 0, endurancePercent: 0, conditioningPercent: 0, mobilityPercent: 100 },
+    fatigueNotes: null,
+}
 
 function seed() {
     current.fake = createFakeSupabase({
@@ -82,43 +97,72 @@ beforeEach(() => {
     vi.spyOn(console, 'error').mockImplementation(() => {})
     vi.spyOn(console, 'warn').mockImplementation(() => {})
     vi.spyOn(console, 'log').mockImplementation(() => {})
-    generateStructuredResponse.mockResolvedValue({ success: true, data: { sessions: [] } })
+    generateStructuredResponse.mockImplementation(async ({ schema }) => ({
+        success: true,
+        data: schema === SingleSessionResponseSchema ? singleSession : sessionPool,
+        metadata: { model: 'test', attempts: 1, durationMs: 0 },
+    }))
     seed()
 })
 
+const workoutIds = () => current.fake.rows('workouts').map(w => w.id)
+const generatedRows = () => current.fake.rows('workouts').filter(w => w.name === generated.name)
+
+/** An allocated inventory session with its workout, so the inventory-aware delete really runs. */
+function addAllocatedInventorySession() {
+    current.fake.rows('session_inventory').push({
+        id: 'si1', user_id: 'u1', mesocycle_id: 'm1', week_number: 1, training_day: 1, scheduled_date: today,
+    })
+    current.fake.rows('workouts').push({ ...stale, id: 'linked', session_inventory_id: 'si1' })
+}
+
 describe('blank workouts survive generation', () => {
     it('generateSessionPool deletes the week but not blank rows', async () => {
-        await generateSessionPool('mc1')
-        expect(current.fake.rows('workouts').map(w => w.id)).not.toContain('stale')
+        const result = await generateSessionPool('mc1')
+        expect(result.success).toBe(true)
+        expect(workoutIds()).not.toContain('stale')
+        expect(generatedRows()).toHaveLength(1)
         expectBlankIntact()
     })
 
     it('generateWeekInventory (cleanOrphanWorkouts) removes stale rows, not blank ones', async () => {
-        await generateWeekInventory('mc1', { force: true })
-        expect(current.fake.rows('workouts').map(w => w.id)).not.toContain('stale')
+        const result = await generateWeekInventory('mc1', { force: true })
+        expect(result.success).toBe(true)
+        expect(workoutIds()).not.toContain('stale')
+        expect(current.fake.rows('session_inventory').map(r => r.name)).toEqual([generated.name])
+        // The temp workout from generation was converted and deleted by id; only the
+        // allocated copy remains.
+        expect(generatedRows().map(w => w.session_inventory_id != null)).toEqual([true])
         expectBlankIntact()
     })
 
     it('regenerateBlockPlan removes week-1 orphans, not blank rows', async () => {
-        await regenerateBlockPlan('m1')
-        expect(current.fake.rows('workouts').map(w => w.id)).not.toContain('stale')
+        const result = await regenerateBlockPlan('m1')
+        expect(result.success).toBe(true)
+        expect(workoutIds()).not.toContain('stale')
+        expect(current.fake.rows('session_inventory').map(r => r.name)).toEqual([generated.name])
         expectBlankIntact()
     })
 
     it('deallocateAllSessions resets the week, not blank rows', async () => {
-        await deallocateAllSessions('mc1')
-        expect(current.fake.rows('workouts').find(w => w.id === 'stale')?.is_allocated).toBe(false)
+        addAllocatedInventorySession()
+        const result = await deallocateAllSessions('mc1')
+        expect(result.success).toBe(true)
         expectBlankIntact()
+        // Inventory-aware path: the linked workout is deleted and its inventory row cleared.
+        expect(workoutIds()).not.toContain('linked')
+        expect(current.fake.rows('session_inventory').find(r => r.id === 'si1'))
+            .toMatchObject({ training_day: null, scheduled_date: null })
+        // Legacy path: a workout with no inventory row is reset to the week's start.
+        expect(current.fake.rows('workouts').find(w => w.id === 'stale'))
+            .toMatchObject({ is_allocated: false, scheduled_date: week1.start_date })
     })
 
     it('deallocateWeek leaves blank rows alone', async () => {
-        // An allocated inventory session with a linked workout, so the delete really runs.
-        current.fake.rows('session_inventory').push({
-            id: 'si1', user_id: 'u1', mesocycle_id: 'm1', week_number: 1, training_day: 1,
-        })
-        current.fake.rows('workouts').push({ ...stale, id: 'linked', session_inventory_id: 'si1' })
-        await deallocateWeek('m1', 1)
-        expect(current.fake.rows('workouts').map(w => w.id)).not.toContain('linked')
+        addAllocatedInventorySession()
+        const result = await deallocateWeek('m1', 1)
+        expect(result).toEqual({ success: true, data: { deallocated: 1 } })
+        expect(workoutIds()).not.toContain('linked')
         expectBlankIntact()
     })
 
@@ -132,8 +176,13 @@ describe('blank workouts survive generation', () => {
         expectBlankIntact()
     })
 
-    it('regenerateSingleSession in add mode leaves blank rows alone', async () => {
-        await regenerateSingleSession(null, 'LIFTING')
+    it('regenerateSingleSession in add mode adds a session and leaves blank rows alone', async () => {
+        const result = await regenerateSingleSession(null, 'mobility')
+        expect(result.success).toBe(true)
         expectBlankIntact()
+        expect(generateStructuredResponse).toHaveBeenCalledTimes(1)
+        expect(generatedRows()).toHaveLength(1)
+        expect(generatedRows()[0]).toMatchObject({ microcycle_id: 'mc1', is_completed: false })
+        expect(workoutIds()).toContain('stale')
     })
 })

@@ -5,6 +5,10 @@
  * and `.eq()` never match a NULL column, which is what keeps blank workouts out
  * of microcycle-scoped deletes.
  *
+ * A dotted filter column (`mesocycles.is_active`) is read from the embedded resource
+ * on the row, as PostgREST does for `!inner` joins. A to-many embed matches when any
+ * element does; a missing or empty embed matches nothing.
+ *
  * Not a test file: Vitest only collects *.test.ts.
  */
 
@@ -32,6 +36,15 @@ export function createFakeSupabase(options: FakeSupabaseOptions = {}) {
 
     const rowsOf = (table: string) => (tables[table] ??= [])
 
+    /** Values a filter on `col` compares: the column itself, or the embedded resource's column for `parent.col`. */
+    const valuesAt = (row: Row, col: string): any[] => {
+        const dot = col.indexOf('.')
+        if (dot === -1) return [row[col]]
+        const embedded = row[col.slice(0, dot)]
+        if (embedded == null) return [undefined]
+        return (Array.isArray(embedded) ? embedded : [embedded]).flatMap(e => valuesAt(e, col.slice(dot + 1)))
+    }
+
     const takeFailure = (table: string, op: Op) => {
         const i = failures.findIndex(f => f.table === table && f.op === op)
         return i === -1 ? null : failures.splice(i, 1)[0].error
@@ -53,6 +66,9 @@ export function createFakeSupabase(options: FakeSupabaseOptions = {}) {
         let max: number | null = null
         let head = false
         let wantCount = false
+
+        const where = (col: string, test: (value: any) => boolean) =>
+            preds.push(r => valuesAt(r, col).some(test))
 
         const withChildren = (row: Row) => {
             const out = { ...row }
@@ -152,20 +168,20 @@ export function createFakeSupabase(options: FakeSupabaseOptions = {}) {
             },
             update(p: unknown) { op = 'update'; payload = p; return chain },
             delete() { op = 'delete'; return chain },
-            eq(col: string, v: unknown) { preds.push(r => r[col] != null && r[col] === v); return chain },
-            neq(col: string, v: unknown) { preds.push(r => r[col] != null && r[col] !== v); return chain },
-            in(col: string, vs: unknown[]) { preds.push(r => r[col] != null && vs.includes(r[col])); return chain },
-            is(col: string, v: null) { preds.push(r => (r[col] ?? null) === v); return chain },
+            eq(col: string, v: unknown) { where(col, x => x != null && x === v); return chain },
+            neq(col: string, v: unknown) { where(col, x => x != null && x !== v); return chain },
+            in(col: string, vs: unknown[]) { where(col, x => x != null && vs.includes(x)); return chain },
+            is(col: string, v: null) { where(col, x => (x ?? null) === v); return chain },
             not(col: string, operator: string, v: unknown) {
                 if (operator !== 'is' || v !== null) throw new Error('fake supports not(col, "is", null) only')
-                preds.push(r => r[col] != null)
+                where(col, x => x != null)
                 return chain
             },
-            gte(col: string, v: any) { preds.push(r => r[col] != null && r[col] >= v); return chain },
-            lte(col: string, v: any) { preds.push(r => r[col] != null && r[col] <= v); return chain },
+            gte(col: string, v: any) { where(col, x => x != null && x >= v); return chain },
+            lte(col: string, v: any) { where(col, x => x != null && x <= v); return chain },
             ilike(col: string, pattern: string) {
                 const literal = pattern.replace(/\\([%_\\])/g, '$1').toLowerCase()
-                preds.push(r => typeof r[col] === 'string' && r[col].toLowerCase() === literal)
+                where(col, x => typeof x === 'string' && x.toLowerCase() === literal)
                 return chain
             },
             or() { throw new Error('fake does not support .or()') },
