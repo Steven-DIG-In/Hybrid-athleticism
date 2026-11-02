@@ -36,10 +36,44 @@ describe('createFakeSupabase NULL semantics', () => {
         expect(res.error.code).toBe('23505')
     })
 
+    it('refuses .or() rather than silently ignoring the filter', () => {
+        const { client } = createFakeSupabase({ tables: { workouts: rows } })
+        expect(() => client.from('workouts').select('id').or('microcycle_id.eq.m1')).toThrow(
+            'fake does not support .or()',
+        )
+    })
+
     it('fails the next matching operation once', async () => {
         const fake = createFakeSupabase({ tables: { workouts: rows } })
         fake.failNext('workouts', 'select', { message: 'down' })
         expect((await fake.client.from('workouts').select('id')).error.message).toBe('down')
         expect((await fake.client.from('workouts').select('id')).error).toBeNull()
+    })
+})
+
+describe('createFakeSupabase ORDER BY NULL placement', () => {
+    const data = [
+        { id: 'low', n: 1 },
+        { id: 'none', n: null },
+        { id: 'high', n: 3 },
+    ]
+    const ordered = async (opts?: { ascending?: boolean; nullsFirst?: boolean }) => {
+        const { client } = createFakeSupabase({ tables: { t: data } })
+        const res = (await client.from('t').select('id').order('n', opts)) as { data: Array<{ id: string }> }
+        return res.data.map(r => r.id)
+    }
+
+    it('ascending puts NULLs last by default, as Postgres does', async () => {
+        expect(await ordered()).toEqual(['low', 'high', 'none'])
+        expect(await ordered({ ascending: true })).toEqual(['low', 'high', 'none'])
+    })
+
+    it('descending puts NULLs first by default, as Postgres does', async () => {
+        expect(await ordered({ ascending: false })).toEqual(['none', 'high', 'low'])
+    })
+
+    it('honours nullsFirst in both directions', async () => {
+        expect(await ordered({ ascending: true, nullsFirst: true })).toEqual(['none', 'low', 'high'])
+        expect(await ordered({ ascending: false, nullsFirst: false })).toEqual(['high', 'low', 'none'])
     })
 })

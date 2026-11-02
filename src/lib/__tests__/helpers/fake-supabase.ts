@@ -49,7 +49,7 @@ export function createFakeSupabase(options: FakeSupabaseOptions = {}) {
         let payload: any = null
         let onConflict: string | null = null
         let columns = '*'
-        let orderBy: { col: string; asc: boolean } | null = null
+        let orderBy: { col: string; asc: boolean; nullsFirst: boolean } | null = null
         let max: number | null = null
         let head = false
         let wantCount = false
@@ -106,11 +106,15 @@ export function createFakeSupabase(options: FakeSupabaseOptions = {}) {
 
             let result = matched
             if (orderBy) {
-                const { col, asc } = orderBy
+                const { col, asc, nullsFirst } = orderBy
                 result = [...result].sort((a, b) => {
+                    const aNull = a[col] == null
+                    const bNull = b[col] == null
+                    if (aNull || bNull) {
+                        if (aNull && bNull) return 0
+                        return aNull === nullsFirst ? -1 : 1
+                    }
                     if (a[col] === b[col]) return 0
-                    if (a[col] == null) return 1
-                    if (b[col] == null) return -1
                     return (a[col] < b[col] ? -1 : 1) * (asc ? 1 : -1)
                 })
             }
@@ -164,9 +168,13 @@ export function createFakeSupabase(options: FakeSupabaseOptions = {}) {
                 preds.push(r => typeof r[col] === 'string' && r[col].toLowerCase() === literal)
                 return chain
             },
-            or() { return chain },
-            order(col: string, o?: { ascending?: boolean; referencedTable?: string }) {
-                if (!o?.referencedTable) orderBy = { col, asc: o?.ascending ?? true }
+            or() { throw new Error('fake does not support .or()') },
+            order(col: string, o?: { ascending?: boolean; nullsFirst?: boolean; referencedTable?: string }) {
+                if (!o?.referencedTable) {
+                    const asc = o?.ascending ?? true
+                    // Postgres default: NULLS LAST when ascending, NULLS FIRST when descending.
+                    orderBy = { col, asc, nullsFirst: o?.nullsFirst ?? !asc }
+                }
                 return chain
             },
             limit(n: number) { max = n; return chain },

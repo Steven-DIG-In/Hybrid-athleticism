@@ -1,6 +1,8 @@
 -- Blank sessions: off-programme training that counts as real history.
 -- A blank workout has no microcycle and no session_inventory row, so it can never
--- touch block progress. Programmed rows keep today's guarantee through the CHECK.
+-- touch block progress. Two CHECK constraints enforce this on workouts:
+--   workouts_programmed_has_microcycle  a programmed row keeps today's guarantee
+--   workouts_blank_has_no_block_link    a blank row carries neither block link
 --
 -- WRITTEN ONLY. Not applied to the live database: applying it is Steven's call.
 
@@ -15,6 +17,10 @@ ALTER TABLE public.workouts
 ALTER TABLE public.workouts
     ADD CONSTRAINT workouts_programmed_has_microcycle
         CHECK (source = 'blank' OR microcycle_id IS NOT NULL);
+
+ALTER TABLE public.workouts
+    ADD CONSTRAINT workouts_blank_has_no_block_link
+        CHECK (source <> 'blank' OR (microcycle_id IS NULL AND session_inventory_id IS NULL));
 
 -- getOpenBlankSession, /data windows and coach context all read blank rows by user.
 CREATE INDEX idx_workouts_user_blank

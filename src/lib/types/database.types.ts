@@ -2291,8 +2291,8 @@ export type Database = {
           score: number | null
           user_id: string
           verdict: string | null
-          workout_id: string
           week_fit: string | null
+          workout_id: string
         }
         Insert: {
           adjustment_recommended?: Json | null
@@ -2310,8 +2310,8 @@ export type Database = {
           score?: number | null
           user_id: string
           verdict?: string | null
-          workout_id: string
           week_fit?: string | null
+          workout_id: string
         }
         Update: {
           adjustment_recommended?: Json | null
@@ -2329,8 +2329,8 @@ export type Database = {
           score?: number | null
           user_id?: string
           verdict?: string | null
-          workout_id?: string
           week_fit?: string | null
+          workout_id?: string
         }
         Relationships: [
           {
