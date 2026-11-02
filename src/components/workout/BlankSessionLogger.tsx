@@ -95,7 +95,7 @@ export function BlankSessionLogger({
             rir,
         }
         dispatch({ type: "add", set })
-        setRestSeconds(suggestRestSeconds(null, null))
+        setRestSeconds(suggestRestSeconds(parsedReps, rir))
         void save(set)
     }
 
@@ -179,7 +179,7 @@ export function BlankSessionLogger({
                                 <li key={set.clientSetId} className="flex flex-wrap items-center gap-x-3 px-2 min-h-11">
                                     <span className="text-[11px] font-mono text-neutral-600 w-5">{i + 1}</span>
                                     <span className="flex-1 text-sm font-inter text-neutral-200">
-                                        {set.reps} × {set.weightKg ? `${set.weightKg} kg` : "BW"}
+                                        {set.reps} × {set.weightKg != null ? `${set.weightKg} kg` : "BW"}
                                         {set.rir != null ? ` · RIR ${set.rir}` : ""}
                                     </span>
                                     {set.status === "saving" && (
@@ -228,7 +228,7 @@ export function BlankSessionLogger({
                             onChange={(e) => setReps(e.target.value)}
                             placeholder="Reps"
                             aria-label="Reps"
-                            className="bg-[#111] border border-[#2a2a2a] px-3 h-12 text-base font-inter text-white focus:border-cyan-500/50 focus:outline-none"
+                            className="w-full min-w-0 bg-[#111] border border-[#2a2a2a] px-3 h-12 text-base font-inter text-white focus:border-cyan-500/50 focus:outline-none"
                         />
                         <input
                             inputMode="decimal"
@@ -236,7 +236,7 @@ export function BlankSessionLogger({
                             onChange={(e) => setWeight(e.target.value)}
                             placeholder="kg (empty = BW)"
                             aria-label="Weight in kilograms"
-                            className="bg-[#111] border border-[#2a2a2a] px-3 h-12 text-base font-inter text-white focus:border-cyan-500/50 focus:outline-none"
+                            className="w-full min-w-0 bg-[#111] border border-[#2a2a2a] px-3 h-12 text-base font-inter text-white focus:border-cyan-500/50 focus:outline-none"
                         />
                     </div>
                     {/* -1 selects nothing, so RIR stays optional; tapping the chosen value clears it. */}
@@ -247,7 +247,7 @@ export function BlankSessionLogger({
 
             <div className="fixed bottom-0 left-0 right-0 p-4 bg-gradient-to-t from-black via-black/90 to-transparent">
                 <div className="max-w-lg mx-auto flex gap-3">
-                    <Button onClick={addSet} className="flex-1 h-14">Add Set</Button>
+                    <Button onClick={addSet} disabled={isPending} className="flex-1 h-14">Add Set</Button>
                     <Button onClick={end} variant="outline" disabled={isPending} className="flex-1 h-14">
                         End Protocol
                     </Button>

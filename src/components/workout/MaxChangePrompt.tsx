@@ -10,8 +10,11 @@ import type { MaxSuggestion } from "@/lib/training/max-suggestion"
 export function MaxChangePrompt({ suggestions }: { suggestions: MaxSuggestion[] }) {
     const [outcomes, setOutcomes] = useState<Record<string, MaxOutcome>>({})
     const [isPending, startTransition] = useTransition()
+    // Which lift's Accept was tapped, so only that button reads "Updating…".
+    const [updating, setUpdating] = useState<string | null>(null)
 
     const decide = (decision: MaxDecision, suggestion: MaxSuggestion) => {
+        setUpdating(decision === "accept" ? suggestion.liftKey : null)
         startTransition(async () => {
             // Never rejects: a lost connection comes back as a failed outcome, shown below.
             const outcome = await resolveMaxDecision(decision, suggestion, acceptMaxChange)
@@ -49,7 +52,7 @@ export function MaxChangePrompt({ suggestions }: { suggestions: MaxSuggestion[] 
                         ) : (
                             <div className="flex gap-2 mt-2">
                                 <Button className="flex-1 h-11" disabled={isPending} onClick={() => decide("accept", s)}>
-                                    Accept
+                                    {isPending && updating === s.liftKey ? "Updating…" : "Accept"}
                                 </Button>
                                 <Button variant="outline" className="flex-1 h-11" disabled={isPending} onClick={() => decide("decline", s)}>
                                     Decline

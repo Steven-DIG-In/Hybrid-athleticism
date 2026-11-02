@@ -246,8 +246,36 @@ describe('callAction', () => {
     })
 
     it('turns a rejected Server Action into a failure instead of throwing', async () => {
-        const result = await callAction(async () => { throw new TypeError('Failed to fetch') })
-        expect(result).toEqual({ success: false, error: NO_CONNECTION })
+        const spy = vi.spyOn(console, 'error').mockImplementation(() => {})
+        try {
+            const result = await callAction(async () => { throw new TypeError('Failed to fetch') })
+            expect(result).toEqual({ success: false, error: NO_CONNECTION })
+        } finally {
+            spy.mockRestore()
+        }
+    })
+
+    it('logs the original error, so a failure that is not a dropped connection is not invisible', async () => {
+        const spy = vi.spyOn(console, 'error').mockImplementation(() => {})
+        try {
+            const original = new Error('Server Action not found')
+            await callAction(async () => { throw original })
+            expect(spy).toHaveBeenCalledTimes(1)
+            expect(spy.mock.calls[0]).toContain(original)
+        } finally {
+            spy.mockRestore()
+        }
+    })
+
+    it('does not log when the action returns a result, success or failure', async () => {
+        const spy = vi.spyOn(console, 'error').mockImplementation(() => {})
+        try {
+            await callAction(async () => ({ success: true as const, data: null }))
+            await callAction(async () => ({ success: false as const, error: 'nope' }))
+            expect(spy).not.toHaveBeenCalled()
+        } finally {
+            spy.mockRestore()
+        }
     })
 })
 

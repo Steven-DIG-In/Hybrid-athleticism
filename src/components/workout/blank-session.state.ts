@@ -138,7 +138,10 @@ export const NO_CONNECTION = 'No connection'
 export async function callAction<T>(run: () => Promise<ActionResult<T>>): Promise<ActionResult<T>> {
     try {
         return await run()
-    } catch {
+    } catch (err) {
+        // Reported as a dropped connection, but a rejection is not always one
+        // (a redeploy mid-session, a thrown server error), so keep the real cause.
+        console.error('[callAction] Server Action rejected', err)
         return { success: false, error: NO_CONNECTION }
     }
 }

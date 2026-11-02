@@ -100,9 +100,9 @@ export function CardioUpload() {
         <div className="space-y-4">
             <label className="flex items-center justify-center border border-dashed border-[#333333] h-32 text-sm font-inter text-neutral-300 cursor-pointer">
                 {isPending ? "Reading file…" : "Choose a .fit file"}
+                {/* No accept=".fit": iOS can grey out files with an unregistered extension. The server rejects non-FIT files with a clear message. */}
                 <input
                     type="file"
-                    accept=".fit"
                     className="hidden"
                     disabled={isPending}
                     onChange={(e) => {
