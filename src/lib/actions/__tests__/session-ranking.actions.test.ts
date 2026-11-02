@@ -62,6 +62,25 @@ describe('rankSession', () => {
         expect(current.fake.rows('session_assessments')[0]).toMatchObject({ overall_feeling: 'great', score: 8 })
     })
 
+    it("writes nothing for another athlete's session, and never calls the model", async () => {
+        const actual = await vi.importActual<typeof import('@/lib/ai/session-ranking')>('@/lib/ai/session-ranking')
+        loadRankingContext.mockImplementation(actual.loadRankingContext)
+        current.fake = createFakeSupabase({
+            userId: 'u2',
+            tables: {
+                workouts: [{
+                    id: 'b1', user_id: 'u1', name: 'Blank session', modality: 'LIFTING', source: 'blank',
+                    scheduled_date: '2026-11-02', is_completed: true,
+                }],
+                session_assessments: [],
+            },
+        })
+        expect(await rankSession('b1')).toEqual({ success: false, error: 'Session not found' })
+        expect(scoreSession).not.toHaveBeenCalled()
+        expect(current.fake.wrote('session_assessments')).toBe(false)
+        expect(current.fake.wrote('workouts')).toBe(false)
+    })
+
     it('refuses an unauthenticated caller', async () => {
         current.fake = createFakeSupabase({ userId: null })
         expect(await rankSession('b1')).toEqual({ success: false, error: 'Not authenticated' })

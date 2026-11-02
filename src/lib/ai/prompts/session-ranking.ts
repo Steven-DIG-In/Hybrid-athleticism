@@ -66,6 +66,7 @@ export function buildRankingSystemPrompt(): string {
 Scoring intent:
 - Judge the work done relative to what this athlete has recently done for the same movements or the same modality: load, volume, pace, heart rate cost, and effort reported.
 - If the history is thin, say so in the verdict and score conservatively around the middle. Never invent history.
+- The history supplied is limited to like-for-like sessions before this one: the same movements for lifting, the same sport for cardio. Nothing after the session date is included, and today's date is given only so you can tell how old the session is.
 - Use only the numbers supplied. If a measure is absent, do not guess it. If heart rate is absent, do not comment on heart rate.
 
 Verdict: one or two plain sentences on how the session compares, naming the specific measure that drove the score.
@@ -76,10 +77,10 @@ Respond with ONLY a JSON object:
 { "score": integer 1-10, "verdict": string, "weekFit": string or null }`
 }
 
-function pace(secPerKm: number): string {
-    const m = Math.floor(secPerKm / 60)
-    const s = Math.round(secPerKm % 60)
-    return `${m}:${String(s).padStart(2, '0')}/km`
+/** m:ss per km. Rounds the whole pace first so 359.6 reads 6:00, never 5:60. */
+export function formatPace(secPerKm: number): string {
+    const total = Math.round(secPerKm)
+    return `${Math.floor(total / 60)}:${String(total % 60).padStart(2, '0')}/km`
 }
 
 function setLine(s: RankedSet): string {
@@ -93,7 +94,7 @@ function cardioLines(c: RankedCardio): string[] {
         `  Sport: ${c.sport}`,
         `  Duration: ${c.durationMinutes.toFixed(0)} min`,
         `  Distance: ${c.distanceKm != null ? `${c.distanceKm} km` : 'not recorded'}`,
-        `  Pace: ${c.avgPaceSecPerKm != null ? pace(c.avgPaceSecPerKm) : 'not recorded'}`,
+        `  Pace: ${c.avgPaceSecPerKm != null ? formatPace(c.avgPaceSecPerKm) : 'not recorded'}`,
         c.avgHeartRateBpm != null
             ? `  Heart rate: avg ${c.avgHeartRateBpm}, max ${c.maxHeartRateBpm ?? '?'} bpm`
             : '  Heart rate: not recorded in this file',
@@ -107,7 +108,7 @@ export function buildRankingUserPrompt(ctx: RankingContext, now: Date = new Date
 
     const history = ctx.history.length > 0
         ? ctx.history.map(h => `  ${h.date} ${h.label}: ${h.detail}`).join('\n')
-        : '  None on record in the last 8 weeks.'
+        : '  No comparable sessions on record in the 8 weeks before this one.'
 
     const recovery = ctx.recovery
         ? `Garmin 7-day trends, last synced ${ctx.recovery.lastSynced}: sleep ${ctx.recovery.sleepTrend}, HRV ${ctx.recovery.hrvTrend}, resting HR ${ctx.recovery.restingHrTrend}.`
@@ -123,7 +124,7 @@ export function buildRankingUserPrompt(ctx: RankingContext, now: Date = new Date
 ${ctx.workoutName} [${ctx.modality}], off-programme
 ${body.join('\n')}
 
-── OWN HISTORY, LAST 8 WEEKS ──
+── OWN HISTORY, 8 WEEKS BEFORE THIS SESSION ──
 ${history}
 
 ── RECOVERY ──

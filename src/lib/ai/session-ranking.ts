@@ -4,12 +4,13 @@
  */
 
 import type { SupabaseClient } from '@supabase/supabase-js'
-import { subWeeks } from 'date-fns'
+import { differenceInCalendarDays, parseISO, subWeeks } from 'date-fns'
 import { generateStructuredResponse } from '@/lib/ai/client'
 import { SessionRankingSchema, type SessionRanking } from '@/lib/ai/schemas/session-ranking'
 import {
     buildRankingSystemPrompt,
     buildRankingUserPrompt,
+    formatPace,
     type ActiveBlockSummary,
     type HistoryLine,
     type RankedCardio,
@@ -21,6 +22,10 @@ import { garminSevenDayTrends } from '@/lib/analytics/health/garmin-trends'
 import type { ActionResult } from '@/lib/types/training.types'
 
 const HISTORY_WEEKS = 8
+/** Rows read before the same-sport filter, so deliberately larger than the history a prompt shows. */
+const CARDIO_HISTORY_LIMIT = 100
+/** Garmin trends are a rolling 7 days from now; they only describe the session if synced near its date. */
+const RECOVERY_TOLERANCE_DAYS = 2
 /** Single call on a page capped at 60s: one schema retry, no more. */
 const RANKING_MAX_RETRIES = 1
 const RANKING_MAX_TOKENS = 600
@@ -34,6 +39,21 @@ interface SetRow {
     rir_actual: number | null
     is_pr: boolean | null
     logged_at: string | null
+}
+
+const NOTHING_LOGGED = 'Nothing logged for this session, so there is nothing to score'
+
+interface RawActivity {
+    sport?: unknown
+    laps?: unknown
+}
+
+function rawOf(json: unknown): RawActivity {
+    return json != null && typeof json === 'object' ? (json as RawActivity) : {}
+}
+
+function sportOf(raw: RawActivity): string | null {
+    return typeof raw.sport === 'string' && raw.sport !== '' ? raw.sport : null
 }
 
 function summarizeSets(rows: SetRow[]): HistoryLine[] {
@@ -101,10 +121,17 @@ async function loadBlockSummary(
     }
 }
 
-async function loadRecovery(userId: string): Promise<RecoverySignals | null> {
+/**
+ * garminSevenDayTrends is always the 7 days up to now. For a back-dated session
+ * those trends describe a different week, so they are dropped unless they were
+ * last synced within a couple of days of the session.
+ */
+async function loadRecovery(userId: string, sessionDate: string): Promise<RecoverySignals | null> {
     try {
         const t = await garminSevenDayTrends(userId)
         if (!t.last_synced) return null
+        const gap = Math.abs(differenceInCalendarDays(parseISO(t.last_synced), parseISO(sessionDate)))
+        if (Number.isNaN(gap) || gap > RECOVERY_TOLERANCE_DAYS) return null
         return {
             lastSynced: t.last_synced,
             sleepTrend: t.sleep_trend,
@@ -124,18 +151,22 @@ export async function loadRankingContext(
 ): Promise<RankingContext> {
     const { data: workout, error } = await supabase
         .from('workouts')
-        .select('id, name, modality, scheduled_date, is_completed')
+        .select('id, name, modality, scheduled_date, is_completed, source')
         .eq('id', workoutId)
         .eq('user_id', userId)
         .maybeSingle()
     if (error) throw new Error(`Could not read session: ${error.message}`)
     if (!workout) throw new Error('Session not found')
+    // Scored against "off-programme" in the prompt, so a programmed session must never get here.
+    if (workout.source !== 'blank') throw new Error('Only off-programme sessions can be ranked')
     if (!workout.is_completed) throw new Error('Session is not finished')
     if (workout.modality !== 'LIFTING' && workout.modality !== 'CARDIO') {
         throw new Error(`Cannot rank a ${workout.modality} session`)
     }
 
+    // History is the 8 weeks up to the end of the session's own date, however long ago that was.
     const since = subWeeks(new Date(`${workout.scheduled_date}T00:00:00.000Z`), HISTORY_WEEKS).toISOString()
+    const until = `${workout.scheduled_date}T23:59:59.999Z`
     let sets: RankedSet[] = []
     let cardio: RankedCardio | null = null
     let history: HistoryLine[] = []
@@ -157,6 +188,7 @@ export async function loadRankingContext(
             rirActual: r.rir_actual,
             isPr: r.is_pr === true,
         }))
+        if (sets.length === 0) throw new Error(NOTHING_LOGGED)
 
         const names = [...new Set(sets.map(s => s.exerciseName))]
         const { data: past, error: pastErr } = await supabase
@@ -164,13 +196,15 @@ export async function loadRankingContext(
             .select('workout_id, exercise_name, set_number, actual_reps, actual_weight_kg, rir_actual, is_pr, logged_at')
             .eq('user_id', userId)
             .in('exercise_name', names)
+            .neq('workout_id', workoutId)
             .not('actual_reps', 'is', null)
             .gte('logged_at', since)
+            .lte('logged_at', until)
             .order('logged_at', { ascending: false })
             .limit(500)
         if (pastErr) throw new Error(`Could not read history: ${pastErr.message}`)
 
-        history = summarizeSets(((past ?? []) as SetRow[]).filter(r => r.workout_id !== workoutId))
+        history = summarizeSets((past ?? []) as SetRow[])
     } else {
         const { data: log, error: logErr } = await supabase
             .from('cardio_logs')
@@ -179,38 +213,42 @@ export async function loadRankingContext(
             .eq('user_id', userId)
             .maybeSingle()
         if (logErr) throw new Error(`Could not read cardio log: ${logErr.message}`)
-        if (log) {
-            const raw = (log.raw_data_json ?? {}) as { sport?: string; laps?: unknown[] }
-            cardio = {
-                sport: raw.sport ?? 'cardio',
-                durationMinutes: Number(log.duration_minutes),
-                distanceKm: log.distance_km != null ? Number(log.distance_km) : null,
-                avgPaceSecPerKm: log.avg_pace_sec_per_km != null ? Number(log.avg_pace_sec_per_km) : null,
-                avgHeartRateBpm: log.avg_heart_rate_bpm,
-                maxHeartRateBpm: log.max_heart_rate_bpm,
-                perceivedEffortRpe: log.perceived_effort_rpe != null ? Number(log.perceived_effort_rpe) : null,
-                lapCount: raw.laps?.length ?? 0,
-            }
+        if (!log) throw new Error(NOTHING_LOGGED)
+        const raw = rawOf(log.raw_data_json)
+        const sport = sportOf(raw) ?? 'cardio'
+        cardio = {
+            sport,
+            durationMinutes: Number(log.duration_minutes),
+            distanceKm: log.distance_km != null ? Number(log.distance_km) : null,
+            avgPaceSecPerKm: log.avg_pace_sec_per_km != null ? Number(log.avg_pace_sec_per_km) : null,
+            avgHeartRateBpm: log.avg_heart_rate_bpm,
+            maxHeartRateBpm: log.max_heart_rate_bpm,
+            perceivedEffortRpe: log.perceived_effort_rpe != null ? Number(log.perceived_effort_rpe) : null,
+            lapCount: Array.isArray(raw.laps) ? raw.laps.length : 0,
         }
 
         const { data: past, error: pastErr } = await supabase
             .from('cardio_logs')
-            .select('workout_id, logged_at, duration_minutes, distance_km, avg_pace_sec_per_km, avg_heart_rate_bpm')
+            .select('logged_at, duration_minutes, distance_km, avg_pace_sec_per_km, avg_heart_rate_bpm, raw_data_json')
             .eq('user_id', userId)
+            .neq('workout_id', workoutId)
             .gte('logged_at', since)
+            .lte('logged_at', until)
             .order('logged_at', { ascending: false })
-            .limit(50)
+            .limit(CARDIO_HISTORY_LIMIT)
         if (pastErr) throw new Error(`Could not read history: ${pastErr.message}`)
 
+        // Like for like: a ride or a row is not a run. Logs that never recorded a sport
+        // (programmed cardio) cannot be matched, so they are left out rather than guessed.
         history = (past ?? [])
-            .filter(p => p.workout_id !== workoutId)
+            .filter(p => sportOf(rawOf(p.raw_data_json)) === sport)
             .map(p => ({
                 date: String(p.logged_at).slice(0, 10),
-                label: 'Cardio',
+                label: sport,
                 detail: [
                     `${Number(p.duration_minutes).toFixed(0)} min`,
                     p.distance_km != null ? `${Number(p.distance_km)} km` : null,
-                    p.avg_pace_sec_per_km != null ? `${Math.round(Number(p.avg_pace_sec_per_km))} s/km` : null,
+                    p.avg_pace_sec_per_km != null ? formatPace(Number(p.avg_pace_sec_per_km)) : null,
                     p.avg_heart_rate_bpm != null ? `avg HR ${p.avg_heart_rate_bpm}` : null,
                 ].filter(Boolean).join(', '),
             }))
@@ -223,7 +261,7 @@ export async function loadRankingContext(
         sets,
         cardio,
         history,
-        recovery: await loadRecovery(userId),
+        recovery: await loadRecovery(userId, workout.scheduled_date),
         block: await loadBlockSummary(supabase, userId, workout.scheduled_date),
     }
 }
