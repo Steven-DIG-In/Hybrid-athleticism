@@ -65,7 +65,7 @@ export async function generateMesocycleProgram(
     }
 
     // Build athlete context
-    const ctxResult = await buildAthleteContext(user.id, mesocycleId, 1)
+    const ctxResult = await buildAthleteContext(user.id, mesocycleId, 1, { forBlockStrategy: true })
     if (!ctxResult.success) {
         return { success: false, error: ctxResult.error }
     }

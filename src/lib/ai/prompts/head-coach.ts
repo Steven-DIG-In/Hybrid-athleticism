@@ -9,7 +9,7 @@
  * 3. AdjustmentDirective (Pipeline B Step 3) — targeted modification orders
  */
 
-import { formatInjuries, formatRecentTraining } from './athlete-history'
+import { formatInjuries, formatRecentBlankSessions, formatRecentTraining } from './athlete-history'
 import {
     HYBRID_MEDIATOR_IDENTITY,
     TRAINING_PHILOSOPHY,
@@ -185,6 +185,12 @@ Missed sessions: ${r.missedSessions.length}
 
 The athlete has completed this block. It is more recent than any injury or recent-training entry recorded before ${r.block.endDate}: where they disagree, this block describes the athlete's current state — do not plan a return-to-training or re-introduction phase on the strength of older notes. Use this to inform domain emphasis and load — what worked, what didn't.`)
     }
+
+    // 1b. Off-programme work. The retrospective above counts prescribed sessions only
+    // (it reads by microcycle), so this is the part of the athlete's real load it
+    // cannot show. Set for first blocks too, which have no retrospective.
+    const offProgramme = formatRecentBlankSessions(ctx.recentBlankSessions ?? [], now, 'block')
+    if (offProgramme) carryoverSections.push(offProgramme.trimEnd())
 
     // 2. Athlete's stated reality (from reality-check) — only when the wizard didn't
     // capture availability itself; the wizard prefills from these notes, so its

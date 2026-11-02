@@ -28,7 +28,11 @@ import type { MethodologyContext } from '@/lib/ai/prompts/programming'
 import type { EnduranceMethodologyContext } from '@/lib/ai/prompts/endurance-coach'
 import { computeWeeklyLoadSummary } from '@/lib/scheduling/load-scoring'
 import { getAthleteState } from '@/lib/athlete/get-athlete-state'
-import { blankSessionsSince, loadRecentBlankSessions } from '@/lib/engine/_shared/recent-blank-sessions'
+import {
+    blankSessionsSince,
+    blankSessionsSinceBlockStart,
+    loadRecentBlankSessions,
+} from '@/lib/engine/_shared/recent-blank-sessions'
 import {
     calculate531Wave,
     resolveTrainingMaxForExercise,
@@ -92,6 +96,11 @@ export async function buildAthleteContext(
     weekNumber: number,
     options?: {
         includePreviousWeek?: boolean
+        /**
+         * Building the head coach's block strategy rather than a week: read
+         * off-programme work from the previous block's start, not the last 7 days.
+         */
+        forBlockStrategy?: boolean
     }
 ): Promise<ActionResult<AthleteContextPacket>> {
     const supabase = await createClient()
@@ -196,8 +205,12 @@ export async function buildAthleteContext(
     }
 
     // Outside the weekNumber > 1 guard below: week 1 of a new block still needs to
-    // know what the athlete did off-programme just before it.
-    ctx.recentBlankSessions = await loadRecentBlankSessions(userId, blankSessionsSince(microcycle?.start_date))
+    // know what the athlete did off-programme just before it. The block strategy
+    // looks further back: its week 1 starts today, so a week would see only a few days.
+    const blankSince = options?.forBlockStrategy
+        ? blankSessionsSinceBlockStart(latestBlockRetrospective?.block.startDate)
+        : blankSessionsSince(microcycle?.start_date)
+    ctx.recentBlankSessions = await loadRecentBlankSessions(userId, blankSince)
 
     // Load previous week data if requested
     if (options?.includePreviousWeek && weekNumber > 1) {

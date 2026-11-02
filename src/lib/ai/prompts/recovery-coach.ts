@@ -186,6 +186,8 @@ Peak Day Load: ${previousWeekLoadSummary.peakDayLoad.toFixed(1)}/10`
         ? allRir.reduce((sum, v) => sum + v, 0) / allRir.length
         : 0
 
+    // Off-programme work is rendered below, but this builder is only reached from
+    // runWeeklyRecoveryCheck's AI-fallback catch path, and that entry point has no caller yet.
     return `WEEKLY RECOVERY ASSESSMENT — Week ${ctx.weekNumber}
 
 ── CONTEXT ──
@@ -210,6 +212,6 @@ ${muscleStr}
 ── SESSION DETAILS ──
 ${sessionsStr}
 
-${formatRecentBlankSessions(ctx.recentBlankSessions ?? [], new Date()) ?? ''}
+${formatRecentBlankSessions(ctx.recentBlankSessions ?? [], new Date(), 'recovery') ?? ''}
 Analyze this training week and produce your GREEN / YELLOW / RED assessment. Be evidence-based — cite specific signals that drive your assessment. Return ONLY the JSON matching the schema.`
 }

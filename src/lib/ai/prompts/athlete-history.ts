@@ -61,6 +61,17 @@ export interface RecentBlankSession {
     score: number | null
 }
 
+/** Most sessions rendered into one prompt; older ones are counted, not listed. */
+export const MAX_BLANK_SESSIONS_SHOWN = 12
+/** Most movements rendered on one session's line; the rest are counted. */
+export const MAX_MOVEMENTS_PER_BLANK_SESSION = 6
+/** Names are typed by the athlete, so each is clipped to keep the prompt bounded. */
+const MAX_LABEL_CHARS = 60
+
+function clip(text: string): string {
+    return text.length > MAX_LABEL_CHARS ? `${text.slice(0, MAX_LABEL_CHARS - 1)}…` : text
+}
+
 /**
  * Whole days from a YYYY-MM-DD date to today's UTC date. A date-only string has no
  * zone, so counting through `daysAgo` would shift by a day with the server's local
@@ -72,32 +83,63 @@ function daysSinceDate(date: string, now: Date): number {
     return Math.max(0, Math.round((today - then) / 86_400_000))
 }
 
+function movementsDetail(movements: RecentBlankSession['movements']): string {
+    // Most work first, so what is cut is the least of the session.
+    const ranked = [...movements].sort((a, b) => b.sets - a.sets || b.totalReps - a.totalReps)
+    const parts = ranked
+        .slice(0, MAX_MOVEMENTS_PER_BLANK_SESSION)
+        .map(m => `${clip(m.name)} ${m.sets} sets, ${m.totalReps} reps${m.topWeightKg ? `, top ${m.topWeightKg}kg` : ''}`)
+    const hidden = ranked.length - parts.length
+    if (hidden > 0) parts.push(`+${hidden} more movement${hidden === 1 ? '' : 's'}`)
+    return parts.join('; ')
+}
+
 function blankSessionLine(s: RecentBlankSession, now: Date): string {
     const days = daysSinceDate(s.date, now)
     const when = `${s.date}, ${days === 1 ? '1 day' : `${days} days`} ago`
     const duration = s.durationMinutes != null ? `, ${s.durationMinutes} min` : ''
     const detail = s.modality === 'LIFTING'
-        ? s.movements
-            .map(m => `${m.name} ${m.sets} sets, ${m.totalReps} reps${m.topWeightKg ? `, top ${m.topWeightKg}kg` : ''}`)
-            .join('; ')
+        ? movementsDetail(s.movements)
         : [
             s.cardio?.distanceKm != null ? `${s.cardio.distanceKm} km` : null,
             s.cardio?.avgHeartRateBpm != null ? `avg HR ${s.cardio.avgHeartRateBpm}` : null,
             s.cardio?.rpe != null ? `RPE ${s.cardio.rpe}` : null,
         ].filter(Boolean).join(', ')
     const score = s.score != null ? ` (self-history score ${s.score}/10)` : ''
-    return `${when}: ${s.name} [${s.modality}]${duration}${detail ? ` — ${detail}` : ''}${score}`
+    return `${when}: ${clip(s.name)} [${s.modality}]${duration}${detail ? ` — ${detail}` : ''}${score}`
+}
+
+/** Who is reading the section, which decides what the closing instruction asks of them. */
+export type BlankSessionAudience = 'week' | 'recovery' | 'block'
+
+const BLANK_SESSION_INSTRUCTIONS: Record<BlankSessionAudience, string> = {
+    week: `OFF-PROGRAMME INSTRUCTION: This is training the athlete chose and finished outside the programme. Count it as completed fatigue and stimulus when setting this week's load. It does not change block progress and is not a missed or partial session.`,
+    recovery: `OFF-PROGRAMME INSTRUCTION: This is training the athlete chose and finished outside the programme. Count it as completed fatigue and stimulus when judging how recovered the athlete is. It was never prescribed, so it is not a missed or partial session and is not part of the session counts above.`,
+    block: `OFF-PROGRAMME INSTRUCTION: This is training the athlete chose and finished outside any programme, in the weeks leading into this block. It is real recent load: treat it as evidence of current fatigue, capacity and habits when setting this block's domain emphasis, session counts and fatigue budgets. It was never prescribed, so it is not a missed, partial or failed session and is not part of any adherence figure above.`,
 }
 
 /**
  * Off-programme work as completed training. Never shaped as a target or a miss:
  * these sessions were not prescribed, so "target" and "missed" have no meaning here.
+ * Bounded: the most recent sessions are listed, older ones are counted.
  */
-export function formatRecentBlankSessions(sessions: RecentBlankSession[], now: Date): string | null {
+export function formatRecentBlankSessions(
+    sessions: RecentBlankSession[],
+    now: Date,
+    audience: BlankSessionAudience = 'week',
+): string | null {
     if (sessions.length === 0) return null
+    const newestFirst = [...sessions].sort((a, b) => b.date.localeCompare(a.date))
+    const shown = newestFirst.slice(0, MAX_BLANK_SESSIONS_SHOWN).reverse()
+    const omitted = newestFirst.slice(MAX_BLANK_SESSIONS_SHOWN)
+    const omittedLine = omitted.length > 0
+        ? `${omitted.length} earlier session${omitted.length === 1 ? '' : 's'} not shown (${
+            omitted.length === 1 ? omitted[0].date : `${omitted[omitted.length - 1].date} to ${omitted[0].date}`
+        })\n`
+        : ''
     return `── OFF-PROGRAMME WORK ALREADY COMPLETED ──
-${sessions.map(s => `- ${blankSessionLine(s, now)}`).join('\n')}
+${omittedLine}${shown.map(s => `- ${blankSessionLine(s, now)}`).join('\n')}
 
-OFF-PROGRAMME INSTRUCTION: This is training the athlete chose and finished outside the programme. Count it as completed fatigue and stimulus when setting this week's load. It does not change block progress and is not a missed or partial session.
+${BLANK_SESSION_INSTRUCTIONS[audience]}
 `
 }
