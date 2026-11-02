@@ -1,12 +1,14 @@
 'use server'
 
 /**
- * .fit upload: validate, parse, dedupe, create the workout and its cardio log.
+ * .fit upload, bare or in Garmin's .zip export: validate, parse, dedupe, create the
+ * workout and its cardio log.
  * Ranking is triggered by the client after the optional RPE step.
  */
 
 import { revalidatePath } from 'next/cache'
 import { createClient } from '@/lib/supabase/server'
+import { unwrapFitArchive } from '@/lib/ingestion/fit-archive'
 import { FitImportError, parseFitFile, type ParsedActivity } from '@/lib/ingestion/fit-import'
 import type { ActionResult } from '@/lib/types/training.types'
 import {
@@ -28,13 +30,14 @@ export async function uploadCardioFile(formData: FormData): Promise<UploadResult
 
     const file = formData.get('file')
     if (!(file instanceof File) || file.size === 0) {
-        return { success: false, error: 'Choose a .fit file to upload.' }
+        return { success: false, error: 'Choose a .fit or .zip file to upload.' }
     }
     if (file.size > MAX_FIT_BYTES) return { success: false, error: OVERSIZE_MESSAGE }
 
     let activity: ParsedActivity
     try {
-        activity = await parseFitFile(await file.arrayBuffer())
+        const upload = new Uint8Array(await file.arrayBuffer())
+        activity = await parseFitFile(Buffer.from(unwrapFitArchive(upload)))
     } catch (err) {
         if (err instanceof FitImportError) return { success: false, error: err.message }
         console.error('[uploadCardioFile] parse failed', err)

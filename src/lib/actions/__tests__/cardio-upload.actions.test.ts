@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { createFakeSupabase, type FakeSupabase } from '@/lib/__tests__/helpers/fake-supabase'
 import { buildFitFixture } from '@/lib/ingestion/__tests__/fit-fixture-builder'
+import { strToU8, zipSync } from 'fflate'
 
 const { current } = vi.hoisted(() => ({ current: { fake: null as unknown as FakeSupabase } }))
 vi.mock('next/cache', () => ({ revalidatePath: vi.fn() }))
@@ -74,6 +75,42 @@ describe('uploadCardioFile', () => {
         expect(current.fake.rows('workouts')).toHaveLength(1)
     })
 
+    it('takes a Garmin .zip export and creates the same session as the bare file', async () => {
+        const res = await uploadCardioFile(form(zipSync({ '123_ACTIVITY.fit': new Uint8Array(buildFitFixture()) }), '123.zip'))
+        expect(res.success).toBe(true)
+        expect(current.fake.rows('cardio_logs')).toHaveLength(1)
+    })
+
+    it.each([
+        ['zip then bare', true],
+        ['bare then zip', false],
+    ])('dedupes on the inner .fit, not the wrapper: %s', async (_label, zipFirst) => {
+        const fit = new Uint8Array(buildFitFixture())
+        const zipped = zipSync({ 'run.fit': fit })
+        const first = await uploadCardioFile(form(zipFirst ? zipped : fit))
+        const second = await uploadCardioFile(form(zipFirst ? fit : zipped))
+        expect(first.success).toBe(true)
+        expect(second).toMatchObject({ success: false, error: 'That file is already uploaded.' })
+        expect(current.fake.rows('workouts')).toHaveLength(1)
+    })
+
+    it('dedupes a file with no serial on its content, whatever the zip around it', async () => {
+        const fit = new Uint8Array(buildFitFixture({ anonymous: true }))
+        await uploadCardioFile(form(zipSync({ 'a.fit': fit })))
+        const second = await uploadCardioFile(form(zipSync({ 'renamed.fit': fit, 'x.txt': strToU8('y') })))
+        expect(second).toMatchObject({ success: false, error: 'That file is already uploaded.' })
+    })
+
+    it.each([
+        ['no .fit inside', () => zipSync({ 'a.txt': strToU8('x') }), /no \.fit/i],
+        ['several', () => zipSync({ 'a.fit': new Uint8Array(1), 'b.fit': new Uint8Array(1) }), /one/i],
+    ])('returns a clear error for a zip with %s', async (_label, build, message) => {
+        const res = await uploadCardioFile(form(build(), 'x.zip'))
+        expect(res.success).toBe(false)
+        expect(!res.success && res.error).toMatch(message)
+        expect(current.fake.rows('workouts')).toHaveLength(0)
+    })
+
     it('treats a unique-index hit as a duplicate and removes the hollow workout', async () => {
         current.fake.failNext('cardio_logs', 'insert', { message: 'duplicate', code: '23505' })
         const res = await uploadCardioFile(form(buildFitFixture()))
@@ -113,7 +150,7 @@ describe('uploadCardioFile', () => {
     })
 
     it('asks for a file when none was sent', async () => {
-        expect(await uploadCardioFile(new FormData())).toEqual({ success: false, error: 'Choose a .fit file to upload.' })
+        expect(await uploadCardioFile(new FormData())).toEqual({ success: false, error: 'Choose a .fit or .zip file to upload.' })
     })
 
     it('surfaces a failed workout insert', async () => {

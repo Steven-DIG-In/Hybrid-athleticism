@@ -8,12 +8,23 @@
 import { createHash } from 'node:crypto'
 import FitParser from 'fit-file-parser'
 
-export type FitImportErrorCode = 'not_fit' | 'no_activity' | 'strength_activity'
+export type FitImportErrorCode =
+    | 'not_fit'
+    | 'no_activity'
+    | 'strength_activity'
+    | 'zip_no_fit'
+    | 'zip_several_fit'
+    | 'zip_too_large'
+    | 'zip_unreadable'
 
 const MESSAGES: Record<FitImportErrorCode, string> = {
     not_fit: 'That is not a valid .fit file, or it was cut off during export.',
     no_activity: 'That .fit file has no recorded activity in it.',
     strength_activity: 'That is a strength activity. Log lifting as a blank session instead.',
+    zip_no_fit: 'That zip has no .fit file in it.',
+    zip_several_fit: 'That zip has more than one .fit file. Upload them one at a time.',
+    zip_too_large: 'The .fit file in that zip is over 20 MB, which is too large to read.',
+    zip_unreadable: 'That zip could not be read. Try exporting the activity again.',
 }
 
 export class FitImportError extends Error {

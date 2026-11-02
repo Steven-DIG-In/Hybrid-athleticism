@@ -12,7 +12,7 @@ import type { ParsedActivity } from '@/lib/ingestion/fit-import'
  */
 export const MAX_FIT_BYTES = 3.9 * 1024 * 1024
 
-export const OVERSIZE_MESSAGE = 'That file is over 3.9 MB. A single activity .fit is normally under 1 MB.'
+export const OVERSIZE_MESSAGE = 'That file is over 3.9 MB. A single activity .fit or .zip is normally under 1 MB.'
 
 /** duration_minutes is NUMERIC(6,2), avg_pace NUMERIC(7,2). */
 const MIN_DISTANCE_FOR_PACE_KM = 0.1
