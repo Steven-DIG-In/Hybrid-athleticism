@@ -315,7 +315,11 @@ export async function endBlankSession(
     return { success: true, data: null }
 }
 
-/** Deletes an open blank session. A finished one is history and cannot be discarded. */
+/**
+ * Deletes an open blank session. A finished one is history and cannot be discarded.
+ * No revalidatePath: it would re-render the current page, now a deleted workout, in the
+ * response. The client navigates away, and /dashboard is dynamic so that fetch is fresh.
+ */
 export async function discardBlankSession(workoutId: string): Promise<ActionResult<null>> {
     const auth = await getAuthed()
     if (!auth) return { success: false, error: 'Not authenticated' }
@@ -339,8 +343,6 @@ export async function discardBlankSession(workoutId: string): Promise<ActionResu
         .eq('source', 'blank')
         .eq('is_completed', false)
     if (error) return { success: false, error: error.message }
-
-    revalidatePath('/dashboard')
     return { success: true, data: null }
 }
 

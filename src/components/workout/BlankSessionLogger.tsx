@@ -131,7 +131,7 @@ export function BlankSessionLogger({
         setFormError(null)
         startTransition(async () => {
             const result = await callAction(() => discardBlankSession(workout.id))
-            if (result.success) router.push("/dashboard")
+            if (result.success) router.replace("/dashboard")
             else setFormError(`Could not discard the session: ${result.error}`)
         })
     }

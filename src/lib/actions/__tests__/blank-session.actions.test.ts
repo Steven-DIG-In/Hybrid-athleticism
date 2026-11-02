@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { revalidatePath } from 'next/cache'
 import { createFakeSupabase, type FakeSupabase } from '@/lib/__tests__/helpers/fake-supabase'
 
 const { current, setTrainingMax, advanceBlockPointer, recalibrateFromTopSet } = vi.hoisted(() => ({
@@ -382,6 +383,12 @@ describe('discardBlankSession', () => {
         expect((await discardBlankSession('b1')).success).toBe(true)
         expect(current.fake.rows('workouts')).toHaveLength(0)
         expect(current.fake.rows('exercise_sets')).toHaveLength(0)
+    })
+
+    it('revalidates nothing: a revalidate would re-render the deleted workout in the response', async () => {
+        seed({ workouts: [openWorkout], exercise_sets: [loggedSet()] })
+        await discardBlankSession('b1')
+        expect(revalidatePath).not.toHaveBeenCalled()
     })
 
     it.each([
