@@ -892,7 +892,7 @@ export async function unscheduleSession(
     return { success: true, data: undefined }
 }
 
-// ─── Move / Swap / Ad-hoc Helpers ──────────────────────────────────────────
+// ─── Move / Swap Helpers ───────────────────────────────────────────────────
 
 /**
  * Move a session to a different training day (and optional slot) within the same week.
