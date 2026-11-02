@@ -1,7 +1,9 @@
+import Link from "next/link"
 import { AlertTriangle } from "lucide-react"
 import { getTrainingOverview, getHealthSnapshot, getTrainingAdherence } from "@/lib/actions/data.actions"
 import { TrainingOverview } from "@/components/data/TrainingOverview"
 import { HealthSnapshotTile } from "@/components/data/overview/HealthSnapshotTile"
+import { recentSessionHref } from "@/components/data/recent-session"
 import { BlankSessionEntry } from "@/components/dashboard/BlankSessionEntry"
 
 export default async function DataPage() {
@@ -52,8 +54,13 @@ export default async function DataPage() {
                         <h3 className="text-[10px] font-mono text-neutral-500 uppercase tracking-widest mb-2">Recent Activity</h3>
                         <ul className="space-y-1">
                             {data.recentSessions.map(s => (
-                                <li key={s.id} className="text-xs font-inter text-neutral-300">
-                                    {s.scheduledDate} · {s.name}{s.keyMetric ? ` · ${s.keyMetric}` : ""}
+                                <li key={s.id}>
+                                    <Link
+                                        href={recentSessionHref(s.id)}
+                                        className="flex items-center min-h-11 text-xs font-inter text-neutral-300 hover:text-white"
+                                    >
+                                        {s.scheduledDate} · {s.name}{s.keyMetric ? ` · ${s.keyMetric}` : ""}
+                                    </Link>
                                 </li>
                             ))}
                         </ul>
