@@ -5,6 +5,7 @@ import type { ActionResult } from '@/lib/types/training.types'
 import { latestBloodworkSnapshot } from '@/lib/analytics/health/bloodwork-snapshot'
 import { garminSevenDayTrends } from '@/lib/analytics/health/garmin-trends'
 import { activeSupplementsSnapshot } from '@/lib/analytics/health/supplements-snapshot'
+import { assignBlankToMicrocycles, blockWindow } from '@/lib/analytics/blank-workouts'
 import type {
     TrainingOverviewData,
     WeeklyLoadData,
@@ -32,6 +33,39 @@ const MODALITY_COLORS: Record<string, string> = {
     MOBILITY: '#f472b6',    // pink-400
 }
 
+interface RecentWorkoutRow {
+    id: string
+    name: string
+    modality: string
+    scheduled_date: string
+    completed_at: string
+    actual_duration_minutes: number | null
+    exercise_sets: Array<{ id: string }> | null
+}
+
+function toRecentSessions(rows: RecentWorkoutRow[]): RecentSession[] {
+    return rows.map(w => {
+        const setCount = Array.isArray(w.exercise_sets) ? w.exercise_sets.length : 0
+        let keyMetric: string | null = null
+
+        if (w.modality === 'LIFTING' && setCount > 0) {
+            keyMetric = `${setCount} sets logged`
+        } else if (w.actual_duration_minutes) {
+            keyMetric = `${w.actual_duration_minutes} min`
+        }
+
+        return {
+            id: w.id,
+            name: w.name,
+            modality: w.modality,
+            completedAt: w.completed_at,
+            scheduledDate: w.scheduled_date,
+            durationMinutes: w.actual_duration_minutes,
+            keyMetric,
+        }
+    })
+}
+
 export async function getTrainingOverview(): Promise<ActionResult<TrainingOverviewData>> {
     const supabase = await createClient()
 
@@ -49,6 +83,16 @@ export async function getTrainingOverview(): Promise<ActionResult<TrainingOvervi
         .maybeSingle()
 
     if (!mesocycle) {
+        // Training between blocks still counts: blank sessions stay visible here.
+        const { data: recent, error: recentErr } = await supabase
+            .from('workouts')
+            .select('id, name, modality, scheduled_date, completed_at, actual_duration_minutes, exercise_sets(id)')
+            .eq('user_id', user.id)
+            .eq('is_completed', true)
+            .order('completed_at', { ascending: false })
+            .limit(7)
+        if (recentErr) return { success: false, error: recentErr.message }
+
         return {
             success: true,
             data: {
@@ -63,7 +107,7 @@ export async function getTrainingOverview(): Promise<ActionResult<TrainingOvervi
                 complianceRate: 0,
                 weeklyData: [],
                 modalityDistribution: [],
-                recentSessions: [],
+                recentSessions: toRecentSessions(recent ?? []),
             },
         }
     }
@@ -77,7 +121,9 @@ export async function getTrainingOverview(): Promise<ActionResult<TrainingOvervi
             .eq('mesocycle_id', mesocycle.id)
             .order('week_number', { ascending: true }),
 
-        // All workouts for this mesocycle (via microcycle join)
+        // All workouts for this mesocycle (via microcycle join). The not-null is
+        // deliberate: these rows drive compliance, and a blank session was never
+        // scheduled. Blank sessions reach this page through `recentResult` below.
         supabase
             .from('workouts')
             .select('id, microcycle_id, modality, name, scheduled_date, is_completed, completed_at, actual_duration_minutes')
@@ -146,27 +192,7 @@ export async function getTrainingOverview(): Promise<ActionResult<TrainingOvervi
         }))
         .sort((a, b) => b.count - a.count)
 
-    // Recent sessions
-    const recentSessions: RecentSession[] = (recentResult.data ?? []).map(w => {
-        const setCount = Array.isArray(w.exercise_sets) ? w.exercise_sets.length : 0
-        let keyMetric: string | null = null
-
-        if (w.modality === 'LIFTING' && setCount > 0) {
-            keyMetric = `${setCount} sets logged`
-        } else if (w.actual_duration_minutes) {
-            keyMetric = `${w.actual_duration_minutes} min`
-        }
-
-        return {
-            id: w.id,
-            name: w.name,
-            modality: w.modality,
-            completedAt: w.completed_at,
-            scheduledDate: w.scheduled_date,
-            durationMinutes: w.actual_duration_minutes,
-            keyMetric,
-        }
-    })
+    const recentSessions = toRecentSessions(recentResult.data ?? [])
 
     return {
         success: true,
@@ -185,6 +211,33 @@ export async function getTrainingOverview(): Promise<ActionResult<TrainingOvervi
             recentSessions,
         },
     }
+}
+
+/**
+ * Finished blank sessions inside the block's dates, given the microcycle their
+ * date falls in. They have no microcycle_id, so the block-scoped reads miss them.
+ */
+async function loadBlankInBlock(
+    supabase: Awaited<ReturnType<typeof createClient>>,
+    userId: string,
+    modality: 'LIFTING' | 'CARDIO',
+    microcycles: Array<{ id: string; start_date: string; end_date: string }>,
+): Promise<ActionResult<Array<{ id: string; microcycle_id: string }>>> {
+    const window = blockWindow(microcycles)
+    if (!window) return { success: true, data: [] }
+
+    const { data, error } = await supabase
+        .from('workouts')
+        .select('id, scheduled_date')
+        .eq('user_id', userId)
+        .eq('source', 'blank')
+        .eq('modality', modality)
+        .eq('is_completed', true)
+        .gte('scheduled_date', window.start)
+        .lte('scheduled_date', window.end)
+
+    if (error) return { success: false, error: error.message }
+    return { success: true, data: assignBlankToMicrocycles(data ?? [], microcycles) }
 }
 
 // ─── Strength & PRs ──────────────────────────────────────────────────────────
@@ -244,7 +297,10 @@ export async function getStrengthAnalytics(): Promise<ActionResult<StrengthAnaly
         .eq('user_id', user.id)
         .in('microcycle_id', microcycleIds.length > 0 ? microcycleIds : ['__none__'])
 
-    const workoutList = workouts ?? []
+    const blankInBlock = await loadBlankInBlock(supabase, user.id, 'LIFTING', microList)
+    if (!blankInBlock.success) return blankInBlock
+
+    const workoutList = [...(workouts ?? []), ...blankInBlock.data]
     const workoutIds = workoutList.map(w => w.id)
     const workoutToMicro = new Map(workoutList.map(w => [w.id, w.microcycle_id]))
 
@@ -463,7 +519,10 @@ export async function getEnduranceAnalytics(): Promise<ActionResult<EnduranceAna
         .eq('user_id', user.id)
         .in('microcycle_id', microcycleIds.length > 0 ? microcycleIds : ['__none__'])
 
-    const workoutList = workouts ?? []
+    const blankInBlock = await loadBlankInBlock(supabase, user.id, 'CARDIO', microList)
+    if (!blankInBlock.success) return blankInBlock
+
+    const workoutList = [...(workouts ?? []), ...blankInBlock.data]
     const workoutIds = workoutList.map(w => w.id)
     const workoutToMicro = new Map(workoutList.map(w => [w.id, w.microcycle_id]))
 
