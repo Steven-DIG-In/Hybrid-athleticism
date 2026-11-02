@@ -32,7 +32,7 @@ const openWorkout = {
 }
 const setInput = {
     clientSetId: 'set-1', workoutId: 'b1', exerciseName: 'Back Squat',
-    actualReps: 5, actualWeightKg: 100, rirActual: 2,
+    actualReps: 5, actualWeightKg: 100, rirActual: 2, localDate: '2026-11-02',
 }
 const loggedSet = (over: Record<string, unknown> = {}) => ({
     id: 's1', workout_id: 'b1', user_id: 'u1', exercise_name: 'Back Squat', set_number: 1,
@@ -123,6 +123,55 @@ describe('addBlankSet', () => {
         for (const col of ['target_reps', 'target_weight_kg', 'target_rir', 'notes']) {
             expect(row[col] ?? null).toBeNull()
         }
+    })
+
+    describe('session date', () => {
+        const stale = { ...openWorkout, scheduled_date: '2026-10-30' }
+
+        it('moves an empty session to the client local date when its first set lands', async () => {
+            seed({ workouts: [stale] })
+            expect((await addBlankSet({ ...setInput, localDate: '2026-11-02' })).success).toBe(true)
+            expect(current.fake.rows('workouts')[0].scheduled_date).toBe('2026-11-02')
+        })
+
+        it('leaves a session with sets on its day, even if the next set lands days later', async () => {
+            seed({ workouts: [stale], exercise_sets: [loggedSet({ id: 's0' })] })
+            await addBlankSet({ ...setInput, localDate: '2026-11-02' })
+            expect(current.fake.rows('workouts')[0].scheduled_date).toBe('2026-10-30')
+            expect(current.fake.rows('exercise_sets')).toHaveLength(2)
+        })
+
+        it('counts sets of any movement as the session having sets', async () => {
+            seed({ workouts: [stale], exercise_sets: [loggedSet({ id: 's0', exercise_name: 'Deadlift' })] })
+            await addBlankSet({ ...setInput, exerciseName: 'Bench Press', localDate: '2026-11-02' })
+            expect(current.fake.rows('workouts')[0].scheduled_date).toBe('2026-10-30')
+        })
+
+        it('writes nothing when the date is already right', async () => {
+            seed({ workouts: [openWorkout] })
+            await addBlankSet(setInput)
+            expect(current.fake.writes.filter(w => w.table === 'workouts')).toEqual([])
+        })
+
+        it('keeps the set unsaved if the date cannot move, so a retry can', async () => {
+            seed({ workouts: [stale] })
+            current.fake.failNext('workouts', 'update', { message: 'date failed' })
+            expect(await addBlankSet(setInput)).toEqual({ success: false, error: 'date failed' })
+            expect(current.fake.rows('exercise_sets')).toHaveLength(0)
+        })
+
+        it('surfaces a failed emptiness read rather than guessing', async () => {
+            seed({ workouts: [stale] })
+            current.fake.failNext('exercise_sets', 'select', { message: 'read failed' })
+            expect(await addBlankSet(setInput)).toEqual({ success: false, error: 'read failed' })
+            expect(current.fake.rows('workouts')[0].scheduled_date).toBe('2026-10-30')
+        })
+
+        it('rejects a malformed date without writing', async () => {
+            seed({ workouts: [stale] })
+            expect((await addBlankSet({ ...setInput, localDate: 'today' })).success).toBe(false)
+            expect(current.fake.rows('exercise_sets')).toHaveLength(0)
+        })
     })
 
     it('numbers sets per movement', async () => {
@@ -242,7 +291,10 @@ describe('endBlankSession', () => {
     })
 
     it('saves completion', async () => {
-        withSets()
+        seed({
+            workouts: [openWorkout],
+            exercise_sets: [loggedSet({ logged_at: '2026-11-02T18:00:00.000Z' }), loggedSet({ id: 's2' })],
+        })
         expect((await endBlankSession('b1')).success).toBe(true)
         expect(current.fake.rows('workouts')[0]).toMatchObject({
             is_completed: true,
@@ -272,10 +324,22 @@ describe('endBlankSession', () => {
         expect(current.fake.rows('session_inventory')[0].status).toBe('pending')
     })
 
+    it('measures first set to last, however long the session sat open before them', async () => {
+        seed({
+            workouts: [{ ...openWorkout, created_at: '2026-10-30T07:00:00.000Z' }],
+            exercise_sets: [
+                loggedSet({ id: 's1', logged_at: '2026-11-02T18:05:00.000Z' }),
+                loggedSet({ id: 's2', logged_at: '2026-11-02T18:40:00.000Z' }),
+            ],
+        })
+        await endBlankSession('b1')
+        expect(current.fake.rows('workouts')[0].actual_duration_minutes).toBe(35)
+    })
+
     it('uses the last logged set, so a session left open overnight stays sane', async () => {
         seed({
             workouts: [openWorkout],
-            exercise_sets: [loggedSet()],
+            exercise_sets: [loggedSet({ logged_at: '2026-11-02T18:00:00.000Z' }), loggedSet({ id: 's2' })],
         })
         vi.useFakeTimers({ now: new Date('2026-11-03T09:00:00.000Z') })
         await endBlankSession('b1')

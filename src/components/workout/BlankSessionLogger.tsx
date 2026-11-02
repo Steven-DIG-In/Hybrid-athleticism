@@ -15,6 +15,7 @@ import {
     groupByMovement,
     guardUnload,
     hasUnsavedSets,
+    localDateString,
     loggedRows,
     setsReducer,
     toggleRir,
@@ -64,6 +65,7 @@ export function BlankSessionLogger({
             actualReps: set.reps,
             actualWeightKg: set.weightKg,
             rirActual: set.rir,
+            localDate: localDateString(),
         }))
         if (result.success) {
             dispatch({ type: "saved", clientSetId: set.clientSetId, exerciseName: result.data.exercise_name })

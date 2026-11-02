@@ -42,17 +42,48 @@ async function loadOpenBlank(
     supabase: Supabase,
     userId: string,
     workoutId: string,
-): Promise<{ ok: true } | { ok: false; error: string }> {
+): Promise<{ ok: true; scheduledDate: string } | { ok: false; error: string }> {
     const { data, error } = await supabase
         .from('workouts')
-        .select('id, source, is_completed')
+        .select('id, source, is_completed, scheduled_date')
         .eq('id', workoutId)
         .eq('user_id', userId)
         .maybeSingle()
     if (error) return { ok: false, error: error.message }
     if (!data || data.source !== 'blank') return { ok: false, error: 'Blank session not found' }
     if (data.is_completed) return { ok: false, error: 'This session has already ended' }
-    return { ok: true }
+    return { ok: true, scheduledDate: data.scheduled_date }
+}
+
+/**
+ * A session can sit open and empty for days, so its day is the day of its first set.
+ * Runs before that set's insert: a failure leaves it unsaved with nothing half-done,
+ * and its retry finds the session still empty. Once a set exists the day is fixed.
+ */
+async function dateEmptySession(
+    supabase: Supabase,
+    userId: string,
+    workoutId: string,
+    localDate: string,
+): Promise<string | null> {
+    const { data: anySet, error: readErr } = await supabase
+        .from('exercise_sets')
+        .select('id')
+        .eq('workout_id', workoutId)
+        .eq('user_id', userId)
+        .limit(1)
+        .maybeSingle()
+    if (readErr) return readErr.message
+    if (anySet) return null
+
+    const { error } = await supabase
+        .from('workouts')
+        .update({ scheduled_date: localDate })
+        .eq('id', workoutId)
+        .eq('user_id', userId)
+        .eq('source', 'blank')
+        .eq('is_completed', false)
+    return error?.message ?? null
 }
 
 export async function getOpenBlankSession(): Promise<ActionResult<WorkoutWithSets | null>> {
@@ -151,6 +182,11 @@ export async function addBlankSet(input: AddBlankSetInput): Promise<ActionResult
 
     const open = await loadOpenBlank(supabase, userId, input.workoutId)
     if (!open.ok) return { success: false, error: open.error }
+
+    if (open.scheduledDate !== input.localDate) {
+        const dateErr = await dateEmptySession(supabase, userId, input.workoutId, input.localDate)
+        if (dateErr) return { success: false, error: dateErr }
+    }
 
     const movement = await lookupMovement(supabase, userId, normalizeMovementName(input.exerciseName))
 
@@ -256,7 +292,6 @@ export async function endBlankSession(
     }
 
     const completion = computeBlankCompletion({
-        createdAt: workout.created_at,
         scheduledDate: workout.scheduled_date,
         setLoggedAts: logged.map(s => s.logged_at as string),
     })

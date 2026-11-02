@@ -29,12 +29,12 @@ describe('parseNumberInput', () => {
 })
 
 describe('computeBlankCompletion', () => {
-    const base = { createdAt: '2026-11-02T18:00:00.000Z', scheduledDate: '2026-11-02' }
+    const base = { scheduledDate: '2026-11-02' }
 
     it('ends at the last logged set, whatever order sets arrive in', () => {
         expect(computeBlankCompletion({
             ...base,
-            setLoggedAts: ['2026-11-02T18:50:00.000Z', '2026-11-02T18:10:00.000Z'],
+            setLoggedAts: ['2026-11-02T18:50:00.000Z', '2026-11-02T18:00:00.000Z', '2026-11-02T18:10:00.000Z'],
         })).toEqual({
             completedAtIso: '2026-11-02T18:50:00.000Z',
             completedDate: '2026-11-02',
@@ -43,7 +43,7 @@ describe('computeBlankCompletion', () => {
     })
 
     it('reports at least one minute for a single quick set', () => {
-        expect(computeBlankCompletion({ ...base, setLoggedAts: [base.createdAt] }).durationMinutes).toBe(1)
+        expect(computeBlankCompletion({ ...base, setLoggedAts: ['2026-11-02T18:00:00.000Z'] }).durationMinutes).toBe(1)
     })
 })
 

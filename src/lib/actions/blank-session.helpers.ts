@@ -14,6 +14,8 @@ export interface AddBlankSetInput {
     actualReps: number
     actualWeightKg: number | null
     rirActual: number | null
+    /** The athlete's calendar day when the set was logged. Only the client knows the timezone. */
+    localDate: string
 }
 
 export interface MovementSuggestion {
@@ -49,6 +51,7 @@ export function parseNumberInput(raw: string): number | null | 'invalid' {
 
 export function validateSetInput(input: AddBlankSetInput): string | null {
     if (!normalizeMovementName(input.exerciseName)) return 'Enter a movement name'
+    if (!isLocalDate(input.localDate)) return 'Invalid session date'
     if (!Number.isInteger(input.actualReps) || input.actualReps < 1 || input.actualReps > MAX_REPS) {
         return 'Reps must be a whole number of at least 1'
     }
@@ -70,19 +73,20 @@ export interface BlankCompletion {
 }
 
 /**
- * A session left open overnight must not read as a 14-hour workout, so the session
- * ends at its last logged set, on the day it was scheduled, not when End was tapped.
+ * Training time is first set to last. An open session can sit for days before a set
+ * or after one, so neither its creation nor the tap on End says when work happened.
+ * It stays on its scheduled day, which the first set fixed.
  */
 export function computeBlankCompletion(args: {
-    createdAt: string
     scheduledDate: string
     setLoggedAts: string[]
 }): BlankCompletion {
-    const started = Date.parse(args.createdAt)
-    const last = Math.max(...args.setLoggedAts.map(t => Date.parse(t)))
+    const times = args.setLoggedAts.map(t => Date.parse(t))
+    const first = Math.min(...times)
+    const last = Math.max(...times)
     return {
         completedAtIso: new Date(last).toISOString(),
         completedDate: args.scheduledDate,
-        durationMinutes: Math.max(1, Math.round((last - started) / 60_000)),
+        durationMinutes: Math.max(1, Math.round((last - first) / 60_000)),
     }
 }
