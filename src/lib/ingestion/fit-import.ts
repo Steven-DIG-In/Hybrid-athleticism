@@ -134,8 +134,10 @@ export async function parseFitFile(input: ArrayBuffer | Buffer): Promise<ParsedA
 
     let data: Awaited<ReturnType<FitParser['parseAsync']>>
     try {
-        // force: false turns on CRC checks, so a truncated export is rejected
-        // instead of being imported as a shorter workout.
+        // force: false makes the parser verify the file CRC, so a file with a
+        // corrupted byte or a missing CRC is rejected instead of imported with
+        // wrong numbers. A file cut short is rejected by the header length
+        // check whatever this flag says; the CRC tests are what guard it.
         data = await new FitParser({ force: false, mode: 'list' }).parseAsync(
             bytes as Buffer<ArrayBuffer>,
         )

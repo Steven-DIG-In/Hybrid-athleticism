@@ -68,6 +68,17 @@ describe('parseFitFile rejections', () => {
         expect(await codeOf(whole.subarray(0, whole.length - 500))).toBe('not_fit')
     })
 
+    it('rejects a file with one byte changed mid-file, caught by the CRC', async () => {
+        const corrupted = Buffer.from(fixture('running-with-developer-data.fit'))
+        corrupted[Math.floor(corrupted.length / 2)] ^= 0xff
+        expect(await codeOf(corrupted)).toBe('not_fit')
+    })
+
+    it('rejects a file whose trailing CRC bytes are missing', async () => {
+        const whole = fixture('running-with-developer-data.fit')
+        expect(await codeOf(whole.subarray(0, whole.length - 2))).toBe('not_fit')
+    })
+
     it('rejects a FIT file that is not an activity', async () => {
         expect(await codeOf(buildFitFixture({ fileType: 'course' }))).toBe('no_activity')
     })
@@ -95,6 +106,12 @@ describe('parseFitFile activity date', () => {
         }))
         expect(a.localDate).toBe('2026-07-01')
     })
+
+    it('falls back to the UTC day when the file has no activity.local_timestamp', async () => {
+        const a = await parseFitFile(fixture('test.fit'))
+        expect(a.startTimeIso).toBe('2015-10-12T15:47:45.000Z')
+        expect(a.localDate).toBe('2015-10-12')
+    })
 })
 
 describe('parseFitFile multisport and identity', () => {
@@ -110,6 +127,18 @@ describe('parseFitFile multisport and identity', () => {
         expect(a.distanceKm).toBe(23)
         expect(a.avgHeartRateBpm).toBe(145)
         expect(a.maxHeartRateBpm).toBe(180)
+    })
+
+    it('reads each lap\'s own heart rate from the lap message', async () => {
+        const a = await parseFitFile(buildFitFixture({
+            sessions: [
+                { sport: 'cycling', seconds: 3000, metres: 20000, avgHr: 140, maxHr: 160 },
+                { sport: 'running', seconds: 1000, metres: 3000, avgHr: 160, maxHr: 180 },
+            ],
+        }))
+        expect(a.laps).toHaveLength(2)
+        expect(a.laps[0]).toMatchObject({ durationSeconds: 3000, distanceKm: 20, avgHeartRateBpm: 140, maxHeartRateBpm: 160 })
+        expect(a.laps[1]).toMatchObject({ durationSeconds: 1000, distanceKm: 3, avgHeartRateBpm: 160, maxHeartRateBpm: 180 })
     })
 
     it('identifies a file by device serial and creation time, so re-exports match', async () => {

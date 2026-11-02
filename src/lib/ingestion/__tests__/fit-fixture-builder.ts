@@ -4,6 +4,8 @@
  *
  * Global message numbers and field numbers are from the FIT profile:
  * file_id 0, session 18, lap 19, record 20, activity 34.
+ * Lap and session share the time and distance field numbers but not heart
+ * rate: lap avg/max HR are fields 15/16, session avg/max HR are 16/17.
  */
 
 import { FitBaseType, FitEncoder } from 'fit-file-parser/encoder'
@@ -65,18 +67,24 @@ export function buildFitFixture(options: FixtureOptions = {}): Buffer {
     let offset = 0
     for (const s of sessions) {
         const hasHr = s.avgHr != null
-        const fields = [
+        const avgHr = s.avgHr ?? 0
+        const maxHr = s.maxHr ?? avgHr
+        const shared = [
             u32(253, stamp + offset + s.seconds),
             u32(2, stamp + offset),
             u32(7, s.seconds * 1000),
             u32(8, s.seconds * 1000),
             u32(9, (s.metres ?? 0) * 100),
+        ]
+        const lapFields = [...shared, ...(hasHr ? [u8(15, avgHr), u8(16, maxHr)] : [])]
+        const sessionFields = [
+            ...shared,
             enumField(5, SPORT[s.sport ?? 'running']),
             enumField(6, s.strength ? SUB_SPORT_STRENGTH : SUB_SPORT_GENERIC),
-            ...(hasHr ? [u8(16, s.avgHr!), u8(17, s.maxHr ?? s.avgHr!)] : []),
+            ...(hasHr ? [u8(16, avgHr), u8(17, maxHr)] : []),
         ]
-        encoder.writeMessage(19, fields.filter(f => f.number !== 5 && f.number !== 6), hasHr ? 2 : 3)
-        encoder.writeMessage(18, fields, hasHr ? 4 : 5)
+        encoder.writeMessage(19, lapFields, hasHr ? 2 : 3)
+        encoder.writeMessage(18, sessionFields, hasHr ? 4 : 5)
         offset += s.seconds
     }
 
