@@ -27,6 +27,7 @@ import {
 import { computeWeeklyLoadSummary } from '@/lib/scheduling/load-scoring'
 import { buildMethodologyContext } from '@/lib/engine/_shared/methodology-context'
 import { deduplicateBenchmarks } from '@/lib/engine/mesocycle/context'
+import { blankSessionsSince, loadRecentBlankSessions } from '@/lib/engine/_shared/recent-blank-sessions'
 import { extractWeekBrief } from '@/lib/engine/mesocycle/strategy'
 import { MesocycleStrategySchema, type MesocycleStrategyValidated } from '@/lib/ai/schemas/week-brief'
 import {
@@ -300,6 +301,9 @@ export async function generateSessionPool(
         }
     }
 
+    // ─── Step 4c-bis: Off-programme work (no microcycle, so read by date) ────
+    const recentBlankSessions = await loadRecentBlankSessions(user.id, blankSessionsSince(microcycle.start_date))
+
     // ─── Step 4d: Load external loads for this week ──────────────────────────
     const { data: externalLoadsRaw } = await supabase
         .from('external_load_logs')
@@ -388,6 +392,7 @@ export async function generateSessionPool(
         mesocycleGoal: mesocycleData.goal,
         isBenchmarkDiscovery,
         previousWeekSessions,
+        recentBlankSessions,
         recentConditioning: recentConditioning.length > 0 ? recentConditioning : undefined,
         coachAdjustments,
         externalLoads: externalLoads.length > 0 ? externalLoads : undefined,

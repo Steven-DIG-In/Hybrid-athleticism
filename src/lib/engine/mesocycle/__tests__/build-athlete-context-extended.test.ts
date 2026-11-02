@@ -1,5 +1,13 @@
 import { describe, expect, it, vi, beforeEach } from 'vitest'
 
+const { loadRecentBlankSessions } = vi.hoisted(() => ({
+    loadRecentBlankSessions: vi.fn(async () => [] as unknown[]),
+}))
+vi.mock('@/lib/engine/_shared/recent-blank-sessions', () => ({
+    loadRecentBlankSessions,
+    blankSessionsSince: () => '2026-10-26',
+}))
+
 const state: { retrospective: any; pendingNotes: any } = {
     retrospective: null,
     pendingNotes: null,
@@ -93,6 +101,14 @@ describe('buildAthleteContext — carryover extension', () => {
     beforeEach(() => {
         state.retrospective = null
         state.pendingNotes = null
+    })
+
+    it('carries blank sessions in week 1, where there is no previous week to read', async () => {
+        const session = { date: '2026-10-28', name: 'Blank session', modality: 'LIFTING' }
+        loadRecentBlankSessions.mockResolvedValueOnce([session])
+        const r = await buildAthleteContext('user-1', 'meso-1', 1)
+        expect(r.success && r.data.recentBlankSessions).toEqual([session])
+        expect(r.success && r.data.previousWeekSessions).toBeUndefined()
     })
 
     it('returns retrospective when present', async () => {

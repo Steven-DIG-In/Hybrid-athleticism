@@ -47,3 +47,57 @@ export function formatRecentTraining(rows: RecentTrainingRow[], now: Date, separ
         })
         .join(separator)
 }
+
+/** A finished off-programme session. Completed work: it has no targets to miss. */
+export interface RecentBlankSession {
+    date: string
+    name: string
+    modality: string
+    durationMinutes: number | null
+    /** Lifting: one entry per movement. */
+    movements: Array<{ name: string; sets: number; topWeightKg: number | null; totalReps: number }>
+    /** Cardio: one line from the log. */
+    cardio: { distanceKm: number | null; avgHeartRateBpm: number | null; rpe: number | null } | null
+    score: number | null
+}
+
+/**
+ * Whole days from a YYYY-MM-DD date to today's UTC date. A date-only string has no
+ * zone, so counting through `daysAgo` would shift by a day with the server's local
+ * zone; this stays in UTC, like `blankSessionsSince` does for the same dates.
+ */
+function daysSinceDate(date: string, now: Date): number {
+    const today = Date.parse(`${now.toISOString().slice(0, 10)}T00:00:00.000Z`)
+    const then = Date.parse(`${date.slice(0, 10)}T00:00:00.000Z`)
+    return Math.max(0, Math.round((today - then) / 86_400_000))
+}
+
+function blankSessionLine(s: RecentBlankSession, now: Date): string {
+    const days = daysSinceDate(s.date, now)
+    const when = `${s.date}, ${days === 1 ? '1 day' : `${days} days`} ago`
+    const duration = s.durationMinutes != null ? `, ${s.durationMinutes} min` : ''
+    const detail = s.modality === 'LIFTING'
+        ? s.movements
+            .map(m => `${m.name} ${m.sets} sets, ${m.totalReps} reps${m.topWeightKg ? `, top ${m.topWeightKg}kg` : ''}`)
+            .join('; ')
+        : [
+            s.cardio?.distanceKm != null ? `${s.cardio.distanceKm} km` : null,
+            s.cardio?.avgHeartRateBpm != null ? `avg HR ${s.cardio.avgHeartRateBpm}` : null,
+            s.cardio?.rpe != null ? `RPE ${s.cardio.rpe}` : null,
+        ].filter(Boolean).join(', ')
+    const score = s.score != null ? ` (self-history score ${s.score}/10)` : ''
+    return `${when}: ${s.name} [${s.modality}]${duration}${detail ? ` — ${detail}` : ''}${score}`
+}
+
+/**
+ * Off-programme work as completed training. Never shaped as a target or a miss:
+ * these sessions were not prescribed, so "target" and "missed" have no meaning here.
+ */
+export function formatRecentBlankSessions(sessions: RecentBlankSession[], now: Date): string | null {
+    if (sessions.length === 0) return null
+    return `── OFF-PROGRAMME WORK ALREADY COMPLETED ──
+${sessions.map(s => `- ${blankSessionLine(s, now)}`).join('\n')}
+
+OFF-PROGRAMME INSTRUCTION: This is training the athlete chose and finished outside the programme. Count it as completed fatigue and stimulus when setting this week's load. It does not change block progress and is not a missed or partial session.
+`
+}

@@ -10,6 +10,7 @@
  * - AdjustmentDirective: Head Coach's targeted modification order
  */
 
+import type { RecentBlankSession } from '@/lib/ai/prompts/athlete-history'
 import type { Profile, AthleteInjury, AthleteBenchmark, RecentTrainingActivity } from './database.types'
 import type { MuscleGroupVolume } from './training.types'
 import type { BlockRetrospectiveSnapshot } from '@/lib/types/block-retrospective.types'
@@ -58,6 +59,9 @@ export interface AthleteContextPacket {
     // Previous week data (for weekly adjustments)
     previousWeekSessions?: PreviousWeekSummary[]
     previousWeekLoadSummary?: WeeklyLoadSummary
+    /** Off-programme work finished since the start of last week. Separate from
+     *  previousWeekSessions on purpose: those carry targets and a missed count. */
+    recentBlankSessions?: RecentBlankSession[]
 
     // Carryover from prior block (Block N+1 wizard)
     latestBlockRetrospective?: BlockRetrospectiveSnapshot | null

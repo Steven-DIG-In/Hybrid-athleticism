@@ -28,6 +28,7 @@ import type { MethodologyContext } from '@/lib/ai/prompts/programming'
 import type { EnduranceMethodologyContext } from '@/lib/ai/prompts/endurance-coach'
 import { computeWeeklyLoadSummary } from '@/lib/scheduling/load-scoring'
 import { getAthleteState } from '@/lib/athlete/get-athlete-state'
+import { blankSessionsSince, loadRecentBlankSessions } from '@/lib/engine/_shared/recent-blank-sessions'
 import {
     calculate531Wave,
     resolveTrainingMaxForExercise,
@@ -193,6 +194,10 @@ export async function buildAthleteContext(
         pendingPlannerNotes,
         athleteState,
     }
+
+    // Outside the weekNumber > 1 guard below: week 1 of a new block still needs to
+    // know what the athlete did off-programme just before it.
+    ctx.recentBlankSessions = await loadRecentBlankSessions(userId, blankSessionsSince(microcycle?.start_date))
 
     // Load previous week data if requested
     if (options?.includePreviousWeek && weekNumber > 1) {

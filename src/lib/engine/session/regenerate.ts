@@ -16,6 +16,7 @@ import type {
 } from '@/lib/ai/prompts/programming'
 import { findOptimalDayForSession } from '@/lib/scheduling/auto-assign'
 import { deduplicateBenchmarks } from '@/lib/engine/mesocycle/context'
+import { blankSessionsSince, loadRecentBlankSessions } from '@/lib/engine/_shared/recent-blank-sessions'
 import {
     insertLiftingSets,
     buildCoachNotes,
@@ -211,6 +212,8 @@ export async function regenerateSingleSession(
         }
     }
 
+    const recentBlankSessions = await loadRecentBlankSessions(user.id, blankSessionsSince(microcycle.start_date))
+
     // Target session info (for replace mode)
     const targetSession = workoutId
         ? (existingWorkoutsResult.data ?? []).find(w => w.id === workoutId)
@@ -320,6 +323,7 @@ export async function regenerateSingleSession(
         mesocycleGoal: mesocycleData.goal,
         isBenchmarkDiscovery,
         previousWeekSessions,
+        recentBlankSessions,
         mode: workoutId ? 'regenerate' : 'add',
         requestedCategory,
         existingPool,

@@ -14,6 +14,7 @@ import {
     JSON_RESPONSE_RULES,
 } from './system'
 import { RECOVERY_ASSESSMENT_SCHEMA_TEXT } from '../schemas/week-brief'
+import { formatRecentBlankSessions } from './athlete-history'
 import type { AthleteContextPacket, PreviousWeekSummary, WeeklyLoadSummary } from '@/lib/types/coach-context'
 
 // ─── Recovery Coach Identity ────────────────────────────────────────────────
@@ -209,5 +210,6 @@ ${muscleStr}
 ── SESSION DETAILS ──
 ${sessionsStr}
 
+${formatRecentBlankSessions(ctx.recentBlankSessions ?? [], new Date()) ?? ''}
 Analyze this training week and produce your GREEN / YELLOW / RED assessment. Be evidence-based — cite specific signals that drive your assessment. Return ONLY the JSON matching the schema.`
 }

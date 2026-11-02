@@ -15,7 +15,7 @@
  * - Benchmark discovery status (what to test in weeks 1-2)
  */
 
-import { formatInjuries, formatRecentTraining } from './athlete-history'
+import { formatInjuries, formatRecentBlankSessions, formatRecentTraining, type RecentBlankSession } from './athlete-history'
 import {
     HYBRID_MEDIATOR_IDENTITY,
     TRAINING_PHILOSOPHY,
@@ -105,6 +105,8 @@ export interface ProgrammingContext {
     mesocycleGoal: string
     isBenchmarkDiscovery: boolean
     previousWeekSessions?: PreviousWeekSession[]
+    /** Off-programme work the athlete finished recently (dated, completed, no targets) */
+    recentBlankSessions?: RecentBlankSession[]
     /** Recent METCON sessions across blocks (most recent first) — drives format rotation */
     recentConditioning?: RecentConditioningSession[]
     coachAdjustments?: CoachAdjustments
@@ -416,7 +418,7 @@ Block Emphasis: ${ctx.mesocyclePlan.blockEmphasis}
 This Week: Volume at ${ctx.mesocyclePlan.weekVolumePercent ?? '?'}% of MRV, emphasis on "${ctx.mesocyclePlan.weekEmphasis ?? 'general'}"
 Deload Strategy: ${ctx.mesocyclePlan.deloadTiming}
 Key Progressions: ${ctx.mesocyclePlan.keyProgressions.join('; ')}
-` : ''}Generate a complete session pool for this week. Return ONLY the JSON matching the schema.`
+` : ''}${formatRecentBlankSessions(ctx.recentBlankSessions ?? [], now) ?? ''}Generate a complete session pool for this week. Return ONLY the JSON matching the schema.`
 }
 
 // ─── Single Session Context & Prompts ─────────────────────────────────────
@@ -534,6 +536,7 @@ Deload: ${isDeload ? 'YES' : 'No'}
 ${existingPoolStr}
 
 ${prevWeekStr ? `── PREVIOUS WEEK'S SESSIONS ──\n${prevWeekStr}\n\nCONTINUITY: Progress from previous week where applicable.` : ''}
+${formatRecentBlankSessions(ctx.recentBlankSessions ?? [], new Date()) ?? ''}
 
 Generate exactly ONE session for the requested category. Return ONLY the JSON matching the schema.`
 }
