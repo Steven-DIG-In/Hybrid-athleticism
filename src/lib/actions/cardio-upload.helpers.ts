@@ -18,7 +18,7 @@ export const OVERSIZE_MESSAGE = 'That file is over 3.9 MB. A single activity .fi
 const MIN_DISTANCE_FOR_PACE_KM = 0.1
 
 /** No intensity is inferred from a file; ZONE_2 here would be a made-up claim. */
-export const UPLOADED_CARDIO_TYPE = 'UNCLASSIFIED'
+const UPLOADED_CARDIO_TYPE = 'UNCLASSIFIED'
 
 export type UploadResult =
     | { success: true; data: { workoutId: string; summary: ActivitySummary } }
@@ -43,7 +43,7 @@ const SPORT_NAMES: Record<string, string> = {
     multisport: 'Multisport',
 }
 
-export function activityName(sport: string): string {
+function activityName(sport: string): string {
     return SPORT_NAMES[sport] ?? 'Cardio session'
 }
 

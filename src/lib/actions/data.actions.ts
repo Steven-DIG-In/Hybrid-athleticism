@@ -44,6 +44,17 @@ interface RecentWorkoutRow {
     exercise_sets: Array<{ id: string }> | null
 }
 
+/** The last 7 completed workouts, blank or programmed. Rows are shaped by RecentWorkoutRow. */
+function recentCompletedWorkouts(supabase: Awaited<ReturnType<typeof createClient>>, userId: string) {
+    return supabase
+        .from('workouts')
+        .select('id, name, source, modality, scheduled_date, completed_at, actual_duration_minutes, exercise_sets(id)')
+        .eq('user_id', userId)
+        .eq('is_completed', true)
+        .order('completed_at', { ascending: false })
+        .limit(7)
+}
+
 function toRecentSessions(rows: RecentWorkoutRow[]): RecentSession[] {
     return rows.map(w => {
         const setCount = Array.isArray(w.exercise_sets) ? w.exercise_sets.length : 0
@@ -86,13 +97,7 @@ export async function getTrainingOverview(): Promise<ActionResult<TrainingOvervi
 
     if (!mesocycle) {
         // Training between blocks still counts: blank sessions stay visible here.
-        const { data: recent, error: recentErr } = await supabase
-            .from('workouts')
-            .select('id, name, source, modality, scheduled_date, completed_at, actual_duration_minutes, exercise_sets(id)')
-            .eq('user_id', user.id)
-            .eq('is_completed', true)
-            .order('completed_at', { ascending: false })
-            .limit(7)
+        const { data: recent, error: recentErr } = await recentCompletedWorkouts(supabase, user.id)
         if (recentErr) return { success: false, error: recentErr.message }
 
         return {
@@ -133,14 +138,7 @@ export async function getTrainingOverview(): Promise<ActionResult<TrainingOvervi
             .not('microcycle_id', 'is', null)
             .order('scheduled_date', { ascending: true }),
 
-        // Recent completed workouts (last 7)
-        supabase
-            .from('workouts')
-            .select('id, name, source, modality, scheduled_date, completed_at, actual_duration_minutes, exercise_sets(id)')
-            .eq('user_id', user.id)
-            .eq('is_completed', true)
-            .order('completed_at', { ascending: false })
-            .limit(7),
+        recentCompletedWorkouts(supabase, user.id),
     ])
 
     const microcycles = microcyclesResult.data ?? []
