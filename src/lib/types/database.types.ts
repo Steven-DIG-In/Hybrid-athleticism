@@ -556,6 +556,7 @@ export type Database = {
           max_heart_rate_bpm: number | null
           perceived_effort_rpe: number | null
           raw_data_json: Json | null
+          source_file_id: string | null
           user_id: string
           workout_id: string
         }
@@ -573,6 +574,7 @@ export type Database = {
           max_heart_rate_bpm?: number | null
           perceived_effort_rpe?: number | null
           raw_data_json?: Json | null
+          source_file_id?: string | null
           user_id: string
           workout_id: string
         }
@@ -590,6 +592,7 @@ export type Database = {
           max_heart_rate_bpm?: number | null
           perceived_effort_rpe?: number | null
           raw_data_json?: Json | null
+          source_file_id?: string | null
           user_id?: string
           workout_id?: string
         }
@@ -2283,8 +2286,13 @@ export type Database = {
           overall_feeling: string | null
           pain_details: string | null
           performance_summary: string | null
+          ranked_at: string | null
+          ranking_model: string | null
+          score: number | null
           user_id: string
+          verdict: string | null
           workout_id: string
+          week_fit: string | null
         }
         Insert: {
           adjustment_recommended?: Json | null
@@ -2297,8 +2305,13 @@ export type Database = {
           overall_feeling?: string | null
           pain_details?: string | null
           performance_summary?: string | null
+          ranked_at?: string | null
+          ranking_model?: string | null
+          score?: number | null
           user_id: string
+          verdict?: string | null
           workout_id: string
+          week_fit?: string | null
         }
         Update: {
           adjustment_recommended?: Json | null
@@ -2311,8 +2324,13 @@ export type Database = {
           overall_feeling?: string | null
           pain_details?: string | null
           performance_summary?: string | null
+          ranked_at?: string | null
+          ranking_model?: string | null
+          score?: number | null
           user_id?: string
+          verdict?: string | null
           workout_id?: string
+          week_fit?: string | null
         }
         Relationships: [
           {
@@ -2726,11 +2744,12 @@ export type Database = {
           id: string
           is_allocated: boolean
           is_completed: boolean
-          microcycle_id: string
+          microcycle_id: string | null
           modality: Database["public"]["Enums"]["workout_modality"]
           name: string
           scheduled_date: string
           session_inventory_id: string | null
+          source: string
           updated_at: string
           user_id: string
         }
@@ -2744,11 +2763,12 @@ export type Database = {
           id?: string
           is_allocated?: boolean
           is_completed?: boolean
-          microcycle_id: string
+          microcycle_id?: string | null
           modality: Database["public"]["Enums"]["workout_modality"]
           name: string
           scheduled_date: string
           session_inventory_id?: string | null
+          source?: string
           updated_at?: string
           user_id: string
         }
@@ -2762,11 +2782,12 @@ export type Database = {
           id?: string
           is_allocated?: boolean
           is_completed?: boolean
-          microcycle_id?: string
+          microcycle_id?: string | null
           modality?: Database["public"]["Enums"]["workout_modality"]
           name?: string
           scheduled_date?: string
           session_inventory_id?: string | null
+          source?: string
           updated_at?: string
           user_id?: string
         }

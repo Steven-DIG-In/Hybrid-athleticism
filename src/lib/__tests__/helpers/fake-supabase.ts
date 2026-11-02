@@ -1,0 +1,205 @@
+/* eslint-disable @typescript-eslint/no-explicit-any */
+/**
+ * In-memory Supabase double that applies filters the way Postgres does, so tests
+ * can prove what a query actually matches. NULL is the point: `.neq()`, `.in()`
+ * and `.eq()` never match a NULL column, which is what keeps blank workouts out
+ * of microcycle-scoped deletes.
+ *
+ * Not a test file: Vitest only collects *.test.ts.
+ */
+
+type Row = Record<string, any>
+type Pred = (row: Row) => boolean
+type Op = 'select' | 'insert' | 'update' | 'delete' | 'upsert'
+interface FakeError { message: string; code?: string }
+
+export interface FakeSupabaseOptions {
+    userId?: string | null
+    tables?: Record<string, Row[]>
+    /** Unique indexes by table: each entry is the columns that must be unique together. */
+    unique?: Record<string, string[][]>
+}
+
+export function createFakeSupabase(options: FakeSupabaseOptions = {}) {
+    const tables: Record<string, Row[]> = {}
+    for (const [name, rows] of Object.entries(options.tables ?? {})) {
+        tables[name] = rows.map(r => ({ ...r }))
+    }
+    const unique = options.unique ?? {}
+    const writes: Array<{ table: string; op: Op; payload?: unknown }> = []
+    const failures: Array<{ table: string; op: Op; error: FakeError }> = []
+    let nextId = 1
+
+    const rowsOf = (table: string) => (tables[table] ??= [])
+
+    const takeFailure = (table: string, op: Op) => {
+        const i = failures.findIndex(f => f.table === table && f.op === op)
+        return i === -1 ? null : failures.splice(i, 1)[0].error
+    }
+
+    const violatesUnique = (table: string, row: Row) =>
+        (unique[table] ?? []).some(cols =>
+            cols.every(c => row[c] != null) &&
+            rowsOf(table).some(existing => cols.every(c => existing[c] === row[c])),
+        )
+
+    function query(table: string) {
+        const preds: Pred[] = []
+        let op: Op = 'select'
+        let payload: any = null
+        let onConflict: string | null = null
+        let columns = '*'
+        let orderBy: { col: string; asc: boolean } | null = null
+        let max: number | null = null
+        let head = false
+        let wantCount = false
+
+        const withChildren = (row: Row) => {
+            const out = { ...row }
+            for (const child of ['exercise_sets', 'cardio_logs']) {
+                if (columns.includes(child) && out.id) {
+                    out[child] = rowsOf(child).filter(c => c.workout_id === out.id)
+                }
+            }
+            return out
+        }
+
+        const run = (): { data: any; error: any; count?: number } => {
+            const error = takeFailure(table, op)
+            if (error) return { data: null, error }
+
+            if (op === 'insert' || op === 'upsert') {
+                writes.push({ table, op, payload })
+                const incoming: Row[] = Array.isArray(payload) ? payload : [payload]
+                const stored: Row[] = []
+                for (const raw of incoming) {
+                    const row: Row = { id: raw.id ?? `fake-${nextId++}`, ...raw }
+                    if (op === 'upsert' && onConflict) {
+                        const existing = rowsOf(table).find(r => r[onConflict!] === row[onConflict!])
+                        if (existing) {
+                            Object.assign(existing, raw)
+                            stored.push(existing)
+                            continue
+                        }
+                    }
+                    if (rowsOf(table).some(r => r.id === row.id) || violatesUnique(table, row)) {
+                        return { data: null, error: { message: 'duplicate key value', code: '23505' } }
+                    }
+                    rowsOf(table).push(row)
+                    stored.push(row)
+                }
+                return { data: stored, error: null }
+            }
+
+            const matched = rowsOf(table).filter(r => preds.every(p => p(r)))
+
+            if (op === 'update') {
+                writes.push({ table, op, payload })
+                matched.forEach(r => Object.assign(r, payload))
+                return { data: matched.map(withChildren), error: null }
+            }
+            if (op === 'delete') {
+                writes.push({ table, op, payload: matched.map(r => r.id) })
+                tables[table] = rowsOf(table).filter(r => !matched.includes(r))
+                return { data: matched, error: null }
+            }
+
+            let result = matched
+            if (orderBy) {
+                const { col, asc } = orderBy
+                result = [...result].sort((a, b) => {
+                    if (a[col] === b[col]) return 0
+                    if (a[col] == null) return 1
+                    if (b[col] == null) return -1
+                    return (a[col] < b[col] ? -1 : 1) * (asc ? 1 : -1)
+                })
+            }
+            const count = result.length
+            if (max != null) result = result.slice(0, max)
+            if (head) return { data: null, error: null, count }
+            return {
+                data: result.map(withChildren),
+                error: null,
+                ...(wantCount ? { count } : {}),
+            }
+        }
+
+        const one = (allowEmpty: boolean) => {
+            const res = run()
+            if (res.error) return res
+            const rows: Row[] = res.data ?? []
+            if (rows.length > 1) return { data: null, error: { message: 'multiple rows', code: 'PGRST116' } }
+            if (rows.length === 0 && !allowEmpty) {
+                return { data: null, error: { message: 'no rows', code: 'PGRST116' } }
+            }
+            return { data: rows[0] ?? null, error: null }
+        }
+
+        const chain: any = {
+            select(cols = '*', opts?: { count?: string; head?: boolean }) {
+                columns = cols
+                if (opts?.head) head = true
+                if (opts?.count) wantCount = true
+                return chain
+            },
+            insert(p: unknown) { op = 'insert'; payload = p; return chain },
+            upsert(p: unknown, o?: { onConflict?: string }) {
+                op = 'upsert'; payload = p; onConflict = o?.onConflict ?? 'id'; return chain
+            },
+            update(p: unknown) { op = 'update'; payload = p; return chain },
+            delete() { op = 'delete'; return chain },
+            eq(col: string, v: unknown) { preds.push(r => r[col] != null && r[col] === v); return chain },
+            neq(col: string, v: unknown) { preds.push(r => r[col] != null && r[col] !== v); return chain },
+            in(col: string, vs: unknown[]) { preds.push(r => r[col] != null && vs.includes(r[col])); return chain },
+            is(col: string, v: null) { preds.push(r => (r[col] ?? null) === v); return chain },
+            not(col: string, operator: string, v: unknown) {
+                if (operator !== 'is' || v !== null) throw new Error('fake supports not(col, "is", null) only')
+                preds.push(r => r[col] != null)
+                return chain
+            },
+            gte(col: string, v: any) { preds.push(r => r[col] != null && r[col] >= v); return chain },
+            lte(col: string, v: any) { preds.push(r => r[col] != null && r[col] <= v); return chain },
+            ilike(col: string, pattern: string) {
+                const literal = pattern.replace(/\\([%_\\])/g, '$1').toLowerCase()
+                preds.push(r => typeof r[col] === 'string' && r[col].toLowerCase() === literal)
+                return chain
+            },
+            or() { return chain },
+            order(col: string, o?: { ascending?: boolean; referencedTable?: string }) {
+                if (!o?.referencedTable) orderBy = { col, asc: o?.ascending ?? true }
+                return chain
+            },
+            limit(n: number) { max = n; return chain },
+            single: async () => one(false),
+            maybeSingle: async () => one(true),
+            then(resolve: (v: unknown) => unknown, reject?: (e: unknown) => unknown) {
+                return Promise.resolve(run()).then(resolve, reject)
+            },
+        }
+        return chain
+    }
+
+    const client = {
+        from: (table: string) => query(table),
+        auth: {
+            getUser: async () => ({
+                data: { user: options.userId === null ? null : { id: options.userId ?? 'u1' } },
+                error: null,
+            }),
+        },
+    }
+
+    return {
+        client,
+        tables,
+        writes,
+        rows: (table: string) => rowsOf(table),
+        failNext(table: string, op: Op, error: FakeError = { message: 'boom' }) {
+            failures.push({ table, op, error })
+        },
+        wrote: (table: string, op?: Op) =>
+            writes.some(w => w.table === table && (op == null || w.op === op)),
+    }
+}
+
+export type FakeSupabase = ReturnType<typeof createFakeSupabase>
