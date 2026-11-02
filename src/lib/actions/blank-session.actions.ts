@@ -23,6 +23,7 @@ import {
     normalizeMovementName,
     validateSetInput,
     type AddBlankSetInput,
+    type MovementSuggestion,
 } from './blank-session.helpers'
 
 type Supabase = Awaited<ReturnType<typeof createClient>>
@@ -332,6 +333,34 @@ export async function discardBlankSession(workoutId: string): Promise<ActionResu
 
     revalidatePath('/dashboard')
     return { success: true, data: null }
+}
+
+/** The athlete's distinct movements, most recent first. Case variants collapse to one. */
+export async function getMovementSuggestions(): Promise<ActionResult<MovementSuggestion[]>> {
+    const auth = await getAuthed()
+    if (!auth) return { success: false, error: 'Not authenticated' }
+
+    // 1000 is PostgREST's default row cap; roughly the last 50 sessions of sets.
+    const { data, error } = await auth.supabase
+        .from('exercise_sets')
+        .select('exercise_name, muscle_group')
+        .eq('user_id', auth.userId)
+        .not('actual_reps', 'is', null)
+        .not('logged_at', 'is', null)
+        .order('logged_at', { ascending: false })
+        .limit(1000)
+
+    if (error) return { success: false, error: error.message }
+
+    const seen = new Set<string>()
+    const suggestions: MovementSuggestion[] = []
+    for (const row of data ?? []) {
+        const key = row.exercise_name.toLowerCase()
+        if (seen.has(key)) continue
+        seen.add(key)
+        suggestions.push({ name: row.exercise_name, muscleGroup: row.muscle_group })
+    }
+    return { success: true, data: suggestions }
 }
 
 /**

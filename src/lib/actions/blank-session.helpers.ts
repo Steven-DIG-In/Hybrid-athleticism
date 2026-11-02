@@ -16,6 +16,11 @@ export interface AddBlankSetInput {
     rirActual: number | null
 }
 
+export interface MovementSuggestion {
+    name: string
+    muscleGroup: string | null
+}
+
 export function isLocalDate(value: string): boolean {
     return /^\d{4}-\d{2}-\d{2}$/.test(value) && !Number.isNaN(Date.parse(value))
 }
