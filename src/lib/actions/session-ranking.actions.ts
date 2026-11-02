@@ -17,16 +17,18 @@ export interface SessionRankingView {
     rankedAt: string
 }
 
-export async function getSessionRanking(workoutId: string): Promise<ActionResult<SessionRankingView | null>> {
-    const supabase = await createClient()
-    const { data: { user }, error: authError } = await supabase.auth.getUser()
-    if (authError || !user) return { success: false, error: 'Not authenticated' }
+type Supabase = Awaited<ReturnType<typeof createClient>>
 
+async function readRanking(
+    supabase: Supabase,
+    userId: string,
+    workoutId: string,
+): Promise<ActionResult<SessionRankingView | null>> {
     const { data, error } = await supabase
         .from('session_assessments')
         .select('score, verdict, week_fit, ranked_at')
         .eq('workout_id', workoutId)
-        .eq('user_id', user.id)
+        .eq('user_id', userId)
         .maybeSingle()
 
     if (error) return { success: false, error: error.message }
@@ -39,15 +41,34 @@ export async function getSessionRanking(workoutId: string): Promise<ActionResult
     }
 }
 
-/**
- * Scores a finished session and stores it. Also the retry entry point: the upsert
- * on `workout_id` (UNIQUE since migration 010) overwrites nothing but ranking
- * columns, so a retry cannot duplicate or disturb an existing assessment.
- */
-export async function rankSession(workoutId: string): Promise<ActionResult<SessionRankingView>> {
+export async function getSessionRanking(workoutId: string): Promise<ActionResult<SessionRankingView | null>> {
     const supabase = await createClient()
     const { data: { user }, error: authError } = await supabase.auth.getUser()
     if (authError || !user) return { success: false, error: 'Not authenticated' }
+    return readRanking(supabase, user.id, workoutId)
+}
+
+/**
+ * Get-or-rank. The automatic path returns a stored score untouched: Back to ?rank=1
+ * remounts the card from a cached payload with no score in it, and that must not spend
+ * a model call or replace the score the athlete saw. If the check cannot be read it
+ * stops there, so nothing is spent on a guess. Only `force`, the card's button, scores
+ * again. The upsert on `workout_id` (UNIQUE since migration 010) overwrites nothing but
+ * ranking columns, so a retry cannot duplicate or disturb an existing assessment.
+ */
+export async function rankSession(
+    workoutId: string,
+    { force = false }: { force?: boolean } = {},
+): Promise<ActionResult<SessionRankingView>> {
+    const supabase = await createClient()
+    const { data: { user }, error: authError } = await supabase.auth.getUser()
+    if (authError || !user) return { success: false, error: 'Not authenticated' }
+
+    if (!force) {
+        const stored = await readRanking(supabase, user.id, workoutId)
+        if (!stored.success) return stored
+        if (stored.data) return { success: true, data: stored.data }
+    }
 
     let scored: Awaited<ReturnType<typeof scoreSession>>
     try {

@@ -23,11 +23,12 @@ export function SessionRankingCard({
     const [isPending, startTransition] = useTransition()
     const started = useRef(false)
 
-    const run = () => {
+    /** `force` is the button: the automatic run must never re-score a stored session. */
+    const run = (force: boolean) => {
         setError(null)
         startTransition(async () => {
             try {
-                const result = await rankSession(workoutId)
+                const result = await rankSession(workoutId, { force })
                 if (result.success) setRanking(result.data)
                 else setError(result.error)
             } catch {
@@ -40,7 +41,7 @@ export function SessionRankingCard({
     useEffect(() => {
         if (!autoRank || ranking || started.current) return
         started.current = true
-        run()
+        run(false)
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [])
 
@@ -69,7 +70,7 @@ export function SessionRankingCard({
                     <p className="text-sm font-inter text-neutral-400 mb-3">
                         {error ? `Not scored yet. Your session is saved. ${error}` : "Not scored yet."}
                     </p>
-                    <Button variant="outline" onClick={run} className="h-11 w-full">
+                    <Button variant="outline" onClick={() => run(true)} className="h-11 w-full">
                         {error ? "Retry score" : "Score this session"}
                     </Button>
                 </>

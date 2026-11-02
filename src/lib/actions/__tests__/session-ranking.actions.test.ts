@@ -56,8 +56,10 @@ describe('rankSession', () => {
     it('a retry replaces the score without adding a row or wiping athlete feedback', async () => {
         current.fake.rows('session_assessments').push({
             id: 'a1', workout_id: 'b1', user_id: 'u1', overall_feeling: 'great', score: 3,
+            verdict: 'Old.', ranked_at: '2026-11-02T19:00:00.000Z',
         })
-        await rankSession('b1')
+        await rankSession('b1', { force: true })
+        expect(scoreSession).toHaveBeenCalledTimes(1)
         expect(current.fake.rows('session_assessments')).toHaveLength(1)
         expect(current.fake.rows('session_assessments')[0]).toMatchObject({ overall_feeling: 'great', score: 8 })
     })
@@ -84,6 +86,56 @@ describe('rankSession', () => {
     it('refuses an unauthenticated caller', async () => {
         current.fake = createFakeSupabase({ userId: null })
         expect(await rankSession('b1')).toEqual({ success: false, error: 'Not authenticated' })
+    })
+})
+
+describe('rankSession auto path', () => {
+    const stored = {
+        id: 'a1', workout_id: 'b1', user_id: 'u1', score: 7, verdict: 'Solid.',
+        week_fit: null, ranked_at: '2026-11-02T19:00:00.000Z',
+    }
+
+    it('BACK TO ?rank=1: a scored session returns its score, with no model call and no write', async () => {
+        current.fake.rows('session_assessments').push(stored)
+        expect(await rankSession('b1')).toEqual({
+            success: true,
+            data: { score: 7, verdict: 'Solid.', weekFit: null, rankedAt: stored.ranked_at },
+        })
+        expect(loadRankingContext).not.toHaveBeenCalled()
+        expect(scoreSession).not.toHaveBeenCalled()
+        expect(current.fake.wrote('session_assessments')).toBe(false)
+        expect(current.fake.rows('session_assessments')[0]).toEqual(stored)
+    })
+
+    it('cannot re-spend on a failed read: it fails closed, and the page read is not what guards it', async () => {
+        current.fake.rows('session_assessments').push(stored)
+        current.fake.failNext('session_assessments', 'select', { message: 'read failed' })
+        expect(await rankSession('b1')).toEqual({ success: false, error: 'read failed' })
+        expect(scoreSession).not.toHaveBeenCalled()
+        expect(current.fake.wrote('session_assessments')).toBe(false)
+    })
+
+    it('scores a session with no assessment yet', async () => {
+        expect((await rankSession('b1')).success).toBe(true)
+        expect(scoreSession).toHaveBeenCalledTimes(1)
+    })
+
+    it('scores a session whose assessment row has no score', async () => {
+        current.fake.rows('session_assessments').push({ id: 'a1', workout_id: 'b1', user_id: 'u1', score: null })
+        await rankSession('b1')
+        expect(scoreSession).toHaveBeenCalledTimes(1)
+    })
+
+    it('a forced retry calls the model and rewrites the score', async () => {
+        current.fake.rows('session_assessments').push(stored)
+        await rankSession('b1', { force: true })
+        expect(scoreSession).toHaveBeenCalledTimes(1)
+        expect(current.fake.rows('session_assessments')[0].score).toBe(8)
+    })
+
+    it('a forced retry still scores an unscored session after a failed read', async () => {
+        current.fake.failNext('session_assessments', 'select', { message: 'read failed' })
+        expect((await rankSession('b1', { force: true })).success).toBe(true)
     })
 })
 
