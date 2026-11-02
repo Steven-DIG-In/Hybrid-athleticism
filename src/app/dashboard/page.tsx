@@ -11,6 +11,7 @@ import { evaluateOverrunSignal } from "@/lib/analytics/overrun-signal"
 import { OverrunSignalBanner } from "@/components/reality-check/OverrunSignalBanner"
 import { CheckInBanner } from "@/components/dashboard/CheckInBanner"
 import { getDueCheckIn } from "@/lib/actions/check-in.actions"
+import { BlankSessionEntry } from "@/components/dashboard/BlankSessionEntry"
 
 // Lazy next-week generation (generateNextWeekPool / regenerateCurrentWeekPool)
 // runs as a Server Action on this route and makes a single large Claude call
@@ -41,7 +42,12 @@ export default async function DashboardPage({
 
     // No active block — empty state with link to last retrospective
     if (!data.currentMesocycle) {
-        return <DashboardNoActiveBlockEmpty />
+        return (
+            <>
+                <DashboardNoActiveBlockEmpty />
+                <div className="max-w-md mx-auto"><BlankSessionEntry /></div>
+            </>
+        )
     }
 
     // Compute nudge condition (end_date passed OR all sessions resolved)
@@ -119,6 +125,8 @@ export default async function DashboardPage({
                     )}
                 </div>
             </div>
+
+            <BlankSessionEntry />
 
             {dueCheckIn?.due && !dueCheckIn.alreadyReported && (
                 <CheckInBanner weekNumber={dueCheckIn.weekNumber} />

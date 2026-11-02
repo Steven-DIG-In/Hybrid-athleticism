@@ -1,0 +1,123 @@
+import { describe, expect, it } from 'vitest'
+import { createFakeSupabase } from './helpers/fake-supabase'
+
+const rows = [
+    { id: 'a', microcycle_id: 'm1' },
+    { id: 'b', microcycle_id: 'm2' },
+    { id: 'blank', microcycle_id: null },
+]
+
+describe('createFakeSupabase NULL semantics', () => {
+    const ids = async (q: PromiseLike<unknown>) =>
+        ((await q) as { data: Array<{ id: string }> }).data.map(r => r.id)
+
+    it('.neq does not match NULL, as in Postgres', async () => {
+        const { client } = createFakeSupabase({ tables: { workouts: rows } })
+        expect(await ids(client.from('workouts').select('id').neq('microcycle_id', 'm1'))).toEqual(['b'])
+    })
+
+    it('.in does not match NULL', async () => {
+        const { client } = createFakeSupabase({ tables: { workouts: rows } })
+        expect(await ids(client.from('workouts').select('id').in('microcycle_id', ['m1', 'm2']))).toEqual(['a', 'b'])
+    })
+
+    it('delete only removes what the filters match', async () => {
+        const fake = createFakeSupabase({ tables: { workouts: rows } })
+        await fake.client.from('workouts').delete().eq('microcycle_id', 'm1')
+        expect(fake.rows('workouts').map(r => r.id)).toEqual(['b', 'blank'])
+    })
+
+    it('enforces a unique index with a 23505', async () => {
+        const fake = createFakeSupabase({
+            tables: { logs: [{ id: '1', f: 'x' }] },
+            unique: { logs: [['f']] },
+        })
+        const res = await fake.client.from('logs').insert({ f: 'x' })
+        expect(res.error.code).toBe('23505')
+    })
+
+    it('refuses .or() rather than silently ignoring the filter', () => {
+        const { client } = createFakeSupabase({ tables: { workouts: rows } })
+        expect(() => client.from('workouts').select('id').or('microcycle_id.eq.m1')).toThrow(
+            'fake does not support .or()',
+        )
+    })
+
+    it('fails the next matching operation once', async () => {
+        const fake = createFakeSupabase({ tables: { workouts: rows } })
+        fake.failNext('workouts', 'select', { message: 'down' })
+        expect((await fake.client.from('workouts').select('id')).error.message).toBe('down')
+        expect((await fake.client.from('workouts').select('id')).error).toBeNull()
+    })
+})
+
+describe('createFakeSupabase ORDER BY NULL placement', () => {
+    const data = [
+        { id: 'low', n: 1 },
+        { id: 'none', n: null },
+        { id: 'high', n: 3 },
+    ]
+    const ordered = async (opts?: { ascending?: boolean; nullsFirst?: boolean }) => {
+        const { client } = createFakeSupabase({ tables: { t: data } })
+        const res = (await client.from('t').select('id').order('n', opts)) as { data: Array<{ id: string }> }
+        return res.data.map(r => r.id)
+    }
+
+    it('ascending puts NULLs last by default, as Postgres does', async () => {
+        expect(await ordered()).toEqual(['low', 'high', 'none'])
+        expect(await ordered({ ascending: true })).toEqual(['low', 'high', 'none'])
+    })
+
+    it('descending puts NULLs first by default, as Postgres does', async () => {
+        expect(await ordered({ ascending: false })).toEqual(['none', 'high', 'low'])
+    })
+
+    it('honours nullsFirst in both directions', async () => {
+        expect(await ordered({ ascending: true, nullsFirst: true })).toEqual(['none', 'low', 'high'])
+        expect(await ordered({ ascending: false, nullsFirst: false })).toEqual(['high', 'low', 'none'])
+    })
+})
+
+describe('createFakeSupabase embedded-resource filters', () => {
+    const weeks = [
+        { id: 'active', mesocycles: { is_active: true } },
+        { id: 'inactive', mesocycles: { is_active: false } },
+        { id: 'orphan', mesocycles: null },
+        { id: 'bare' },
+    ]
+    const ids = async (q: PromiseLike<unknown>) =>
+        ((await q) as { data: Array<{ id: string }> }).data.map(r => r.id)
+
+    it('reads a dotted column from the embedded resource, as an !inner filter does', async () => {
+        const { client } = createFakeSupabase({ tables: { microcycles: weeks } })
+        expect(await ids(
+            client.from('microcycles').select('id, mesocycles!inner(is_active)').eq('mesocycles.is_active', true),
+        )).toEqual(['active'])
+    })
+
+    it('excludes rows with no embedded resource, for every operator', async () => {
+        const { client } = createFakeSupabase({ tables: { microcycles: weeks } })
+        expect(await ids(client.from('microcycles').select('id').neq('mesocycles.is_active', true))).toEqual(['inactive'])
+        expect(await ids(client.from('microcycles').select('id').in('mesocycles.is_active', [true, false]))).toEqual(['active', 'inactive'])
+        expect(await ids(client.from('microcycles').select('id').not('mesocycles.is_active', 'is', null))).toEqual(['active', 'inactive'])
+    })
+
+    it('matches a to-many embed when any element matches', async () => {
+        const { client } = createFakeSupabase({
+            tables: {
+                workouts: [
+                    { id: 'some', exercise_sets: [{ n: 1 }, { n: 5 }] },
+                    { id: 'none', exercise_sets: [{ n: 1 }] },
+                    { id: 'empty', exercise_sets: [] },
+                ],
+            },
+        })
+        expect(await ids(client.from('workouts').select('id').gte('exercise_sets.n', 5))).toEqual(['some'])
+    })
+
+    it('applies to deletes, so a dotted filter cannot widen them', async () => {
+        const fake = createFakeSupabase({ tables: { microcycles: weeks } })
+        await fake.client.from('microcycles').delete().eq('mesocycles.is_active', false)
+        expect(fake.rows('microcycles').map(r => r.id)).toEqual(['active', 'orphan', 'bare'])
+    })
+})

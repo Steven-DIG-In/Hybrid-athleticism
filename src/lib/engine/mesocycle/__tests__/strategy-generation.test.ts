@@ -58,6 +58,8 @@ vi.mock('@/lib/ai/client', () => ({
 vi.mock('next/cache', () => ({ revalidatePath: vi.fn() }))
 
 import { runHeadCoachStrategy } from '@/lib/engine/mesocycle/strategy-generation'
+import { buildAthleteContext } from '@/lib/engine/mesocycle/context'
+import { generateStructuredResponse } from '@/lib/ai/client'
 
 describe('runHeadCoachStrategy', () => {
     beforeEach(() => {
@@ -93,6 +95,23 @@ describe('runHeadCoachStrategy', () => {
     it('returns the validated strategy', async () => {
         const r = await runHeadCoachStrategy('meso-1')
         expect(r.success && r.data.strategyRationale).toContain('rationale')
+    })
+
+    it('builds the context with the block-strategy blank-session window', async () => {
+        await runHeadCoachStrategy('meso-1')
+        expect(buildAthleteContext).toHaveBeenLastCalledWith('user-1', 'meso-1', 1, { forBlockStrategy: true })
+    })
+
+    it('puts the athlete\'s off-programme work in the prompt the head coach receives', async () => {
+        state.contextResult.recentBlankSessions = [{
+            date: '2026-10-20', name: 'Blank session', modality: 'LIFTING', durationMinutes: 45,
+            movements: [{ name: 'Sled Drag', sets: 3, topWeightKg: 80, totalReps: 30 }],
+            cardio: null, score: 7,
+        }]
+        await runHeadCoachStrategy('meso-1')
+        const { userPrompt } = vi.mocked(generateStructuredResponse).mock.calls.at(-1)![0]
+        expect(userPrompt).toContain('OFF-PROGRAMME WORK ALREADY COMPLETED')
+        expect(userPrompt).toContain('Sled Drag')
     })
 
     it('returns error when buildAthleteContext fails', async () => {

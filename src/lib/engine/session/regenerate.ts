@@ -16,6 +16,7 @@ import type {
 } from '@/lib/ai/prompts/programming'
 import { findOptimalDayForSession } from '@/lib/scheduling/auto-assign'
 import { deduplicateBenchmarks } from '@/lib/engine/mesocycle/context'
+import { blankSessionsSince, loadRecentBlankSessions } from '@/lib/engine/_shared/recent-blank-sessions'
 import {
     insertLiftingSets,
     buildCoachNotes,
@@ -64,6 +65,12 @@ export async function regenerateSingleSession(
         }
         if (existingWorkout.is_completed) {
             return { success: false, error: 'Cannot regenerate a completed workout' }
+        }
+        // Defence in depth: a blank session has no microcycle and was never generated,
+        // so refuse it here with a clear error. Without this guard a null microcycle_id
+        // would only fail later, as "Microcycle not found".
+        if (existingWorkout.microcycle_id == null) {
+            return { success: false, error: 'Blank sessions cannot be regenerated' }
         }
 
         microcycleId = existingWorkout.microcycle_id
@@ -211,6 +218,8 @@ export async function regenerateSingleSession(
         }
     }
 
+    const recentBlankSessions = await loadRecentBlankSessions(user.id, blankSessionsSince(microcycle.start_date))
+
     // Target session info (for replace mode)
     const targetSession = workoutId
         ? (existingWorkoutsResult.data ?? []).find(w => w.id === workoutId)
@@ -320,6 +329,7 @@ export async function regenerateSingleSession(
         mesocycleGoal: mesocycleData.goal,
         isBenchmarkDiscovery,
         previousWeekSessions,
+        recentBlankSessions,
         mode: workoutId ? 'regenerate' : 'add',
         requestedCategory,
         existingPool,

@@ -1,7 +1,6 @@
 'use client'
 
 import { TrainingDayCard } from './TrainingDayCard'
-import { AdhocSessionModal } from './AdhocSessionModal'
 import type { SessionInventory } from '@/lib/types/inventory.types'
 import type { WorkoutWithSets } from '@/lib/types/training.types'
 
@@ -14,15 +13,11 @@ interface TrainingDay {
 interface TrainingDayListProps {
     trainingDays: TrainingDay[]
     sessionPool: WorkoutWithSets[]
-    mesocycleId: string | undefined
-    weekNumber: number | undefined
 }
 
 export function TrainingDayList({
     trainingDays,
     sessionPool,
-    mesocycleId,
-    weekNumber,
 }: TrainingDayListProps) {
     const allDayNumbers = trainingDays.map(d => d.dayNumber)
 
@@ -63,14 +58,6 @@ export function TrainingDayList({
                         />
                     ))}
             </div>
-
-            {/* Ad-hoc session button — shown if we have context */}
-            {mesocycleId && weekNumber != null && (
-                <AdhocSessionModal
-                    mesocycleId={mesocycleId}
-                    weekNumber={weekNumber}
-                />
-            )}
         </div>
     )
 }

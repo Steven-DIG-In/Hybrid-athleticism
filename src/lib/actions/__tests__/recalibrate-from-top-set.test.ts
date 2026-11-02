@@ -47,6 +47,16 @@ vi.mock('@/lib/supabase/server', () => {
                       actual_weight_kg: 80, actual_reps: 5, rpe_actual: 8 }
                 ]
             }],
+            ['w-blank', {
+                id: 'w-blank', user_id: 'u1', modality: 'LIFTING', source: 'blank',
+                microcycle_id: null, session_inventory_id: null,
+                exercise_sets: [
+                    // Targets set on purpose: only the source guard can stop this one.
+                    { exercise_name: 'Back Squat', set_number: 1,
+                      target_weight_kg: 100, target_reps: 5,
+                      actual_weight_kg: 120, actual_reps: 5, rpe_actual: 8 }
+                ]
+            }],
             ['w-cardio', {
                 id: 'w-cardio', user_id: 'u1', modality: 'CARDIO',
                 exercise_sets: []
@@ -146,6 +156,13 @@ describe('recalibrateFromTopSet', () => {
         setTrainingMaxCalls.length = 0
         tierOverride.value = 'logged'
         vi.clearAllMocks()
+    })
+
+    it('never recalibrates a blank session, even with usable sets', async () => {
+        const summary = await recalibrateFromTopSet('w-blank')
+        expect(summary).toEqual([])
+        expect(recalibrationCalls).toEqual([])
+        expect(setTrainingMaxCalls).toEqual([])
     })
 
     it('fires one evaluateRecalibration per distinct exercise in a LIFTING workout', async () => {

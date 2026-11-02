@@ -27,6 +27,7 @@ export interface ModalityDistribution {
 export interface RecentSession {
     id: string
     name: string
+    source: string
     modality: string
     completedAt: string
     scheduledDate: string | null

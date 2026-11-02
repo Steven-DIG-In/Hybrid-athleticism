@@ -5,6 +5,7 @@ import type { ActionResult } from '@/lib/types/training.types'
 import type { ExerciseSet, CardioLog, RuckingLog, ConditioningLog } from '@/lib/types/database.types'
 import { revalidatePath } from 'next/cache'
 import { calculateRPVolumeLandmarks, calculateWeeklyVolumeTarget } from '@/lib/training/methodology-helpers'
+import { isWeightPR } from './pr-detection.helpers'
 
 // ─── Update Pre-Scaffolded Set ───────────────────────────────────────────────
 
@@ -46,20 +47,7 @@ export async function updateExerciseSet(
         return { success: false, error: fetchError?.message ?? 'Set not found' }
     }
 
-    // PR detection: check if this is the heaviest weight logged for this exercise
-    const { data: prCheck } = await supabase
-        .from('exercise_sets')
-        .select('actual_weight_kg')
-        .eq('user_id', user.id)
-        .eq('exercise_name', existingSet.exercise_name)
-        .not('actual_weight_kg', 'is', null)
-        .order('actual_weight_kg', { ascending: false })
-        .limit(1)
-        .maybeSingle()
-
-    const isPR = prCheck
-        ? (input.actualWeightKg ?? 0) > (prCheck.actual_weight_kg ?? 0)
-        : true // First logged set is always a PR
+    const isPR = await isWeightPR(supabase, user.id, existingSet.exercise_name, input.actualWeightKg)
 
     const { data: updatedSet, error } = await supabase
         .from('exercise_sets')

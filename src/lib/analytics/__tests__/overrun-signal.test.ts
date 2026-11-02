@@ -32,10 +32,12 @@ vi.mock('@/lib/supabase/server', () => {
   return { createClient: vi.fn(async () => client) }
 })
 
+const filters: Array<[string, unknown]> = []
+
 function makeQuery(getRows: () => any[]) {
   const chain: any = {
     select: vi.fn(() => chain),
-    eq: vi.fn(() => chain),
+    eq: vi.fn((col: string, value: unknown) => { filters.push([col, value]); return chain }),
     in: vi.fn(() => chain),
     gte: vi.fn(() => chain),
     lte: vi.fn(() => chain),
@@ -83,6 +85,17 @@ describe('evaluateOverrunSignal', () => {
   beforeEach(() => {
     resetFixtures()
     vi.clearAllMocks()
+  })
+
+  it('reads programmed sessions only, so a blank session cannot mute the signal', async () => {
+    seedActive()
+    seedSession('w1', 60, 55)
+    seedSession('w2', 60, 50)
+    seedSession('w3', 60, 58)
+    filters.length = 0
+
+    await evaluateOverrunSignal(USER)
+    expect(filters).toContainEqual(['source', 'programmed'])
   })
 
   it('1: 3 sessions all under-budget → shouldFire false', async () => {

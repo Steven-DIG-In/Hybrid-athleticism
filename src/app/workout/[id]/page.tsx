@@ -2,6 +2,7 @@ import { getWorkoutById } from "@/lib/actions/workout.actions"
 import { getProfile } from "@/lib/actions/onboarding.actions"
 import type { WorkoutWithSets } from "@/lib/types/training.types"
 import { AlertTriangle } from "lucide-react"
+import { redirect } from "next/navigation"
 import { WorkoutLogger } from "@/components/workout/WorkoutLogger"
 import { createClient } from "@/lib/supabase/server"
 import { getTrainingMax } from "@/lib/actions/training-maxes.actions"
@@ -23,6 +24,9 @@ export default async function ActiveWorkoutPage({ params }: { params: Promise<{ 
             </div>
         )
     }
+
+    // WorkoutLogger is built around pre-scaffolded sets; a blank session has its own screen.
+    if (result.data.source === "blank") redirect(`/session/${id}`)
 
     const displayWeightsAsPercentages = profileResult.success && profileResult.data?.display_weights_as_percentages === true
 

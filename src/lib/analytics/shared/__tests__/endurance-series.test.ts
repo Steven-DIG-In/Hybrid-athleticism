@@ -95,6 +95,15 @@ describe('getRecentEnduranceDeltaSeries', () => {
     vi.clearAllMocks()
   })
 
+  it('adds no point for blank cardio: with no prescription there is no delta to plot', async () => {
+    fixtures.workouts.push({ id: 'blank', completed_at: '2026-07-04T10:00:00Z', endurance_prescription: null })
+    fixtures.cardioLogs.push({
+      workout_id: 'blank', distance_km: 5, duration_minutes: 30, avg_pace_sec_per_km: 360,
+      avg_heart_rate_bpm: 150, perceived_effort_rpe: null,
+    })
+    expect(await getRecentEnduranceDeltaSeries(USER)).toEqual([])
+  })
+
   it('1: empty array when there are no completed cardio workouts', async () => {
     const points = await getRecentEnduranceDeltaSeries(USER)
     expect(points).toEqual([])

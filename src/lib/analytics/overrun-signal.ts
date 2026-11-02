@@ -59,6 +59,9 @@ export async function evaluateOverrunSignal(userId: string): Promise<OverrunSign
     .from('workouts')
     .select('id, session_inventory_id, actual_duration_minutes, completed_at')
     .eq('user_id', userId)
+    // Overrun compares actual to estimated time. A blank session has no estimate,
+    // and one in the window would silently switch this signal off.
+    .eq('source', 'programmed')
     .not('completed_at', 'is', null)
     .not('actual_duration_minutes', 'is', null)
     .order('completed_at', { ascending: false })

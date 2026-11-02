@@ -49,7 +49,7 @@ export async function runHeadCoachStrategy(
     const aiCtx = (mesoRow?.ai_context_json ?? {}) as Record<string, unknown>
 
     // Build athlete context (now retrospective + pending-notes aware)
-    const ctxResult = await buildAthleteContext(user.id, mesocycleId, 1)
+    const ctxResult = await buildAthleteContext(user.id, mesocycleId, 1, { forBlockStrategy: true })
     if (!ctxResult.success) return { success: false, error: ctxResult.error }
 
     // Splice aiContextJson onto context so the prompt sees archetype/customCounts/carryover/mode
