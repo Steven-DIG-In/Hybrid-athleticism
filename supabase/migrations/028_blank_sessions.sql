@@ -4,7 +4,7 @@
 --   workouts_programmed_has_microcycle  a programmed row keeps today's guarantee
 --   workouts_blank_has_no_block_link    a blank row carries neither block link
 --
--- WRITTEN ONLY. Not applied to the live database: applying it is Steven's call.
+-- Applied to production 2026-11-03 (after a schema drift check).
 
 -- ─── workouts ────────────────────────────────────────────────────────────────
 ALTER TABLE public.workouts
