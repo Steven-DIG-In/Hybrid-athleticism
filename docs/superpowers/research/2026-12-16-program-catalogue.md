@@ -1,0 +1,15 @@
+# Research brief: program catalogue run by code
+
+Checked 2026-12-16 with WebSearch and direct page reads (Perplexity/agy not used).
+Papers were read as abstracts and search summaries, not full text. Lenses: regulatory, tax and market skipped (single user).
+
+| Claim | Verdict | Sources | Changes the design? |
+|---|---|---|---|
+| Age 45 vs 25 changes recovery more than program structure | **unclear** | Gordon 2017, ~22 vs ~47 yrs, 19 men: no recovery difference (pubmed 28859014) `[secondary — verify]`; Fernandes 2019, 9 per group: slower recovery in middle-aged after squats (PMC6628445) `[secondary — verify]`. No long-term hypertrophy comparison found | Yes: age nudges spacing and starting volume; it does not select a different program |
+| After a missed week same weights are fine; longer breaks need a cut | **partly true** | Strength held ~3 weeks of detraining, then falls faster (pubmed 23529287) `[secondary — verify]`. Size of the cut: no validated rule found; coaching sites say ~10% after 3-4 weeks, 20% after longer, and disagree `[secondary — verify]` | Yes: cut sizes are our adjustable defaults, not science |
+| Weekly volume matters more than frequency | **true for muscle; less so for strength** | Pelland et al., Sports Med 2026, doi 10.1007/s40279-025-02344-w: volume raises both with diminishing returns; frequency negligible for hypertrophy, helpful for strength `[secondary — verify]`; volume-equated meta-analysis, 25 studies (pubmed 30558493) `[secondary — verify]` | Yes: 2-day full-body programs are legitimate. Sample averaged ~25 yrs, 79% male |
+| Two days a week is enough to progress | **true** | Iversen 2021 "No Time to Lift" (PMC8449772): >=4 weekly sets per muscle, 6-15 reps, compound lifts `[secondary — verify]` | Yes: sets the floor for low-day programs |
+| Cardio barely affects strength or size if spaced | **true**, except explosive power | Schumann 2022, 43 studies (doi 10.1007/s40279-021-01587-7): no loss of size or max strength; explosive strength suffers mainly in the same session, not when >=3 h apart `[secondary — verify]` | Yes: modalities can be independent; only the calendar is shared |
+| Known programs have rules exact enough to code | **true** | GZCLP stages, increments and resets (thefitness.wiki) `[secondary — verify]`; 5/3/1 for beginners (jimwendler.com) `[primary]`; 24-week Pete Plan for rowing (thepeteplan.wordpress.com) `[primary]` | Yes. GZCLP uses lat pulldown and dumbbell rows, so entries need equipment swaps |
+| We can use those rules | **true in the US; not checked for the EU** | Copyright Office 2012 policy: exercise routines are unprotectable systems; the written text and videos are protected `[secondary — verify]` | Store rules in our own words. Recheck before offering this to anyone else |
+| Existing apps already do this | **true for lifting** | boostcamp.app/pricing and /vs/strong, read 2026-12-16: 14,000+ free programs, custom builder; Auto Progression is Pro, $59.99/yr `[primary]`. No running, rowing or swimming category shown on its page | Yes: a real alternative to building the lifting part |
