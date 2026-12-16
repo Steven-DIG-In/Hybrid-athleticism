@@ -39,8 +39,14 @@ const suggest = (programs: ActiveProgram[], recent: RecentSession[], daysPerWeek
 
 const COUNTS = (m: number, p: number) => `In the last seven days: Madcow 5x5 ${m}, The Pete Plan ${p}.`
 const ROWED_HARD = 'You rowed hard yesterday, so no hard row today.'
-const LIFT_FIRST = 'Lifting first keeps hard rowing away from your heavy day.'
-const BENT = 'Hard rowing sits next to your heavy day this time, because the rower is a full session behind.'
+const KEEPS_APART = 'It keeps hard days apart.'
+const EASY_ROW = 'Your main sessions are done or resting, so an easy row fits today.'
+const REST_BETWEEN = 'There is room in your week for a rest day between sessions.'
+const REST_APART = 'A rest day today keeps your hard days apart.'
+const REST_AFTER_HARD_ROW = 'You rowed hard yesterday, and your week has room for a rest day.'
+const REST_DONE = 'Your programs are done for this week. Rest, or move any way you like.'
+const BENT_LIFTING = 'Two lifting days in a row this time: this week has no rest day left.'
+const BENT_ROWER = 'Hard rowing sits next to your heavy day this time: this week has no rest day left.'
 
 function perfect(rx: Prescription): SessionResult {
   const interval = rx.items.find((i) => i.kind === 'intervals')
@@ -75,7 +81,7 @@ function simulate(defs: ProgramDefinition[], days: number, daysPerWeek: number) 
     recent.push({ date: today, programKey: p.def.key, sessionKey, variant: 'full' })
     log.push({ key: sessionKey, program: p, bent, reasons })
   }
-  return { log, programs, keys: log.map((e) => e.key) }
+  return { log, programs }
 }
 
 describe('nothing to suggest', () => {
@@ -142,11 +148,23 @@ describe('rest', () => {
 
   it.each([6, 7])('six days in a row means rest at %i days a week', (daysPerWeek) => {
     const recent = [6, 5, 4, 3, 2, 1].map((n) => did(n, null))
-    expect(suggest([madcow()], recent, daysPerWeek).suggestion).toEqual({
+    const programs = [madcow(), pete()]
+    expect(suggest(programs, recent, daysPerWeek).suggestion).toEqual({
       kind: 'rest',
       reasons: ['Six days in a row. Take a full rest day.'],
     })
-    expect(suggest([madcow()], recent.slice(1), daysPerWeek).suggestion.kind).toBe('session')
+    expect(suggest(programs, recent.slice(1), daysPerWeek).suggestion.kind).toBe('session')
+  })
+
+  it.each([
+    ['both programs at 4 days', [madcow(), pete()], 4],
+    ['Madcow alone at 7 days, as it only fills three', [madcow()], 7],
+  ])('rests the day after any workout when the week has room: %s', (_, programs, daysPerWeek) => {
+    expect(suggest(programs, [did(1, null)], daysPerWeek).suggestion).toEqual({ kind: 'rest', reasons: [REST_BETWEEN] })
+  })
+
+  it('does not rest between sessions at 5 days a week with a rower program', () => {
+    expect(suggest([madcow(), pete()], [did(1, null)], 5).suggestion.kind).toBe('session')
   })
 
   it('ignores a session dated after today', () => {
@@ -161,7 +179,7 @@ describe('never two hard rows on consecutive days', () => {
         kind: 'session',
         enrolmentId: 'pete-plan-1',
         sessionKey: 'steady',
-        reasons: [ROWED_HARD],
+        reasons: [EASY_ROW],
         bent: null,
       },
       instead: [
@@ -187,7 +205,7 @@ describe('never two hard rows on consecutive days', () => {
   it('rests when the rower has no easy session to offer', () => {
     const bare = program({ ...petePlan, optional: [] }, 1)
     expect(suggest([bare], [rowed(1, 'w1-speed')])).toEqual({
-      suggestion: { kind: 'rest', reasons: [ROWED_HARD] },
+      suggestion: { kind: 'rest', reasons: [REST_AFTER_HARD_ROW] },
       instead: [{ enrolmentId: 'pete-plan-1', sessionKey: 'w1-endurance', optional: false }],
     })
   })
@@ -272,37 +290,54 @@ describe('share of the last seven days', () => {
   })
 })
 
-describe('hard rowing next to the heavy day', () => {
-  // 2 lifts and 1 row: lifting 0.6 x 4 - 2 = 0.4, rower 0.4 x 4 - 1 = 0.6.
-  const slightly = [rowed(5, 'w1-speed'), lifted(3, 'b'), lifted(1, 'c')]
-  // 3 lifts and 1 row: lifting 0, rower 0.4 x 5 - 1 = 1.
-  const fullSession = [lifted(6, 'a'), ...slightly]
+describe('published frequency', () => {
+  const week = [lifted(6, 'a'), lifted(4, 'b'), lifted(2, 'c')]
 
-  it('C yesterday, rower slightly behind: lifting', () => {
-    expect(suggest([madcow(3), pete(1)], slightly).suggestion).toEqual({
-      kind: 'session',
-      enrolmentId: 'madcow-5x5-1',
-      sessionKey: 'a',
-      reasons: [COUNTS(2, 1), LIFT_FIRST],
+  it('rests once the only program has had its week, and still offers its next session', () => {
+    expect(suggest([madcow(3)], week)).toEqual({
+      suggestion: { kind: 'rest', reasons: [REST_DONE] },
+      instead: [{ enrolmentId: 'madcow-5x5-1', sessionKey: 'a', optional: false }],
+    })
+  })
+
+  // Six days for five core sessions leaves one spare day for an easy row.
+  it('gives a spare day to an easy row, until the spare days are used', () => {
+    const programs = [madcow(3), pete(1)]
+    const hardRowYesterday = [...week, rowed(1, 'w1-speed')]
+    expect(suggest(programs, hardRowYesterday, 6).suggestion).toMatchObject({
+      sessionKey: 'steady',
+      reasons: [EASY_ROW],
+      bent: null,
+    })
+    expect(suggest(programs, [...hardRowYesterday, rowed(5, 'steady')], 6).suggestion).toEqual({
+      kind: 'rest',
+      reasons: [REST_AFTER_HARD_ROW],
+    })
+  })
+})
+
+describe('keeping hard days apart', () => {
+  it('rests between B and C while the week has a rest day to spend', () => {
+    const recent = [lifted(3, 'a'), rowed(2, 'w1-speed'), lifted(1, 'b')]
+    expect(suggest([madcow(2), pete(1)], recent).suggestion).toEqual({ kind: 'rest', reasons: [REST_APART] })
+  })
+
+  // 2 lifts and 1 row: lifting 0.4, rower 0.6, but C is next.
+  it('passes over a hard row the day before C', () => {
+    const recent = [lifted(5, 'a'), rowed(4, 'w1-speed'), lifted(2, 'b')]
+    expect(suggest([madcow(2), pete(1)], recent).suggestion).toMatchObject({
+      sessionKey: 'c',
+      reasons: [COUNTS(2, 1), KEEPS_APART],
       bent: null,
     })
   })
 
-  it('C yesterday, rower a full session behind: rower, and says so', () => {
-    expect(suggest([madcow(3), pete(1)], fullSession).suggestion).toEqual({
-      kind: 'session',
-      enrolmentId: 'pete-plan-1',
+  // 1 lift and 1 row: lifting 0.8, rower 0.2, but yesterday was a lifting day, if a short one.
+  it.each(['full', 'short'] as const)('passes over lifting the day after a %s lifting day', (variant) => {
+    const recent = [rowed(3, 'w1-speed'), lifted(1, 'a', variant)]
+    expect(suggest([madcow(1), pete(1)], recent).suggestion).toMatchObject({
       sessionKey: 'w1-endurance',
-      reasons: [COUNTS(3, 1)],
-      bent: BENT,
-    })
-  })
-
-  it('C next, rower slightly behind: lifting', () => {
-    const recent = [lifted(5, 'a'), rowed(4, 'w1-speed'), lifted(2, 'b')]
-    expect(suggest([madcow(2), pete(1)], recent).suggestion).toMatchObject({
-      sessionKey: 'c',
-      reasons: [COUNTS(2, 1), LIFT_FIRST],
+      reasons: [COUNTS(1, 1), KEEPS_APART],
       bent: null,
     })
   })
@@ -316,89 +351,109 @@ describe('hard rowing next to the heavy day', () => {
     })
   })
 
-  // The strength program's next session is a run of intervals, so there is no lifting to swap to.
-  it('keeps the row when there is no lifting session to take, without claiming it is a full session behind', () => {
-    const mixed: ProgramDefinition = {
-      ...madcow5x5,
-      sessions: [madcow5x5.sessions[2], { ...petePlan.sessions[0], key: 'conditioning' }],
-    }
-    const recent = [rowed(5, 'w1-speed'), lifted(3, 'conditioning'), lifted(1, 'c')]
-    expect(suggest([program(mixed, 1), pete(1)], recent).suggestion).toMatchObject({
+  // Rest days 4 and 2 days ago are the two that five days a week allows. Rower 0.6, lifting 0.4.
+  it('rows hard the day after C when no rest day is left, and says so', () => {
+    const recent = [rowed(5, 'w1-speed'), lifted(3, 'b'), lifted(1, 'c')]
+    expect(suggest([madcow(3), pete(1)], recent).suggestion).toEqual({
+      kind: 'session',
+      enrolmentId: 'pete-plan-1',
       sessionKey: 'w1-endurance',
-      bent: 'Hard rowing sits next to your heavy day this time.',
+      reasons: [COUNTS(2, 1)],
+      bent: BENT_ROWER,
+    })
+  })
+
+  // The Pete Plan has had its two, so only C is left, the day after B.
+  it('lifts two days in a row when no rest day is left, and says so', () => {
+    const recent = [rowed(4, 'w1-speed'), lifted(3, 'a'), rowed(2, 'w1-endurance'), lifted(1, 'b')]
+    expect(suggest([madcow(2), pete(2)], recent, 7).suggestion).toEqual({
+      kind: 'session',
+      enrolmentId: 'madcow-5x5-1',
+      sessionKey: 'c',
+      reasons: [COUNTS(2, 2)],
+      bent: BENT_LIFTING,
     })
   })
 })
 
-describe('following the suggestions', () => {
-  // Behind, lifting / rower: 0.6/0.4 A; 0.2/0.8 row; 0.8/0.2 B; 0.4/0.6 but C is next, so C; 0/1 row.
-  it('both programs, five days running', () => {
-    const { keys, log } = simulate([madcow5x5, petePlan], 5, 5)
-    expect(keys).toEqual(['a', 'w1-speed', 'b', 'c', 'w1-endurance'])
-    expect(log.map((e) => e.reasons)).toEqual([
+describe('following the suggestions for 28 days', () => {
+  type Day = ReturnType<typeof simulate>['log'][number]
+  const isHardRow = ({ program: p, key }: Day) =>
+    p?.def.domain === 'rower' && [...p.def.sessions, ...p.def.optional].some((s) => s.key === key && s.hard)
+  const isLift = (d: Day) => d.program?.def.domain === 'strength'
+  const isCore = (d: Day) => !!d.program?.def.sessions.some((s) => s.key === d.key)
+
+  /** A, B, C; R the next core row; s steady; - rest; * bent. */
+  const letter = (d: Day) => {
+    if (!d.program) return '-'
+    const name = isLift(d) ? d.key.toUpperCase() : isCore(d) ? 'R' : d.key === 'steady' ? 's' : d.key
+    return d.bent ? `${name}*` : name
+  }
+  const weeks = (log: Day[]) =>
+    [0, 7, 14, 21].map((i) => log.slice(i, i + 7).map(letter).join(' '))
+  const everyWeek = (week: string) => [week, week, week, week]
+
+  it.each([
+    ['both programs', [madcow5x5, petePlan], 5, everyWeek('A R B - C - R')],
+    ['both programs', [madcow5x5, petePlan], 6, everyWeek('A R B - C R* s')],
+    ['both programs', [madcow5x5, petePlan], 7, everyWeek('A R B R* C s -')],
+    ['both programs', [madcow5x5, petePlan], 3, ['A - R - B - -', 'C - R - A - -', 'B - C - R - -', 'A - B - C - -']],
+    ['Madcow alone', [madcow5x5], 3, everyWeek('A - B - C - -')],
+    ['Madcow alone', [madcow5x5], 5, everyWeek('A - B - C - -')],
+    ['Madcow alone', [madcow5x5], 6, everyWeek('A - B - C - -')],
+    ['Madcow alone', [madcow5x5], 7, everyWeek('A - B - C - -')],
+    ['the Pete Plan alone', [petePlan], 2, everyWeek('R - R - - - -')],
+    ['the Pete Plan alone', [petePlan], 5, everyWeek('R s R s s - -')],
+  ])('%s, case %#', (_, defs, daysPerWeek, expected) => {
+    expect(weeks(simulate(defs, 28, daysPerWeek).log)).toEqual(expected)
+  })
+
+  it('gives the reasons for the first week at 5 days', () => {
+    expect(simulate([madcow5x5, petePlan], 7, 5).log.map((d) => d.reasons)).toEqual([
       [COUNTS(0, 0)],
       [COUNTS(1, 0)],
       [COUNTS(1, 1), ROWED_HARD],
-      [COUNTS(2, 1), LIFT_FIRST],
+      [REST_APART],
+      [COUNTS(2, 1), KEEPS_APART],
+      [REST_APART],
       [COUNTS(3, 1)],
     ])
-    expect(log.map((e) => e.bent)).toEqual([null, null, null, null, BENT])
   })
 
-  describe('28 days at 5 days a week', () => {
-    const { keys, log, programs } = simulate([madcow5x5, petePlan], 28, 5)
-    const windows = Array.from({ length: 22 }, (_, i) => log.slice(i, i + 7))
-    const rows = log.filter((e) => e.program?.def.domain === 'rower')
-    const sessions = log.filter((e) => e.program)
+  const sets: [string, ProgramDefinition[]][] = [
+    ['Madcow', [madcow5x5]],
+    ['Pete Plan', [petePlan]],
+    ['both', [madcow5x5, petePlan]],
+    ['three programs', [madcow5x5, petePlan, kettlebellProgram]],
+  ]
+  const cases = sets.flatMap(([name, defs]) => [2, 3, 4, 5, 6, 7].map((n) => ({ name, defs, daysPerWeek: n })))
 
-    // Day 8 sees row, B, C, row: lifting 1, rower 0. Each week then repeats the first.
-    it('gives the sequence worked out by hand', () => {
-      expect(keys).toEqual([
-        ...['a', 'w1-speed', 'b', 'c', 'w1-endurance', 'rest', 'rest'],
-        ...['a', 'w2-speed', 'b', 'c', 'w2-endurance', 'rest', 'rest'],
-        ...['a', 'w3-speed', 'b', 'c', 'w3-endurance', 'rest', 'rest'],
-        ...['a', 'w1-speed', 'b', 'c', 'w1-endurance', 'rest', 'rest'],
-      ])
-    })
-
-    it('never puts two hard rows on consecutive days', () => {
-      const hardRow = log.map(
-        ({ program: p, key }) =>
-          p?.def.domain === 'rower' && [...p.def.sessions, ...p.def.optional].some((s) => s.key === key && s.hard)
-      )
-      expect(hardRow.filter(Boolean).length).toBeGreaterThan(0)
-      expect(hardRow.some((hard, i) => hard && hardRow[i + 1])).toBe(false)
-    })
-
-    it('trains at most 5 days in any 7', () => {
-      for (const w of windows) expect(w.filter((e) => e.program).length).toBeLessThanOrEqual(5)
-    })
-
-    it('keeps the rower share between 0.3 and 0.45', () => {
-      expect(rows.length / sessions.length).toBeGreaterThanOrEqual(0.3)
-      expect(rows.length / sessions.length).toBeLessThanOrEqual(0.45)
-    })
-
-    it('keeps both programs in every seven days after the first week, and both queues moving', () => {
-      for (const w of windows.slice(7)) {
-        expect(w.some((e) => e.program?.def.key === 'madcow-5x5')).toBe(true)
-        expect(w.some((e) => e.program?.def.key === 'pete-plan')).toBe(true)
+  it.each(cases)('$name at $daysPerWeek days keeps the absolute rules and moves every queue', ({ defs, daysPerWeek }) => {
+    const { log, programs } = simulate(defs, 28, daysPerWeek)
+    for (const p of programs) expect(p.state.cursor, p.def.name).toBeGreaterThan(0)
+    expect(log.some((d, i) => i > 0 && isHardRow(d) && isHardRow(log[i - 1]))).toBe(false)
+    for (let i = 0; i + 7 <= log.length; i++) {
+      const window = log.slice(i, i + 7)
+      expect(window.filter((d) => d.program).length).toBeLessThanOrEqual(Math.min(daysPerWeek, 6))
+      for (const def of defs) {
+        const done = window.filter((d) => d.program?.def === def && isCore(d)).length
+        expect(done, def.name).toBeLessThanOrEqual(def.coreDaysPerWeek)
       }
-      expect(programs.map((p) => p.state.cursor)).toEqual([12, 8])
-    })
+    }
   })
 
-  // Day 8 sees row, B: lifting 0.8, so C. Day 9 sees B, C: rower 1.2, a full session behind.
-  it('both programs at 3 days a week', () => {
-    expect(simulate([madcow5x5, petePlan], 14, 3).keys).toEqual([
-      ...['a', 'w1-speed', 'b', 'rest', 'rest', 'rest', 'rest'],
-      ...['c', 'w1-endurance', 'a', 'rest', 'rest', 'rest', 'rest'],
-    ])
-  })
-
-  it('only the Pete Plan: hard and steady rows alternate', () => {
-    expect(simulate([petePlan], 7, 5).keys).toEqual([
-      ...['w1-speed', 'steady', 'w1-endurance', 'steady', 'w2-speed', 'rest', 'rest'],
-    ])
+  it('both programs at 5 days: no back-to-back lifting, no hard row next to C, both in every week', () => {
+    const { log, programs } = simulate([madcow5x5, petePlan], 28, 5)
+    for (let i = 1; i < log.length; i++) {
+      const pair = [log[i - 1], log[i]]
+      expect(pair.every(isLift)).toBe(false)
+      expect(pair.some((d) => d.key === 'c') && pair.some(isHardRow)).toBe(false)
+    }
+    for (let i = 7; i + 7 <= log.length; i++) {
+      const window = log.slice(i, i + 7)
+      expect(window.some(isLift)).toBe(true)
+      expect(window.some(isHardRow)).toBe(true)
+    }
+    expect(programs.map((p) => p.state.cursor)).toEqual([12, 8])
   })
 })

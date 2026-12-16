@@ -23,14 +23,26 @@ export type Choice = { enrolmentId: string; sessionKey: string; optional: boolea
 /** A program with its next core session and how far it is behind its share of the week. */
 type Candidate = { program: ActiveProgram; session: SessionDef; done: number; behind: number }
 
+type Dated = { session: RecentSession; daysAgo: number }
+
 const SLACK = 1e-9
 const PREVIOUS_DAYS = 6
 
 const ROWED_HARD = 'You rowed hard yesterday, so no hard row today.'
-const LIFT_FIRST = 'Lifting first keeps hard rowing away from your heavy day.'
-const NEXT_TO_HEAVY = 'Hard rowing sits next to your heavy day this time'
+const KEEPS_APART = 'It keeps hard days apart.'
+const EASY_ROW = 'Your main sessions are done or resting, so an easy row fits today.'
+const REST_BETWEEN = 'There is room in your week for a rest day between sessions.'
+const REST_APART = 'A rest day today keeps your hard days apart.'
+const REST_AFTER_HARD_ROW = 'You rowed hard yesterday, and your week has room for a rest day.'
+const REST_DONE = 'Your programs are done for this week. Rest, or move any way you like.'
+const BENT_LIFTING = 'Two lifting days in a row this time: this week has no rest day left.'
+const BENT_ROWER = 'Hard rowing sits next to your heavy day this time: this week has no rest day left.'
 
-const isLifting = (c: Candidate) => c.session.slots[0].kind === 'ramp'
+/** Up to this many training days a week, there is a rest day between all of them. */
+const SPACED_DAYS = 4
+
+const rest = (reason: string): Suggestion => ({ kind: 'rest', reasons: [reason] })
+const isLifting = (session: SessionDef) => session.slots[0].kind === 'ramp'
 const isHardRow = (def: ProgramDefinition, session: SessionDef) => def.domain === 'rower' && session.hard
 
 function nextSession({ def, state }: ActiveProgram): SessionDef {
@@ -38,11 +50,11 @@ function nextSession({ def, state }: ActiveProgram): SessionDef {
   return def.sessions.find((s) => s.key === key)!
 }
 
-/** The active program and session a full workout belonged to, or null if it is not one of ours. */
-function fullSessionOf(programs: ActiveProgram[], r: RecentSession) {
+/** The active program and session a workout belonged to, or null if it is not one of ours. */
+function sessionOf(programs: ActiveProgram[], r: RecentSession) {
   const def = programs.find((p) => p.def.key === r.programKey)?.def
   const session = def && [...def.sessions, ...def.optional].find((s) => s.key === r.sessionKey)
-  return def && session && r.variant === 'full' ? { def, session } : null
+  return def && session ? { def, session, full: r.variant === 'full' } : null
 }
 
 /** Core sessions that count towards a program's share. A short row leaves the queue alone, so it does not. */
@@ -55,15 +67,16 @@ function countDone(def: ProgramDefinition, week: RecentSession[]): number {
   ).length
 }
 
+const coreDays = (programs: ActiveProgram[]) => programs.reduce((sum, p) => sum + p.def.coreDaysPerWeek, 0)
+
 function candidatesFor(programs: ActiveProgram[], week: RecentSession[]): Candidate[] {
   const done = programs.map((p) => countDone(p.def, week))
   const total = done.reduce((sum, n) => sum + n, 0)
-  const coreDays = programs.reduce((sum, p) => sum + p.def.coreDaysPerWeek, 0)
   return programs.map((program, i) => ({
     program,
     session: nextSession(program),
     done: done[i],
-    behind: (program.def.coreDaysPerWeek / coreDays) * (total + 1) - done[i],
+    behind: (program.def.coreDaysPerWeek / coreDays(programs)) * (total + 1) - done[i],
   }))
 }
 
@@ -75,8 +88,7 @@ function byPriority(x: Candidate, y: Candidate): number {
   return Number(y.program.def.domain === 'strength') - Number(x.program.def.domain === 'strength')
 }
 
-function restReason(trainedDays: Set<number>, daysPerWeek: number): string | null {
-  const trained = trainedDays.size
+function limitReason(trained: number, daysPerWeek: number): string | null {
   if (trained === PREVIOUS_DAYS) return 'Six days in a row. Take a full rest day.'
   if (trained < daysPerWeek) return null
   const limit = trained === daysPerWeek ? 'which is your limit' : `and your limit is ${daysPerWeek}`
@@ -100,51 +112,71 @@ function choices(programs: ActiveProgram[], suggested: Suggestion): Choice[] {
   return [...core, ...optional].filter((c) => !isSuggested(c))
 }
 
-function suggestSession(programs: ActiveProgram[], week: RecentSession[], yesterday: RecentSession[]): Suggestion {
-  const doneYesterday = yesterday.flatMap((r) => fullSessionOf(programs, r) ?? [])
-  const rowedHard = doneYesterday.some(({ def, session }) => isHardRow(def, session))
-  const heavyYesterday = doneYesterday.some(({ session }) => session.heavy)
+/** An easy row for a day the programs leave spare, or null if there is none to give. */
+function easyRow(ranked: Candidate[], week: RecentSession[], spareDays: number): Suggestion | null {
+  const rowers = ranked.map((c) => c.program).filter((p) => p.def.domain === 'rower')
+  const done = week.filter((r) =>
+    rowers.some((p) => p.def.key === r.programKey && p.def.optional.some((s) => s.key === r.sessionKey))
+  ).length
+  if (done >= spareDays) return null
+  for (const { def, enrolmentId } of rowers) {
+    const easy = def.optional.find((s) => !s.hard)
+    if (easy) return { kind: 'session', enrolmentId, sessionKey: easy.key, reasons: [EASY_ROW], bent: null }
+  }
+  return null
+}
+
+function suggestDay(programs: ActiveProgram[], previous: Dated[], daysPerWeek: number): Suggestion {
+  const trainedDays = new Set(previous.map((d) => d.daysAgo))
+  const limit = limitReason(trainedDays.size, daysPerWeek)
+  if (limit) return rest(limit)
+
+  const hasRower = programs.some((p) => p.def.domain === 'rower')
+  const trainingDays = hasRower ? daysPerWeek : Math.min(daysPerWeek, coreDays(programs))
+  if (trainingDays <= SPACED_DAYS && trainedDays.has(1)) return rest(REST_BETWEEN)
+
+  const week = previous.map((d) => d.session)
+  const yesterday = previous.flatMap((d) => (d.daysAgo === 1 ? (sessionOf(programs, d.session) ?? []) : []))
+  const rowedHard = yesterday.some((y) => y.full && isHardRow(y.def, y.session))
+  const lifted = yesterday.some((y) => isLifting(y.session))
+  const nearHeavy =
+    yesterday.some((y) => y.full && y.session.heavy) ||
+    programs.map(nextSession).some((s) => isLifting(s) && s.heavy)
 
   const candidates = candidatesFor(programs, week)
   const ranked = [...candidates].sort(byPriority)
-  const allowed = ranked.filter((c) => !(rowedHard && isHardRow(c.program.def, c.session)))
-  const reasons =
-    programs.length > 1
-      ? [`In the last seven days: ${candidates.map((c) => `${c.program.def.name} ${c.done}`).join(', ')}.`]
-      : []
-  const ruledOut = allowed.length < ranked.length ? [ROWED_HARD] : []
+  const due = ranked.filter((c) => c.done < c.program.def.coreDaysPerWeek)
+  const allowed = due.filter((c) => !(rowedHard && isHardRow(c.program.def, c.session)))
+  const ruledOut = allowed.length < due.length
 
   if (allowed.length === 0) {
-    for (const { program } of ranked) {
-      const easy = program.def.optional.find((s) => !s.hard)
-      if (!easy) continue
-      const { enrolmentId } = program
-      return { kind: 'session', enrolmentId, sessionKey: easy.key, reasons: [...reasons, ...ruledOut], bent: null }
-    }
-    return { kind: 'rest', reasons: ruledOut }
+    const spareDays = daysPerWeek - coreDays(programs)
+    return easyRow(ranked, week, spareDays) ?? rest(ruledOut ? REST_AFTER_HARD_ROW : REST_DONE)
   }
 
-  let pick = allowed[0]
-  let bent: string | null = null
-  const preference: string[] = []
-  const nextToHeavy = heavyYesterday || allowed.some((c) => isLifting(c) && c.session.heavy)
-  if (isHardRow(pick.program.def, pick.session) && nextToHeavy) {
-    const fullSessionBehind = pick.behind >= 1 - SLACK
-    const lifting = allowed.find(isLifting)
-    if (lifting && !fullSessionBehind) {
-      pick = lifting
-      preference.push(LIFT_FIRST)
-    } else {
-      bent = fullSessionBehind ? `${NEXT_TO_HEAVY}, because the rower is a full session behind.` : `${NEXT_TO_HEAVY}.`
-    }
+  const wellPlaced = allowed.find((c) =>
+    isLifting(c.session) ? !lifted : !(nearHeavy && isHardRow(c.program.def, c.session))
+  )
+  if (!wellPlaced) {
+    // Days without training since the earliest one in the window.
+    const restsTaken = Math.max(0, ...trainedDays) - trainedDays.size
+    if (restsTaken < 7 - trainingDays) return rest(REST_APART)
   }
 
+  const pick = wellPlaced ?? allowed[0]
+  const reasons = [
+    programs.length > 1
+      ? `In the last seven days: ${candidates.map((c) => `${c.program.def.name} ${c.done}`).join(', ')}.`
+      : `Next in ${pick.program.def.name}.`,
+  ]
+  if (ruledOut) reasons.push(ROWED_HARD)
+  if (pick !== allowed[0]) reasons.push(KEEPS_APART)
   return {
     kind: 'session',
     enrolmentId: pick.program.enrolmentId,
     sessionKey: pick.session.key,
-    reasons: [...(reasons.length > 0 ? reasons : [`Next in ${pick.program.def.name}.`]), ...ruledOut, ...preference],
-    bent,
+    reasons,
+    bent: wellPlaced ? null : isLifting(pick.session) ? BENT_LIFTING : BENT_ROWER,
   }
 }
 
@@ -157,21 +189,13 @@ export function suggestNext(a: {
 }): { suggestion: Suggestion; instead: Choice[] } {
   if (a.programs.length === 0) return { suggestion: { kind: 'none' }, instead: [] }
 
-  const dated = a.recent.map((session) => ({ session, daysAgo: daysBetween(session.date, a.today) }))
-  const previous = dated.filter((d) => d.daysAgo >= 1 && d.daysAgo <= PREVIOUS_DAYS)
-
-  let suggestion: Suggestion
-  if (dated.some((d) => d.daysAgo === 0)) {
-    suggestion = { kind: 'done' }
-  } else {
-    const rest = restReason(new Set(previous.map((d) => d.daysAgo)), a.daysPerWeek)
-    suggestion = rest
-      ? { kind: 'rest', reasons: [rest] }
-      : suggestSession(
-          a.programs,
-          previous.map((d) => d.session),
-          previous.filter((d) => d.daysAgo === 1).map((d) => d.session)
-        )
-  }
+  const dated: Dated[] = a.recent.map((session) => ({ session, daysAgo: daysBetween(session.date, a.today) }))
+  const suggestion: Suggestion = dated.some((d) => d.daysAgo === 0)
+    ? { kind: 'done' }
+    : suggestDay(
+        a.programs,
+        dated.filter((d) => d.daysAgo >= 1 && d.daysAgo <= PREVIOUS_DAYS),
+        a.daysPerWeek
+      )
   return { suggestion, instead: choices(a.programs, suggestion) }
 }
