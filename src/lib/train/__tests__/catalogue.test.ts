@@ -80,7 +80,7 @@ describe('catalogue', () => {
     expect(rules).not.toMatch(/heavier weight|lighter weight|neither a success nor a miss/)
     expect(gaps).toMatch(/Five or more reps at a heavier weight/)
     expect(gaps).toMatch(/lighter top set, whatever the reps, is neither a success nor a miss/)
-    expect(gaps).toMatch(/heavier weight that falls short of five reps/)
+    expect(gaps).toMatch(/a heavier one that falls short of five reps/)
     expect(rules).toMatch(/incline bench/)
     expect(gaps).not.toMatch(/incline bench/)
   })
