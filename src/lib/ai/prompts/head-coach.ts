@@ -63,11 +63,12 @@ You are designing a multi-week training block for a hybrid athlete. The athlete 
 - What methodology to use (based on athlete preferences + experience level)
 
 PRIORITY RANKING RULES:
-- The athlete's coaching team is ranked. Priority 1 gets the most sessions and recovery budget.
-- Priority 1: ~40-50% of recovery budget, most sessions
+- The athlete's coaching team is ranked for THIS block. Priority 1 leads the block and gets the most recovery budget.
+- When the athlete gives requested session counts, those counts decide how many sessions each coach gets and the ranking follows from them. Never trade one coach's requested sessions for another's.
+- Priority 1: ~40-50% of recovery budget
 - Priority 2: ~25-35% of recovery budget
 - Priority 3: ~15-25% of recovery budget
-- Mobility is always active (1 session/week minimum + primers) and does NOT count against the fatigue budget.
+- Mobility is always active (primers, plus 1 session/week unless the athlete requested a different count) and does NOT count against the fatigue budget.
 - Recovery Coach is always active but is advisory, not in the fatigue budget.
 
 FATIGUE BUDGET ALLOCATION:
@@ -96,12 +97,39 @@ ${MESOCYCLE_STRATEGY_SCHEMA_TEXT}
 ${JSON_RESPONSE_RULES}`
 }
 
+/**
+ * The onboarding ranking is a standing preference; the wizard's session counts are
+ * the athlete's answer for this block. Counts lead, the standing ranking breaks ties.
+ */
+function rankTeamForBlock(
+    team: CoachingTeamEntry[],
+    counts: Record<string, number> | null,
+): CoachingTeamEntry[] {
+    const standing = [...team].sort((a, b) => a.priority - b.priority)
+    if (!counts) return standing
+    return standing
+        .filter(t => (counts[t.coach] ?? 0) > 0)
+        .sort((a, b) => counts[b.coach] - counts[a.coach])
+}
+
 export function buildMesocycleStrategyUserPrompt(ctx: AthleteContextPacket, now: Date = new Date()): string {
     const { profile, coachingTeam, injuries, benchmarks, recentTraining } = ctx
 
-    const teamStr = coachingTeam
-        .sort((a, b) => a.priority - b.priority)
-        .map(t => `  ${t.priority}. ${t.coach}`)
+    // Read wizard input from ai_context_json (set by createBlockShell). Spliced by runHeadCoachStrategy before passing ctx.
+    const aiCtx = ((ctx as unknown) as {
+        aiContextJson?: {
+            archetype?: Archetype
+            customCounts?: Record<string, number> | null
+            carryover?: { daysPerWeek: number; sessionMinutes: number; warmupMinutes: number; cooldownMinutes: number; freeText: string }
+            mode?: 'first-block' | 'post-block'
+        }
+    }).aiContextJson
+    const requestedCounts: Record<string, number> | null = aiCtx?.archetype
+        ? aiCtx.customCounts ?? (aiCtx.archetype !== 'custom' ? ARCHETYPE_DEFAULTS[aiCtx.archetype] : null)
+        : null
+
+    const teamStr = rankTeamForBlock(coachingTeam, requestedCounts)
+        .map((t, i) => `  ${i + 1}. ${t.coach}`)
         .join('\n')
 
     const experienceStr = [
@@ -138,16 +166,6 @@ export function buildMesocycleStrategyUserPrompt(ctx: AthleteContextPacket, now:
 
     // Carryover sections from sub-project D (only present when wizard wired the data through)
     const carryoverSections: string[] = []
-
-    // Read wizard input from ai_context_json (set by createBlockShell). Spliced by runHeadCoachStrategy before passing ctx.
-    const aiCtx = ((ctx as unknown) as {
-        aiContextJson?: {
-            archetype?: Archetype
-            customCounts?: Record<string, number> | null
-            carryover?: { daysPerWeek: number; sessionMinutes: number; warmupMinutes: number; cooldownMinutes: number; freeText: string }
-            mode?: 'first-block' | 'post-block'
-        }
-    }).aiContextJson
 
     // 1. Last block's actuals
     if (ctx.latestBlockRetrospective) {
@@ -224,19 +242,16 @@ Treat these as authoritative. Total weekly load budget is ${c.daysPerWeek * effe
     }
 
     // 4. Athlete's requested emphasis (always present when archetype is in ai_context_json)
-    if (aiCtx?.archetype) {
-        const counts = aiCtx.customCounts ?? (aiCtx.archetype !== 'custom' ? ARCHETYPE_DEFAULTS[aiCtx.archetype] : null)
-        if (counts) {
-            const distrib = Object.entries(counts)
-                .map(([coach, n]) => `  - ${coach}: ${n} sessions/week`)
-                .join('\n')
-            carryoverSections.push(`── ATHLETE'S REQUESTED EMPHASIS ──
+    if (aiCtx?.archetype && requestedCounts) {
+        const distrib = Object.entries(requestedCounts)
+            .map(([coach, n]) => `  - ${coach}: ${n} sessions/week`)
+            .join('\n')
+        carryoverSections.push(`── ATHLETE'S REQUESTED EMPHASIS ──
 Archetype: ${aiCtx.archetype}
 Per-coach session count request:
 ${distrib}
 
-Use this as a hint; you may bias up or down by ±1 session per coach if recovery/load math demands it, but prefer the athlete's expressed intent.`)
-        }
+This is the athlete's choice for this block and it outranks standing profile preferences. Match these counts. Drop a coach by 1 session only if the weekly time budget cannot fit the request, and say so in strategyRationale. A coach requested at 0 stays at 0.`)
     }
 
     const carryoverBlock = carryoverSections.length > 0
@@ -251,7 +266,7 @@ Experience: ${experienceStr}
 Goal Archetype: ${profile.goal_archetype ?? 'hybrid_fitness'}
 Body Comp Goal: ${profile.body_comp_goal ?? 'no preference'}
 
-── COACHING TEAM (ranked by priority) ──
+── COACHING TEAM (ranked for this block) ──
 ${teamStr}
 
 ── BLOCK ──
@@ -289,7 +304,7 @@ These are already set for this athlete's current state. Lifting loads are comput
 ── KNOWN BENCHMARKS ──
 ${benchmarkStr}
 ${carryoverBlock}
-Design a mesocycle strategy for this athlete. Allocate sessions and recovery budget based on the coaching team priority ranking. Return ONLY the JSON matching the schema.`
+Design a mesocycle strategy for this athlete. Allocate sessions and recovery budget based on the athlete's requested emphasis and the block ranking. Return ONLY the JSON matching the schema.`
 }
 
 // ─── Adjustment Directive (Pipeline B Step 3) ───────────────────────────────
