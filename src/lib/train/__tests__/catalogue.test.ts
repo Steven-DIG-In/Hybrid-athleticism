@@ -66,6 +66,25 @@ describe('catalogue', () => {
     expect(p).toMatch(/first pace|pace of the shortest/)
   })
 
+  it('puts each rule on the right side of rules and gaps', () => {
+    const pete = getProgram('pete-plan')!
+    expect(pete.gaps.join(' ')).not.toMatch(/source says nothing about time off/)
+    expect(pete.gaps.join(' ')).toMatch(/seven clear days/)
+    expect(pete.rules.join(' ')).toMatch(/1 second per 500 m slower/)
+    expect(pete.rules.join(' ')).not.toMatch(/never move the queue/)
+    expect(pete.gaps.join(' ')).toMatch(/never move the queue/)
+
+    const m = getProgram('madcow-5x5')!
+    const rules = m.rules.join(' ')
+    const gaps = m.gaps.join(' ')
+    expect(rules).not.toMatch(/heavier weight|lighter weight|neither a success nor a miss/)
+    expect(gaps).toMatch(/Five or more reps at a heavier weight/)
+    expect(gaps).toMatch(/lighter top set, whatever the reps, is neither a success nor a miss/)
+    expect(gaps).toMatch(/heavier weight that falls short of five reps/)
+    expect(rules).toMatch(/incline bench/)
+    expect(gaps).not.toMatch(/incline bench/)
+  })
+
   it('builds Pete Plan rests', () => {
     const p = getProgram('pete-plan')!
     const reps = (k: string) => {
