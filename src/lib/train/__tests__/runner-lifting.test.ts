@@ -178,6 +178,16 @@ describe('lifting runner: advancing a lift', () => {
     })
   })
 
+  it('a slightly heavier set never lowers the exact target (70.5 x 5 with 71.25 exact, 70 shown)', () => {
+    const st = stateWith(def, { bench: ls(70, 71.25) })
+    const out = advance(def, st, rxOf(def, st, 'a', KG), { kind: 'lifting', tops: { bench: { reps: 5, weight: 70.5 } } }, '2026-12-20')
+    expect(out.state.lifts.bench.current).toBe(71.25)
+    expect(out.state.lifts.bench.next).toBe(72.5)
+    const out2 = advance(def, st, rxOf(def, st, 'a', KG), { kind: 'lifting', tops: { bench: { reps: 5, weight: 72.5 } } }, '2026-12-20')
+    expect(out2.state.lifts.bench.current).toBe(72.5)
+    expect(out2.state.lifts.bench.next).toBe(73.75)
+  })
+
   it('heavier but short (85 x 4) leaves next and misses unchanged', () => {
     const out = run(squatAt80(), squatTop(4, 85))
     expect(out.state.lifts.squat.next).toBe(80)
@@ -353,7 +363,7 @@ describe('lifting runner: why', () => {
 
   it('made, same on the bar', () => {
     const st = stateWith(def, { bench: ls(60, 61.25, { last: { outcome: 'made', reps: 5 } }) })
-    expect(why(st, 'a', 'bench')).toBe('Same on the bar: one more good session and it goes up.')
+    expect(why(st, 'a', 'bench')).toBe('Same on the bar: small steps are adding up.')
   })
 
   it('missed', () => {
@@ -367,8 +377,8 @@ describe('lifting runner: why', () => {
   })
 
   it('a slot with no progressing set explains itself', () => {
-    expect(why(stateWith(def, { squat: ls(77.5, 80) }), 'c')).toBe("A first try at next time's weight.")
-    expect(why(stateWith(def, { squat: ls(80, 80) }), 'c')).toBe('Same top weight as last time.')
+    expect(why(stateWith(def, { squat: ls(77.5, 80) }), 'c')).toBe("A heavier try than your last top weight.")
+    expect(why(stateWith(def, { squat: ls(80, 80) }), 'c')).toBe('Same target as last time.')
     expect(why(stateWith(def, { squat: ls(80, 82.5) }), 'b')).toBe('Lighter work today.')
   })
 })
@@ -385,7 +395,7 @@ describe('lifting runner: reasons', () => {
       reasons({ squat: { reps: 6, weight: 80 }, bench: { reps: 5, weight: 60 }, row: { reps: 3, weight: 62.5 } })
     ).toEqual([
       'Back Squat: all 5 at 80 kg. Next time 82.5 kg.',
-      'Bench Press: all 5 at 60 kg. Still 60 kg next time, then it goes up.',
+      'Bench Press: all 5 at 60 kg. Still 60 kg on the bar next time: small steps are adding up.',
       'Barbell Row: 3 of 5 at 62.5 kg. Same weight next time.',
     ])
     expect(reasons({ squat: { reps: 5, weight: 75 }, bench: null })).toEqual([
@@ -395,9 +405,19 @@ describe('lifting runner: reasons', () => {
     ])
   })
 
-  it('a session with no progressing lifts gives the single heavy-day reason', () => {
+  it('a heavy-day session gives the heavy-day reason', () => {
     expect(reasons({ squat: { reps: 3, weight: 82.5 } }, 'c')).toEqual([
+      'Heavy day done. These weights do not change your targets.',
+    ])
+  })
+
+  it('a session with no progressing lift and no heavy flag gives the plain reason (short B)', () => {
+    const st = st0()
+    const rx = prescribe(def, st, { sessionKey: 'b', variant: 'short', loading: KG })
+    // short B is squat only, from current: no progressing set, not heavy
+    expect(advance(def, st, rx, { kind: 'lifting', tops: {} }, '2026-12-20').reasons).toEqual([
       'Session done. These weights do not change your targets.',
+      'Short session counted. Lifts you skipped keep their weight.',
     ])
   })
 })

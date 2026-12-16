@@ -43,7 +43,7 @@ function setWeight(set: RampSet, ls: LiftState, loading: Loading, slotProgresses
 function whyLift(sets: RampSet[], ls: LiftState, reps: number | null, loading: Loading): string {
   if (reps === null) {
     if (!sets.some((s) => s.of === 'next')) return 'Lighter work today.'
-    return ls.next > ls.current ? "A first try at next time's weight." : 'Same top weight as last time.'
+    return ls.next > ls.current ? "A heavier try than your last top weight." : 'Same target as last time.'
   }
   const last = ls.last
   if (!last) return 'Starting weight.'
@@ -51,7 +51,7 @@ function whyLift(sets: RampSet[], ls: LiftState, reps: number | null, loading: L
     const rise = roundToLoadable(ls.next, loading) - roundToLoadable(ls.current, loading)
     return rise > 0
       ? `Up ${fmt(rise)} kg: you got all ${reps} last time.`
-      : 'Same on the bar: one more good session and it goes up.'
+      : 'Same on the bar: small steps are adding up.'
   }
   if (last.outcome === 'missed') return `Same weight: you got ${last.reps} of ${reps} last time.`
   return 'Same target as last time.'
@@ -127,14 +127,14 @@ export function advanceLifting(
       reasons.push(
         shownNext > done.weight
           ? `${name}: all ${top.reps} at ${fmt(done.weight)} kg. Next time ${fmt(shownNext)} kg.`
-          : `${name}: all ${top.reps} at ${fmt(done.weight)} kg. Still ${fmt(shownNext)} kg next time, then it goes up.`
+          : `${name}: all ${top.reps} at ${fmt(done.weight)} kg. Still ${fmt(shownNext)} kg on the bar next time: small steps are adding up.`
       )
     }
     const enough = done.reps >= top.reps
     if (done.weight === top.weight && enough) {
       made(target) // the exact value keeps micro-steps
     } else if (done.weight > top.weight && enough) {
-      made(done.weight)
+      made(Math.max(done.weight, target)) // never lower than the exact target
     } else if (done.weight === top.weight) {
       ls.current = target
       ls.next = target
@@ -154,7 +154,10 @@ export function advanceLifting(
   }
 
   if (reasons.length === 0) {
-    reasons.push('Session done. These weights do not change your targets.')
+    const heavy = [...def.sessions, ...def.optional].find((x) => x.key === rx.sessionKey)?.heavy
+    reasons.push(
+      `${heavy ? 'Heavy day' : 'Session'} done. These weights do not change your targets.`
+    )
   }
   if (rx.variant === 'short') {
     reasons.push('Short session counted. Lifts you skipped keep their weight.')
