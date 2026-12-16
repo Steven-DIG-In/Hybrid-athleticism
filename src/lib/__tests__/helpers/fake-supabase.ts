@@ -29,7 +29,7 @@ export interface FakeSupabaseOptions {
     tables?: Record<string, Row[]>
     /** Unique indexes by table: each entry is the columns that must be unique together. */
     unique?: Record<string, string[][]>
-    /** Database functions by name. Return the data, or throw to raise: the tables are then put back. */
+    /** Database functions by name. Return the data, or throw an Error to raise: the tables are then put back. */
     rpcs?: Record<string, FakeRpc>
 }
 
@@ -215,7 +215,7 @@ export function createFakeSupabase(options: FakeSupabaseOptions = {}) {
     }
 
     /** One transaction, like a Postgres function: a throw undoes every write it made. */
-    async function rpc(name: string, args: Row = {}): Promise<{ data: any; error: FakeError | null }> {
+    async function runRpc(name: string, args: Row): Promise<{ data: any; error: FakeError | null }> {
         const handler = options.rpcs?.[name]
         if (!handler) throw new Error(`fake has no rpc "${name}"`)
         rpcCalls.push({ name, args })
@@ -225,9 +225,16 @@ export function createFakeSupabase(options: FakeSupabaseOptions = {}) {
         } catch (e) {
             for (const table of Object.keys(tables)) delete tables[table]
             Object.assign(tables, before)
+            // A mistake in the test's own handler, not something a database would raise.
+            if (e instanceof TypeError || e instanceof ReferenceError || e instanceof SyntaxError) throw e
             const { message, code } = e as FakeError
             return { data: null, error: { message, ...(code ? { code } : {}) } }
         }
+    }
+
+    /** Lazy, like a query: nothing runs or is recorded until it is awaited. */
+    function rpc(name: string, args: Row = {}): PromiseLike<{ data: any; error: FakeError | null }> {
+        return { then: (resolve, reject) => runRpc(name, args).then(resolve, reject) }
     }
 
     const client = {

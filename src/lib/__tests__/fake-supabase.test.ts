@@ -161,6 +161,27 @@ describe('createFakeSupabase rpc', () => {
         expect(fake.rpcCalls).toHaveLength(1)
     })
 
+    it('does nothing until it is awaited, like a query', async () => {
+        const fake = createFakeSupabase({ rpcs: { add_row: (_args, api) => { api.rows('logs').push({ id: 'n1' }) } } })
+        const pending = fake.client.rpc('add_row', {})
+        await Promise.resolve()
+        expect(fake.rpcCalls).toEqual([])
+        expect(fake.rows('logs')).toEqual([])
+        await pending
+        expect(fake.rpcCalls).toHaveLength(1)
+        expect(fake.rows('logs')).toHaveLength(1)
+    })
+
+    it.each([TypeError, ReferenceError, SyntaxError])('does not pass off a %o in the handler as a database error', async Bug => {
+        const fake = createFakeSupabase({ rpcs: { broken: () => { throw new Bug('mistake in the test') } } })
+        await expect(fake.client.rpc('broken', {})).rejects.toThrow(Bug)
+    })
+
+    it('leaves out the code when the raised error has none', async () => {
+        const fake = createFakeSupabase({ rpcs: { refuse: () => { throw new Error('session not found') } } })
+        expect(await fake.client.rpc('refuse', {})).toEqual({ data: null, error: { message: 'session not found' } })
+    })
+
     it('refuses a function the test did not define', async () => {
         const fake = createFakeSupabase()
         await expect(fake.client.rpc('missing', {})).rejects.toThrow('fake has no rpc "missing"')

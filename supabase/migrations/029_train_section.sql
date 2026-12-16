@@ -6,6 +6,11 @@
 -- transaction, so a session and the program state it produces are saved together
 -- or not at all.
 --
+-- Apply this file as ONE TRANSACTION (psql: --single-transaction). The old workouts
+-- checks are dropped and replaced in the middle of it, and the tables are useless
+-- without their policies and functions. Run statement by statement, a failure part
+-- way would leave production half changed, and the file could not be run again.
+--
 -- Changes no existing row. NOT YET APPLIED to production.
 
 -- ─── train_settings ──────────────────────────────────────────────────────────
@@ -48,7 +53,8 @@ COMMENT ON TABLE public.program_enrolments IS
 COMMENT ON COLUMN public.program_enrolments.state IS
     'Where the athlete is in the program: position, weights, paces.';
 COMMENT ON COLUMN public.program_enrolments.revision IS
-    'Rises by one with every change of state, so a session cannot start from an old one.';
+    'Rises by one when a session starts and with every change of state. Anything that changes '
+    'state must match the revision it read and raise it, so no two changes can overwrite each other.';
 
 CREATE UNIQUE INDEX idx_program_enrolments_one_active
     ON public.program_enrolments (user_id, domain)
@@ -221,6 +227,8 @@ END;
 $$;
 
 -- Creates the workout, its sets and its program session.
+-- Raises the revision, so a change of state read before the start (a weight drop, say)
+-- finds no row to update, instead of being overwritten when this session finishes.
 -- A second open Train session is refused by idx_workouts_one_open_train (23505).
 CREATE FUNCTION public.train_start_session(
     p_enrolment_id UUID,
@@ -256,6 +264,10 @@ BEGIN
     IF v_enrolment.revision IS DISTINCT FROM p_expected_revision THEN
         RAISE EXCEPTION 'enrolment changed';
     END IF;
+
+    UPDATE public.program_enrolments
+    SET revision = revision + 1
+    WHERE id = p_enrolment_id AND user_id = v_user_id;
 
     INSERT INTO public.workouts
         (user_id, source, name, modality, scheduled_date, is_allocated, is_completed,
@@ -293,7 +305,7 @@ END;
 $$;
 
 -- Saves a session's log, its outcome and the program's new state.
---   finish   closes an open session; on one already completed it does nothing
+--   finish   closes an open session; on one already finished it does nothing
 --   correct  rewrites the latest finished session, keeping when it was done. Refused
 --            once anything else has changed the program's state, such as an accepted
 --            weight drop: the corrected state would undo that change.
@@ -367,8 +379,9 @@ BEGIN
     END IF;
 
     IF p_mode = 'finish' THEN
-        -- A second tap, or a retry after a lost reply.
-        IF v_is_completed THEN
+        -- A second tap, or a retry after a lost reply. A workout completed some other way
+        -- has no finished_at, so its result was never saved and is saved now.
+        IF v_session.finished_at IS NOT NULL THEN
             RETURN;
         END IF;
         IF p_completion ->> 'completed_at' IS NULL OR p_completion ->> 'completed_date' IS NULL THEN

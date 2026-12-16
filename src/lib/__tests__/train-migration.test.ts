@@ -37,6 +37,12 @@ describe('migration 029: safety', () => {
     })
 })
 
+describe('migration 029: header', () => {
+    it('says the file must be applied as one transaction', () => {
+        expect(sql.slice(0, sql.indexOf('CREATE TABLE'))).toMatch(/one transaction/i)
+    })
+})
+
 describe('migration 029: row security', () => {
     it.each(TABLES)('%s is owner only and closed to anon', table => {
         expect(sql).toContain(`ALTER TABLE public.${table} ENABLE ROW LEVEL SECURITY;`)
@@ -66,6 +72,18 @@ describe('migration 029: functions', () => {
         const update = functionText('train_save_result').match(/UPDATE public\.exercise_sets[\s\S]*?FROM /)?.[0] ?? ''
         const written = [...update.matchAll(/(\w+)\s+=/g)].map(m => m[1])
         expect(written).toEqual(['actual_reps', 'actual_weight_kg', 'logged_at'])
+    })
+
+    it('raises the revision when a session starts, so a change read before the start cannot land', () => {
+        expect(functionText('train_start_session')).toMatch(
+            /UPDATE public\.program_enrolments\s+SET revision = revision \+ 1\s+WHERE id = p_enrolment_id AND user_id = v_user_id;/,
+        )
+    })
+
+    it('calls a finish a repeat only when the session itself was saved', () => {
+        const text = functionText('train_save_result')
+        expect(text).toMatch(/IF v_session\.finished_at IS NOT NULL THEN\s+RETURN;/)
+        expect(text.match(/\bRETURN;/g)).toHaveLength(1)
     })
 
     it('refuses a correction once the program state has changed since that session', () => {
