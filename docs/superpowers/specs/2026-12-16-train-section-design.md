@@ -201,16 +201,21 @@ because changing it would alter the old planner. Kit and session minutes are rea
 `suggestNext` returns one suggested session for today, plus the other program's next session as a switch.
 Steven can always pick the other one.
 
-Applied in this order; the first two are absolute.
+Revised 2026-12-16 during the build: the first version let three lifting days run together and put hard
+rowing after the heavy day every week. The Madcow guide asks for a rest day between sessions.
 
 1. **Rest first.** Suggest rest when the days-a-week number is reached in the last seven days, or after six
-   training days in a row. An optional easy session is offered beside it.
-2. **Never two hard rower sessions on consecutive days.** If only the rower program is active, suggest a
-   steady row or rest in between.
-3. **Share.** Of what is left, suggest the program furthest behind its share of the last seven days. Shares
-   follow core sessions a week, so Madcow and the Pete Plan split 3 to 2. Ties go to the one done least recently.
-4. **Preference.** If rule 3 would put a hard rower session the day before or after Madcow C, suggest the
-   other program when its session is allowed. If not, keep the suggestion and say so.
+   training days in a row.
+2. **Published frequency.** A program is not suggested beyond its own core sessions a week: three for Madcow,
+   two for the Pete Plan. Extra days get an optional easy row, or rest.
+3. **Never two hard rower sessions on consecutive days.**
+4. **Good placing.** Avoid a lifting day straight after a lifting day, and hard rowing the day before or after
+   Madcow C. If nothing is well placed and the week still has a rest day to spend, suggest rest. At four
+   training days a week or fewer, rest between them all.
+5. **Share.** Among well-placed sessions, suggest the program furthest behind its share of the last seven days.
+6. If no rest day is left, suggest the one furthest behind and say what was bent.
+
+Five days a week with both programs settles into: A, row, B, rest, C, rest, row.
 
 Any completed workout counts as a training day, whichever part of the app logged it. One session a day is
 suggested. These rules shape suggestions only: Steven can start any session on any day.
