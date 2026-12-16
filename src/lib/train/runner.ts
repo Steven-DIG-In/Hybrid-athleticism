@@ -7,6 +7,7 @@ import type {
   SessionResult,
   StartInputs,
 } from './format'
+import { advanceRower, prescribeRower, startRower } from './runner-rower'
 import { advanceLifting, prescribeLifting, startLifting } from './runner-lifting'
 
 export type { Prescription, SessionResult, StartInputs } from './format'
@@ -14,13 +15,17 @@ export type { Prescription, SessionResult, StartInputs } from './format'
 const hasRowerSlots = (def: ProgramDefinition) =>
   [...def.sessions, ...def.optional].some((s) => s.slots.some((x) => x.kind !== 'ramp'))
 
-function assertLifting(def: ProgramDefinition) {
-  if (hasRowerSlots(def)) throw new Error('not implemented: rower programs')
+const isRower = (session: SessionDef) => session.slots[0].kind !== 'ramp'
+
+function findSession(def: ProgramDefinition, key: string) {
+  const core = def.sessions.find((s) => s.key === key)
+  const session: SessionDef | undefined = core ?? def.optional.find((s) => s.key === key)
+  if (!session) throw new Error(`unknown session "${key}" in ${def.key}`)
+  return { session, optional: !core }
 }
 
 export function start(def: ProgramDefinition, inputs: StartInputs): ProgramState {
-  assertLifting(def)
-  return startLifting(def, inputs)
+  return hasRowerSlots(def) ? startRower(def, inputs) : startLifting(def, inputs)
 }
 
 export function nextSessionKey(def: ProgramDefinition, state: ProgramState): string {
@@ -32,17 +37,16 @@ export function prescribe(
   state: ProgramState,
   opts: { sessionKey?: string; variant: 'full' | 'short'; loading: Loading }
 ): Prescription {
-  assertLifting(def)
-  const key = opts.sessionKey ?? nextSessionKey(def, state)
-  const core = def.sessions.find((s) => s.key === key)
-  const session: SessionDef | undefined = core ?? def.optional.find((s) => s.key === key)
-  if (!session) throw new Error(`unknown session "${key}" in ${def.key}`)
-  return prescribeLifting(def, state, session, {
+  const { session, optional } = findSession(def, opts.sessionKey ?? nextSessionKey(def, state))
+  const meta = {
     cycle: Math.floor(state.cursor / def.sessions.length) + 1,
-    optional: !core,
+    optional,
     variant: opts.variant,
     loading: opts.loading,
-  })
+  }
+  return isRower(session)
+    ? prescribeRower(def, state, session, meta)
+    : prescribeLifting(def, state, session, meta)
 }
 
 export function advance(
@@ -52,6 +56,7 @@ export function advance(
   result: SessionResult,
   on: string
 ): { state: ProgramState; reasons: string[] } {
-  assertLifting(def)
+  const { session } = findSession(def, rx.sessionKey)
+  if (isRower(session)) return advanceRower(state, rx, result, on)
   return advanceLifting(def, state, rx, result, on)
 }

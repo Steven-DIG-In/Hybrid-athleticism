@@ -331,11 +331,6 @@ describe('lifting runner: prescription details', () => {
     expect(() => rxOf(def, stateWith(def, {}), 'zzz', KG)).toThrow(/zzz/)
   })
 
-  it('throws not implemented for a program with rower slots', () => {
-    const pete = getProgram('pete-plan')!
-    expect(() => start(pete, { bests: {}, rowed: [] })).toThrow(/not implemented/)
-  })
-
   it('prescribes an optional session by key without moving the cursor', () => {
     const d = structuredClone(madcow())
     d.optional = [{ ...d.sessions[1], key: 'extra', name: 'Extra' }]
