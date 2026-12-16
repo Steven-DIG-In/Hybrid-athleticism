@@ -16,8 +16,11 @@ import type { ActionResult } from '@/lib/types/training.types'
 
 // ─── Constants ───────────────────────────────────────────────────────────────
 
-const DEFAULT_MODEL = 'claude-sonnet-4-5-20250929'
+export const DEFAULT_MODEL = 'claude-sonnet-5-5'
 const DEFAULT_MAX_TOKENS = 4096
+// Thinking is on by default for this model and counts toward max_tokens, so
+// callers' budgets (sized for the reply alone) get this much added on top.
+const THINKING_HEADROOM_TOKENS = 8000
 const DEFAULT_MAX_RETRIES = 2
 
 // Singleton client — reused across all server action calls
@@ -41,11 +44,11 @@ export interface StructuredResponseOptions<T> {
     schema: ZodType<T>
     /** Max retry attempts on parse/validation failure (default: 2) */
     maxRetries?: number
-    /** Max tokens for response (default: 4096) */
+    /** Max tokens for the reply itself; thinking headroom is added on top (default: 4096) */
     maxTokens?: number
-    /** Model override (default: claude-sonnet-4-5-20250929) */
+    /** Model override (default: DEFAULT_MODEL) */
     model?: string
-    /** Temperature override (default: undefined = API default) */
+    /** @deprecated Ignored: current models reject sampling parameters with a 400. */
     temperature?: number
 }
 
@@ -146,7 +149,6 @@ export async function generateStructuredResponse<T>(
         maxRetries = DEFAULT_MAX_RETRIES,
         maxTokens = DEFAULT_MAX_TOKENS,
         model = DEFAULT_MODEL,
-        temperature,
     } = options
 
     const client = getClient()
@@ -173,8 +175,8 @@ Please fix these issues and respond with ONLY valid JSON matching the required s
             // Call Anthropic API
             const message = await client.messages.create({
                 model,
-                max_tokens: maxTokens,
-                ...(temperature !== undefined ? { temperature } : {}),
+                max_tokens: maxTokens + THINKING_HEADROOM_TOKENS,
+                output_config: { effort: 'low' },
                 system: [
                     {
                         type: 'text',

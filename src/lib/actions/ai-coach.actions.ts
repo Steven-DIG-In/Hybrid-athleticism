@@ -5,7 +5,7 @@ import { revalidatePath } from 'next/cache'
 import type { ActionResult, WeeklyReviewPayload } from '@/lib/types/training.types'
 import type { AICoachIntervention } from '@/lib/types/database.types'
 import { buildWeeklyPayload } from './logging.actions'
-import { generateStructuredResponse } from '@/lib/ai/client'
+import { DEFAULT_MODEL, generateStructuredResponse } from '@/lib/ai/client'
 import { CoachResponseSchema } from '@/lib/ai/schemas/coach'
 import { buildCoachSystemPrompt, buildCoachUserPrompt } from '@/lib/ai/prompts/coach'
 import { setTrainingMax } from './training-maxes.actions'
@@ -286,7 +286,7 @@ export async function saveCoachIntervention(data: {
             volume_adjustments: data.volumeAdjustments ?? null,
             exercise_swaps: data.exerciseSwaps ?? null,
             rir_adjustment: data.rirAdjustment ?? null,
-            model_used: data.modelUsed ?? 'claude-sonnet-4-5-20250929',
+            model_used: data.modelUsed ?? DEFAULT_MODEL,
             input_payload: data.inputPayload ?? null,
             raw_response: data.rawResponse ?? null,
             presented_to_user: false,
