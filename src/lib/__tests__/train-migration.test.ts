@@ -68,6 +68,12 @@ describe('migration 029: functions', () => {
         expect(written).toEqual(['actual_reps', 'actual_weight_kg', 'logged_at'])
     })
 
+    it('refuses a correction once the program state has changed since that session', () => {
+        expect(functionText('train_save_result')).toMatch(
+            /v_enrolment_state IS DISTINCT FROM v_session\.state_after THEN\s+RAISE EXCEPTION 'session not correctable'/,
+        )
+    })
+
     it('raises the plain errors the app matches on', () => {
         for (const message of [
             'enrolment not found', 'enrolment not active', 'enrolment changed', 'session not found',

@@ -294,7 +294,9 @@ $$;
 
 -- Saves a session's log, its outcome and the program's new state.
 --   finish   closes an open session; on one already completed it does nothing
---   correct  rewrites the latest finished session, keeping when it was done
+--   correct  rewrites the latest finished session, keeping when it was done. Refused
+--            once anything else has changed the program's state, such as an accepted
+--            weight drop: the corrected state would undo that change.
 CREATE FUNCTION public.train_save_result(
     p_workout_id UUID,
     p_mode TEXT,
@@ -313,6 +315,7 @@ DECLARE
     v_user_id UUID := auth.uid();
     v_enrolment_id UUID;
     v_enrolment_status TEXT;
+    v_enrolment_state JSONB;
     v_is_completed BOOLEAN;
     v_session public.program_sessions%ROWTYPE;
     v_latest_id UUID;
@@ -336,7 +339,7 @@ BEGIN
         RAISE EXCEPTION 'session not found';
     END IF;
 
-    SELECT status INTO v_enrolment_status
+    SELECT status, state INTO v_enrolment_status, v_enrolment_state
     FROM public.program_enrolments
     WHERE id = v_enrolment_id AND user_id = v_user_id
     FOR UPDATE;
@@ -392,6 +395,12 @@ BEGIN
         LIMIT 1;
 
         IF v_latest_id <> v_session.id THEN
+            RAISE EXCEPTION 'session not correctable';
+        END IF;
+
+        -- The program must still be where this session left it. A correction writes both
+        -- states together, so the same session can be corrected again.
+        IF v_enrolment_state IS DISTINCT FROM v_session.state_after THEN
             RAISE EXCEPTION 'session not correctable';
         END IF;
     END IF;
