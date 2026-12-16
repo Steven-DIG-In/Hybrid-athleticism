@@ -40,13 +40,25 @@ function setWeight(set: RampSet, ls: LiftState, loading: Loading, slotProgresses
   return shown
 }
 
-function whyLift(sets: RampSet[], ls: LiftState, reps: number | null, loading: Loading): string {
+const WORDS = ['', 'one', 'two', 'three', 'four', 'five']
+
+function whyLift(
+  sets: RampSet[],
+  ls: LiftState,
+  reps: number | null,
+  loading: Loading,
+  dropAfter: number | null
+): string {
   if (reps === null) {
     if (!sets.some((s) => s.of === 'next')) return 'Lighter work today.'
     return ls.next > ls.current ? "A heavier try than your last top weight." : 'Same target as last time.'
   }
   const last = ls.last
   if (!last) return 'Starting weight.'
+  if (last.outcome === 'dropped') {
+    const n = dropAfter ?? 0
+    return `Dropped after ${WORDS[n] || n} ${n === 1 ? 'miss' : 'misses'}. Build back from here.`
+  }
   if (last.outcome === 'made') {
     const rise = roundToLoadable(ls.next, loading) - roundToLoadable(ls.current, loading)
     return rise > 0
@@ -75,7 +87,7 @@ export function prescribeLifting(
       kind: 'lift',
       lift: slot.lift,
       exerciseName: def.lifts[slot.lift].name,
-      why: whyLift(slot.sets, ls, progressing ? progressing.reps : null, meta.loading),
+      why: whyLift(slot.sets, ls, progressing ? progressing.reps : null, meta.loading, def.dropOffer?.afterMisses ?? null),
       sets: slot.sets.map((s) => ({
         reps: s.reps,
         weight: setWeight(s, ls, meta.loading, progressing !== undefined),

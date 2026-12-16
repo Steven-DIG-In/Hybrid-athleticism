@@ -133,7 +133,7 @@ export const liftStateSchema = z.object({
   next: z.number(),
   misses: z.number().int().min(0),
   last: z
-    .object({ outcome: z.enum(['made', 'missed', 'held']), reps: z.number().int().min(0) })
+    .object({ outcome: z.enum(['made', 'missed', 'held', 'dropped']), reps: z.number().int().min(0) })
     .nullable(),
 })
 
