@@ -2182,6 +2182,120 @@ export type Database = {
         }
         Relationships: []
       }
+      program_enrolments: {
+        Row: {
+          created_at: string
+          domain: string
+          ended_at: string | null
+          id: string
+          inputs: Json
+          program_key: string
+          program_version: number
+          revision: number
+          started_on: string
+          state: Json
+          status: string
+          user_id: string
+        }
+        Insert: {
+          created_at?: string
+          domain: string
+          ended_at?: string | null
+          id?: string
+          inputs: Json
+          program_key: string
+          program_version: number
+          revision?: number
+          started_on: string
+          state: Json
+          status?: string
+          user_id: string
+        }
+        Update: {
+          created_at?: string
+          domain?: string
+          ended_at?: string | null
+          id?: string
+          inputs?: Json
+          program_key?: string
+          program_version?: number
+          revision?: number
+          started_on?: string
+          state?: Json
+          status?: string
+          user_id?: string
+        }
+        Relationships: []
+      }
+      program_sessions: {
+        Row: {
+          created_at: string
+          cycle: number
+          enrolment_id: string
+          finished_at: string | null
+          id: string
+          optional: boolean
+          outcome: Json | null
+          prescription: Json
+          reasons: Json | null
+          session_key: string
+          state_after: Json | null
+          state_before: Json
+          user_id: string
+          variant: string
+          workout_id: string
+        }
+        Insert: {
+          created_at?: string
+          cycle: number
+          enrolment_id: string
+          finished_at?: string | null
+          id?: string
+          optional?: boolean
+          outcome?: Json | null
+          prescription: Json
+          reasons?: Json | null
+          session_key: string
+          state_after?: Json | null
+          state_before: Json
+          user_id: string
+          variant: string
+          workout_id: string
+        }
+        Update: {
+          created_at?: string
+          cycle?: number
+          enrolment_id?: string
+          finished_at?: string | null
+          id?: string
+          optional?: boolean
+          outcome?: Json | null
+          prescription?: Json
+          reasons?: Json | null
+          session_key?: string
+          state_after?: Json | null
+          state_before?: Json
+          user_id?: string
+          variant?: string
+          workout_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "program_sessions_enrolment_id_fkey"
+            columns: ["enrolment_id"]
+            isOneToOne: false
+            referencedRelation: "program_enrolments"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "program_sessions_workout_id_fkey"
+            columns: ["workout_id"]
+            isOneToOne: true
+            referencedRelation: "workouts"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       recent_training_activity: {
         Row: {
           approximate_volume: string | null
@@ -2573,6 +2687,30 @@ export type Database = {
         }
         Relationships: []
       }
+      train_settings: {
+        Row: {
+          days_per_week: number
+          levels: Json
+          updated_at: string
+          user_id: string
+          weight_step_kg: number
+        }
+        Insert: {
+          days_per_week: number
+          levels?: Json
+          updated_at?: string
+          user_id: string
+          weight_step_kg?: number
+        }
+        Update: {
+          days_per_week?: number
+          levels?: Json
+          updated_at?: string
+          user_id?: string
+          weight_step_kg?: number
+        }
+        Relationships: []
+      }
       training_constraints: {
         Row: {
           created_at: string
@@ -2887,6 +3025,41 @@ export type Database = {
       store_garmin_credentials: {
         Args: { p_email: string; p_password: string }
         Returns: undefined
+      }
+      train_enrol: {
+        Args: {
+          p_domain: string
+          p_inputs: Json
+          p_program_key: string
+          p_program_version: number
+          p_replace?: string
+          p_started_on: string
+          p_state: Json
+        }
+        Returns: string
+      }
+      train_save_result: {
+        Args: {
+          p_cardio: Json
+          p_completion: Json
+          p_mode: string
+          p_outcome: Json
+          p_reasons: Json
+          p_sets: Json
+          p_state_after: Json
+          p_workout_id: string
+        }
+        Returns: undefined
+      }
+      train_start_session: {
+        Args: {
+          p_enrolment_id: string
+          p_expected_revision: number
+          p_session: Json
+          p_sets: Json
+          p_workout: Json
+        }
+        Returns: string
       }
     }
     Enums: {

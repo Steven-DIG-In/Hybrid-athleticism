@@ -17,11 +17,20 @@ type Pred = (row: Row) => boolean
 type Op = 'select' | 'insert' | 'update' | 'delete' | 'upsert'
 interface FakeError { message: string; code?: string }
 
+/** What an rpc handler may touch: the same tables the client sees, as the signed-in user. */
+export interface FakeRpcApi {
+    userId: string | null
+    rows: (table: string) => Row[]
+}
+export type FakeRpc = (args: Row, api: FakeRpcApi) => unknown
+
 export interface FakeSupabaseOptions {
     userId?: string | null
     tables?: Record<string, Row[]>
     /** Unique indexes by table: each entry is the columns that must be unique together. */
     unique?: Record<string, string[][]>
+    /** Database functions by name. Return the data, or throw to raise: the tables are then put back. */
+    rpcs?: Record<string, FakeRpc>
 }
 
 export function createFakeSupabase(options: FakeSupabaseOptions = {}) {
@@ -32,6 +41,8 @@ export function createFakeSupabase(options: FakeSupabaseOptions = {}) {
     const unique = options.unique ?? {}
     const writes: Array<{ table: string; op: Op; payload?: unknown }> = []
     const failures: Array<{ table: string; op: Op; error: FakeError }> = []
+    const rpcCalls: Array<{ name: string; args: Row }> = []
+    const userId = options.userId === null ? null : options.userId ?? 'u1'
     let nextId = 1
 
     const rowsOf = (table: string) => (tables[table] ??= [])
@@ -203,11 +214,28 @@ export function createFakeSupabase(options: FakeSupabaseOptions = {}) {
         return chain
     }
 
+    /** One transaction, like a Postgres function: a throw undoes every write it made. */
+    async function rpc(name: string, args: Row = {}): Promise<{ data: any; error: FakeError | null }> {
+        const handler = options.rpcs?.[name]
+        if (!handler) throw new Error(`fake has no rpc "${name}"`)
+        rpcCalls.push({ name, args })
+        const before = structuredClone(tables)
+        try {
+            return { data: (await handler(args, { userId, rows: rowsOf })) ?? null, error: null }
+        } catch (e) {
+            for (const table of Object.keys(tables)) delete tables[table]
+            Object.assign(tables, before)
+            const { message, code } = e as FakeError
+            return { data: null, error: { message, ...(code ? { code } : {}) } }
+        }
+    }
+
     const client = {
         from: (table: string) => query(table),
+        rpc,
         auth: {
             getUser: async () => ({
-                data: { user: options.userId === null ? null : { id: options.userId ?? 'u1' } },
+                data: { user: userId === null ? null : { id: userId } },
                 error: null,
             }),
         },
@@ -217,6 +245,7 @@ export function createFakeSupabase(options: FakeSupabaseOptions = {}) {
         client,
         tables,
         writes,
+        rpcCalls,
         rows: (table: string) => rowsOf(table),
         failNext(table: string, op: Op, error: FakeError = { message: 'boom' }) {
             failures.push({ table, op, error })

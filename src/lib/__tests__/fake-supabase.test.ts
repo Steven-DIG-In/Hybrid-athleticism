@@ -121,3 +121,48 @@ describe('createFakeSupabase embedded-resource filters', () => {
         expect(fake.rows('microcycles').map(r => r.id)).toEqual(['active', 'orphan', 'bare'])
     })
 })
+
+describe('createFakeSupabase rpc', () => {
+    it('runs the handler against the tables and records the call', async () => {
+        const fake = createFakeSupabase({
+            userId: 'u9',
+            rpcs: {
+                add_row: (args, api) => {
+                    api.rows('logs').push({ id: 'n1', user_id: api.userId, note: args.p_note })
+                    return 'n1'
+                },
+            },
+        })
+        expect(await fake.client.rpc('add_row', { p_note: 'hi' })).toEqual({ data: 'n1', error: null })
+        expect(fake.rows('logs')).toEqual([{ id: 'n1', user_id: 'u9', note: 'hi' }])
+        expect(fake.rpcCalls).toEqual([{ name: 'add_row', args: { p_note: 'hi' } }])
+    })
+
+    it('returns null data for a void function', async () => {
+        const fake = createFakeSupabase({ rpcs: { noop: () => undefined } })
+        expect(await fake.client.rpc('noop')).toEqual({ data: null, error: null })
+    })
+
+    it('turns a raised error into an error reply and undoes every write, as Postgres does', async () => {
+        const fake = createFakeSupabase({
+            tables: { logs: [{ id: 'a', n: 1 }] },
+            rpcs: {
+                half_done: (_args, api) => {
+                    api.rows('logs')[0].n = 2
+                    api.rows('other').push({ id: 'b' })
+                    throw Object.assign(new Error('enrolment changed'), { code: 'P0001' })
+                },
+            },
+        })
+        const res = await fake.client.rpc('half_done', {})
+        expect(res).toEqual({ data: null, error: { message: 'enrolment changed', code: 'P0001' } })
+        expect(fake.rows('logs')).toEqual([{ id: 'a', n: 1 }])
+        expect(fake.rows('other')).toEqual([])
+        expect(fake.rpcCalls).toHaveLength(1)
+    })
+
+    it('refuses a function the test did not define', async () => {
+        const fake = createFakeSupabase()
+        await expect(fake.client.rpc('missing', {})).rejects.toThrow('fake has no rpc "missing"')
+    })
+})
