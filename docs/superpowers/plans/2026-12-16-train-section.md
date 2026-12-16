@@ -336,14 +336,14 @@ train_save_result(p_workout_id uuid, p_mode text, p_sets jsonb, p_cardio jsonb, 
 ```
 
   - `train_enrol` stops `p_replace` (must be the user's, in the same domain) and inserts, in one go.
-  - `train_start_session` locks the enrolment, requires `active` and a matching revision, then inserts workout, sets and program session.
-  - `train_save_result` locks the enrolment. `finish`: returns quietly if already completed. `correct`: allowed only for that enrolment's latest finished session with none open. Both write sets, cardio log, completion, outcome, `state_after`, the enrolment's `state`, and `revision + 1`.
+  - `train_start_session` locks the enrolment, requires `active` and a matching revision, raises the revision by one, then inserts workout, sets and program session.
+  - `train_save_result` locks the enrolment. `finish`: returns quietly if already saved (`finished_at` set). `correct`: allowed only for that enrolment's latest finished session with none open. Both write sets, cardio log, completion, outcome, `state_after`, the enrolment's `state`, and `revision + 1`.
 - Fake: `createFakeSupabase({ rpcs: { name: (args, api) => data } })`, `client.rpc(name, args)` returning `{ data, error }`, with calls recorded in `fake.rpcCalls`.
 
 - [ ] **Step 1: Write the failing guard test:** the SQL enables RLS on each new table, contains no `SECURITY DEFINER`, and contains no `DROP TABLE`, `DELETE FROM` or `TRUNCATE`.
 - [ ] **Step 2: Run** it. Expected: FAIL, file missing.
 - [ ] **Step 3: Write the migration, types and `rpc` support.** Add the types in the generated file's own shape; keep the hand-written alias block at the end.
-- [ ] **Step 4: Prove the SQL on a throwaway Postgres.** In a new scratch folder outside the repo, install `@electric-sql/pglite`, stub `auth.uid()`, the roles and the existing tables with the columns from 001, 026 and 028, and apply 029. Check, showing the output: finishing twice leaves one result and `revision` 1; a stale revision fails and leaves no workout; a second open Train session fails; correcting an older session fails; a train row with a microcycle fails; a second user sees nothing.
+- [ ] **Step 4: Prove the SQL on a throwaway Postgres.** In a new scratch folder outside the repo, install `@electric-sql/pglite`, stub `auth.uid()`, the roles and the existing tables with the columns from 001, 026 and 028, and apply 029. Check, showing the output: finishing twice leaves one result and `revision` 2; a stale revision fails and leaves no workout; a second open Train session fails; correcting an older session fails; a train row with a microcycle fails; a second user sees nothing.
 - [ ] **Step 5: Run** `npm test`. Expected: PASS.
 - [ ] **Step 6: Commit** `feat(train): schema and atomic save functions (not applied)`
 
