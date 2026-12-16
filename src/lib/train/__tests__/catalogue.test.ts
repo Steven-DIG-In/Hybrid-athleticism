@@ -44,6 +44,17 @@ describe('catalogue', () => {
     expect(Object.values(p.lifts).map((l) => l.step)).toEqual([2.5, 1.25, 1.25, 1.25, 2.5])
   })
 
+  it('pins lift aliases to the design list only', () => {
+    const lifts = getProgram('madcow-5x5')!.lifts
+    expect(Object.fromEntries(Object.entries(lifts).map(([k, l]) => [k, l.aliases]))).toEqual({
+      squat: [],
+      bench: [],
+      row: ['Bent-Over Barbell Row'],
+      press: ['Overhead Press (Barbell)'],
+      deadlift: [],
+    })
+  })
+
   it('lists the Madcow gaps and Pete Plan gaps', () => {
     const m = getProgram('madcow-5x5')!.gaps.join(' ')
     expect(m).toMatch(/triple changes nothing/)
