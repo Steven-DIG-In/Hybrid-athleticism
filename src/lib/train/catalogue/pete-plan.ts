@@ -31,7 +31,7 @@ export const petePlan: ProgramDefinition = {
   goals: ['fitness', 'endurance'],
   coreDaysPerWeek: 2,
   maxDaysPerWeek: 6,
-  typicalMinutes: 60,
+  typicalMinutes: 65,
   kit: ['rower'],
   description:
     'A continuous three-week rowing cycle. Each week has one speed session and one endurance interval ' +

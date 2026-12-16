@@ -66,7 +66,7 @@ describe('coaches', () => {
           'You have the kit: rower.',
           'Needs 2 days a week; you have 5.',
           'Fits your goals: fitness.',
-          'Fits your 60-minute sessions.',
+          'Sessions can run past your 60 minutes.',
         ],
       },
     ])
