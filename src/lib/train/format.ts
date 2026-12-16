@@ -80,6 +80,7 @@ export const programSchema = z
     typicalMinutes: z.number().positive(),
     kit: z.array(z.string()),
     description: z.string().min(1),
+    spacing: z.string().min(1),
     rules: z.array(z.string()),
     gaps: z.array(z.string()),
     lifts: z.record(z.string(), liftDefSchema),

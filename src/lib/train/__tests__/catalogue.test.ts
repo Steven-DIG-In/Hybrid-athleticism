@@ -10,6 +10,18 @@ describe('catalogue', () => {
     for (const p of CATALOGUE) expect(programSchema.safeParse(p).success).toBe(true)
   })
 
+  it('carries rest advice per program and rejects an empty one', () => {
+    expect(getProgram('madcow-5x5')!.spacing).toBe(
+      'Rest a day between sessions. A and B can run back to back if you need to.',
+    )
+    expect(getProgram('pete-plan')!.spacing).toBe(
+      'Row easy or rest between the two interval sessions, and take one full rest day a week.',
+    )
+    rejects({ ...clone(), spacing: '' })
+    const { spacing: _omitted, ...without } = clone()
+    rejects(without)
+  })
+
   it('looks programs up by key and version', () => {
     expect(getProgram('madcow-5x5')!.sessions.map((s) => s.key)).toEqual(['a', 'b', 'c'])
     expect(getProgram('pete-plan')!.sessions.map((s) => s.key)).toEqual([

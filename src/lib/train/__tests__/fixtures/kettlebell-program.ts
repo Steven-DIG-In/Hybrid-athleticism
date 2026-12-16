@@ -23,6 +23,7 @@ export const kettlebellProgram: ProgramDefinition = {
   typicalMinutes: 40,
   kit: ['kettlebells'],
   description: 'Two kettlebell days a week: a press day and a squat day.',
+  spacing: 'Rest a day between the two sessions.',
   rules: ['Make the top set and the lift goes up one step next time.'],
   gaps: [],
   lifts: {

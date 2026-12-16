@@ -37,6 +37,7 @@ export const petePlan: ProgramDefinition = {
     'A continuous three-week rowing cycle. Each week has one speed session and one endurance interval ' +
     'session, and you add as much steady or hard distance as you have time for. Every interval session ' +
     'is paced off your last time at it. Sessions can run over an hour once you add a warm-up.',
+  spacing: 'Row easy or rest between the two interval sessions, and take one full rest day a week.',
   rules: [
     'First time at a session, hold a pace you know you can do and row the last piece as fast as you can.',
     "After that, row every piece but the last at last time's average, and the last piece flat out.",

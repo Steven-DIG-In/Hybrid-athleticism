@@ -68,6 +68,7 @@ export const madcow5x5: ProgramDefinition = {
     'Three barbell days a week: a medium day, a light day and a heavy day. Each lift ramps up through ' +
     'sets of five to one top set, and the top weight goes up a little every week you make it. The ' +
     "creator's own page is gone, so this follows two secondary write-ups.",
+  spacing: 'Rest a day between sessions. A and B can run back to back if you need to.',
   rules: [
     'Each ramp set is 12.5% of the top weight below the next. Four-set ramps start at 62.5%.',
     'Make the top set of five on day A (day B for press and deadlift) and that lift goes up one step next week.',
