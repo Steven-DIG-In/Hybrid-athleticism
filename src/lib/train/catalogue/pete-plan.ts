@@ -1,0 +1,103 @@
+import type { ProgramDefinition, SessionDef } from '../format'
+
+/** Equal pieces with the same rest after each, none after the last. */
+const equal = (count: number, meters: number, restSec: number) =>
+  Array.from({ length: count }, (_, i) => ({ meters, restSec: i === count - 1 ? 0 : restSec }))
+
+/** Rest of 1:30 for each 250 m just rowed, none after the last piece. */
+const withRest = (pieces: number[]) =>
+  pieces.map((meters, i) => ({
+    meters,
+    restSec: i === pieces.length - 1 ? 0 : (meters / 250) * 90,
+  }))
+
+const intervals = (key: string, name: string, reps: { meters: number; restSec: number }[]): SessionDef => ({
+  key,
+  name,
+  hard: true,
+  slots: [{ kind: 'intervals', reps }],
+})
+
+const ENDURANCE_KEYS = ['w1-endurance', 'w2-endurance', 'w3-endurance']
+
+export const petePlan: ProgramDefinition = {
+  key: 'pete-plan',
+  version: 1,
+  name: 'The Pete Plan',
+  domain: 'rower',
+  author: 'Pete',
+  sourceUrl: 'https://thepeteplan.wordpress.com/the-pete-plan/',
+  level: 'intermediate',
+  goals: ['fitness', 'endurance'],
+  coreDaysPerWeek: 2,
+  maxDaysPerWeek: 6,
+  typicalMinutes: 60,
+  kit: ['rower'],
+  description:
+    'A continuous three-week rowing cycle. Each week has one speed session and one endurance interval ' +
+    'session, and you add as much steady or hard distance as you have time for. Every interval session ' +
+    'is paced off your last time at it. Sessions can run over an hour once you add a warm-up.',
+  rules: [
+    'First time at a session, hold a pace you know you can do and row the last piece as fast as you can.',
+    "After that, row every piece but the last at last time's average, and the last piece flat out.",
+    'The new average becomes the next target, whether it is faster or slower.',
+    'Steady rowing is 22 to 25 strokes a minute and at least 10 seconds per 500 m slower than the endurance intervals.',
+    'Hard distance is faster than steady, with no set target.',
+    'Each full week away makes your targets 1 second per 500 m slower.',
+    'Optional sessions can be done any time, never move the queue, and count as training days.',
+  ],
+  gaps: [
+    'The "intermediate" tag is ours. The author also publishes a separate beginner plan and does not label this one.',
+    "To pick the first pace you enter one to three rowed distances with times, at least one of 5 km or longer. We use the pace of the shortest one at least as long as the session's total work, or the longest one if none is. You can edit it before starting.",
+    'The source says nothing about time off. The 1 second per week slowdown is ours.',
+    'Optional sessions count as a session for time off, and hard distance counts as a hard day. The source does not say.',
+  ],
+  lifts: {},
+  startStepsBelowBest: 0,
+  dropOffer: null,
+  timeOff: { kind: 'slower', secondsPerWeek: 1 },
+  sessions: [
+    intervals('w1-speed', 'Week 1 speed: 8 x 500 m', equal(8, 500, 210)),
+    intervals('w1-endurance', 'Week 1 endurance: 5 x 1,500 m', equal(5, 1500, 300)),
+    intervals('w2-speed', 'Week 2 speed: pyramid', withRest([250, 500, 750, 1000, 750, 500, 250])),
+    intervals('w2-endurance', 'Week 2 endurance: 4 x 2,000 m', equal(4, 2000, 300)),
+    intervals('w3-speed', 'Week 3 speed: 4 x 1,000 m', equal(4, 1000, 300)),
+    intervals('w3-endurance', 'Week 3 endurance: 3k, 2.5k, 2k', [
+      { meters: 3000, restSec: 300 },
+      { meters: 2500, restSec: 300 },
+      { meters: 2000, restSec: 0 },
+    ]),
+  ],
+  optional: [
+    {
+      key: 'hard-distance',
+      name: 'Hard distance',
+      hard: true,
+      slots: [
+        {
+          kind: 'distance',
+          minMeters: 5000,
+          maxMeters: null,
+          strokeRate: null,
+          slowerThanIntervals: null,
+          note: 'Faster than steady. No set target.',
+        },
+      ],
+    },
+    {
+      key: 'steady',
+      name: 'Steady distance',
+      hard: false,
+      slots: [
+        {
+          kind: 'distance',
+          minMeters: 8000,
+          maxMeters: 15000,
+          strokeRate: [22, 25],
+          slowerThanIntervals: { sessionKeys: ENDURANCE_KEYS, seconds: 10 },
+          note: 'At least 10 seconds per 500 m slower than your endurance intervals.',
+        },
+      ],
+    },
+  ],
+}
