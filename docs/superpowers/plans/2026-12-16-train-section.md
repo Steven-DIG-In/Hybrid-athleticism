@@ -30,7 +30,6 @@
 - **Heavier than planned but short of the reps** is neither a success nor a miss. The target stays.
 - **Nothing is shown below an empty bar (20 kg).**
 - **"A full week away"** for the rower means seven clear days between sessions, so rowing once a week costs nothing.
-- **Planner preference 4 has a limit.** If keeping rowing away from Madcow C would leave the rower a full session behind, the rower goes ahead. Without this a five-day week drifts to three lifts per row.
 - **Estimated 5-rep bests use sets of 1–10 reps.** Longer sets overestimate.
 - **Closing the old block** uses the existing `closeMesocycle`. It deletes no training data, marks unlogged sessions as missed and writes a retrospective. The prompt says so.
 
@@ -51,7 +50,7 @@
 | `src/lib/train/catalogue/{index,madcow-5x5,pete-plan}.ts` | Definitions and lookup by key and version |
 | `src/lib/train/runner.ts` + `runner-lifting.ts`, `runner-rower.ts` | start, prescribe, advance |
 | `src/lib/train/time-off.ts` | Gap, restart and drop rules |
-| `src/lib/train/coaches.ts`, `planner.ts` | Recommend; suggest today |
+| `src/lib/train/coaches.ts` | Recommend |
 | `supabase/migrations/029_train_section.sql` | Tables, constraints, functions |
 | `src/lib/actions/train-programs.actions.ts` + `.helpers.ts` | Settings, catalogue, enrolment |
 | `src/lib/actions/train-sessions.actions.ts` + `.helpers.ts` | Today, start, log, finish, correct, discard |
@@ -301,50 +300,19 @@ Hard checks: kit, level equal, `coreDaysPerWeek <= daysPerWeek`. Score: +2 per s
 - [ ] **Step 2: Run** it. Expected: FAIL. **Step 3: Implement.** **Step 4: Run.** Expected: PASS.
 - [ ] **Step 5: Commit** `feat(train): coaches recommend programs with reasons`
 
-### Task 6: Week planner
+### Task 6: No planner; each program carries its own rest advice
 
-**Files:** Create `src/lib/train/planner.ts`. Test `__tests__/planner.test.ts`.
+Steven's decision, 2026-12-16: programs are never coordinated with each other. This replaces the week planner.
 
-**Interfaces — Produces:**
+**Files:** Delete `src/lib/train/planner.ts` and `__tests__/planner.test.ts`. Restore `src/lib/train/time-off.ts` to its
+state at 0e5b75f. Modify `format.ts` (add `spacing: string`, non-empty), both definitions and the kettlebell fixture.
 
-```ts
-type ActiveProgram = { enrolmentId: string; def: ProgramDefinition; state: ProgramState }
-// any completed workout; programKey is null outside Train
-type RecentSession = { date: string; programKey: string | null; sessionKey: string | null; variant: 'full' | 'short' }
-type Suggestion =
-  | { kind: 'session'; enrolmentId: string; sessionKey: string; reasons: string[]; bent: string | null }
-  | { kind: 'rest'; reasons: string[] } | { kind: 'done' } | { kind: 'none' }
-type Choice = { enrolmentId: string; sessionKey: string; optional: boolean }
-function suggestNext(a: { programs: ActiveProgram[]; recent: RecentSession[]; daysPerWeek: number; today: string }):
-  { suggestion: Suggestion; instead: Choice[] }
-```
-
-Algorithm, in order:
-
-1. No programs → `none`. A session already completed today → `done`.
-2. Distinct training days from `today - 6` to yesterday ≥ `daysPerWeek`, or all six previous days trained → `rest`.
-3. Candidates are each program's next core session. Drop a hard rower session if a hard rower session was done yesterday. If that leaves none, suggest the rower's `steady` session.
-4. `behind = share × (total + 1) − done`, over program core sessions in the last seven days. A short rower
-   session is neither hard nor counted here, as it leaves the queue alone. Highest wins (compare with 1e-9 slack); ties to the least recently done, never-done first, then strength.
-5. If the winner is a hard rower session, and yesterday was a `heavy` session or the lifting program's next session is `heavy`, take the lifting candidate instead when there is one, unless the rower's `behind ≥ 1`. If there is no alternative, keep it and set `bent`.
-6. `instead` always holds every other next core session and every optional session.
-
-- [ ] **Step 1: Write the failing tests**
-
-```ts
-// both programs, no history, five days running: 'a', 'w1-speed', 'b', 'c', 'w1-endurance'
-//   (day 4 is C, not a row the day before it; day 5 rows because it is a full session behind)
-// 28 simulated days at daysPerWeek 5: never two hard rows on consecutive days; at most 5 days in any 7;
-//   rower share of core sessions between 0.3 and 0.45
-// daysPerWeek 3 reached → 'rest', and instead includes 'steady'
-// blank sessions (programKey null) count towards the limit and the six-day run
-// only the Pete Plan, hard row yesterday → 'steady'
-// C yesterday, rower slightly behind → lifting; rower a full session behind → rower, bent set
-// session done today → 'done'
-```
-
-- [ ] **Step 2: Run** it. Expected: FAIL. **Step 3: Implement.** **Step 4: Run.** Expected: PASS.
-- [ ] **Step 5: Commit** `feat(train): suggest today's session across programs`
+- [ ] **Step 1: Write the failing test** in `catalogue.test.ts`: exact `spacing` for both programs, and an empty one is rejected.
+- [ ] **Step 2: Run** it. Expected: FAIL.
+- [ ] **Step 3: Implement.** Madcow: `Rest a day between sessions. A and B can run back to back if you need to.` Pete Plan:
+  `Row easy or rest between the two interval sessions, and take one full rest day a week.`
+- [ ] **Step 4: Run** `npm test`. Expected: PASS, and `grep -rn "planner\|suggestNext" src/lib/train` finds nothing.
+- [ ] **Step 5: Commit** `refactor(train): drop the cross-program planner`
 
 ### Task 7: Migration and types
 
@@ -464,10 +432,10 @@ type TrainSessionInput = { kind: 'lifting' }
       avgHr: number | null; rpe: number | null }
 // actions
 getTrainHome(today: string): { openWorkoutId: string | null; settingsSaved: boolean
-  programs: { enrolmentId: string; name: string; domain: Domain; cycle: number; restart: { days: number } | null
-              drops: { lift: string; name: string; from: number; to: number }[] }[]
-  suggestion: Suggestion; today: { enrolmentId: string; full: Prescription; short: Prescription } | null
-  instead: { enrolmentId: string; programName: string; rx: Prescription }[] }
+  programs: { enrolmentId: string; name: string; domain: Domain; spacing: string; lastSessionOn: string | null
+              full: Prescription; short: Prescription; optional: Prescription[]; timeOffNote: string | null
+              restart: { days: number } | null
+              drops: { lift: string; name: string; from: number; to: number }[] }[] }
 startTrainSession(input: { enrolmentId: string; sessionKey: string; variant: 'full' | 'short'; today: string }): { workoutId: string }
 getTrainSession(workoutId: string): { workout: WorkoutWithSets; rx: Prescription; programName: string; enrolmentId: string
   finished: boolean; correctable: boolean; reasons: string[] }
@@ -501,7 +469,7 @@ for (const bad of ['157', '1:75', '0:50', '5:00', '']) expect(parsePace(bad)).to
 ```
 
 - [ ] **Step 2: Run** them. Expected: FAIL.
-- [ ] **Step 3: Implement.** The client sends what was lifted, never state: the server recomputes the prescription and `advance`. The first logged set moves the workout's `scheduled_date` to that set's `today`, as `dateEmptySession` does for blank sessions, and finishing copies it to `completed_date`. `recent` for the planner is every completed workout in the last 14 days, left-joined to `program_sessions`.
+- [ ] **Step 3: Implement.** The client sends what was lifted, never state: the server recomputes the prescription and `advance`. The first logged set moves the workout's `scheduled_date` to that set's `today`, as `dateEmptySession` does for blank sessions, and finishing copies it to `completed_date`.
 - [ ] **Step 4: Run** `npm test`. Expected: PASS.
 - [ ] **Step 5: Commit** `feat(train): start, log, finish and correct sessions`
 
@@ -519,7 +487,7 @@ for (const bad of ['157', '1:75', '0:50', '5:00', '']) expect(parsePace(bad)).to
 - [ ] **Step 4: Run** `npm test && npm run build && npx eslint src/app/train src/components/train`. Expected: PASS, clean.
 - [ ] **Step 5: Commit** `feat(train): catalogue, program and start screens`
 
-### Task 12: Today, session and program screens
+### Task 12: Train home, session and program screens
 
 **Files:** Create `src/app/train/page.tsx`, `src/app/train/session/[workoutId]/page.tsx`, `src/app/train/programs/[enrolmentId]/page.tsx`; `src/components/train/{TrainHome,PrescriptionView,LiftingLogger,RowLogger,SessionResult,EnrolmentActions}.tsx`, `train-session.state.ts`. Test `__tests__/train-session.state.test.ts`.
 
@@ -528,13 +496,13 @@ for (const bad of ['157', '1:75', '0:50', '5:00', '']) expect(parsePace(bad)).to
 - [ ] **Step 1: Write the failing tests:** sets start `planned` with target reps and weight filled in; a failed save keeps the typed values and can be retried; `canFinish` refuses with a set `saving` or `failed`; with planned sets left it allows finishing and reports how many.
 - [ ] **Step 2: Run.** Expected: FAIL. **Step 3: Implement:**
   - **`/train`** renders `TrainHome`, a client component that calls `getTrainHome(localDateString())`, because only the phone knows the date. First visit without settings shows the settings form.
-  - **Today card:** session, items with `why`, Start, Rough day. Rough day swaps to the short version with the button `I feel fine, give me the full one`. "Or do instead" lists the others. An open session replaces the card with Resume. A `bent` note shows under the reasons.
+  - **One card per active program**, strength first, none marked as today's pick: session, items with `why`, when it was last done, `spacing`, Start, Rough day. Rough day swaps that card to the short version with the button `I feel fine, give me the full one`. Optional sessions are listed under "or". While a session is open, a Resume bar sits above the cards and Start is disabled. With no programs, the page links to the catalogue.
   - **Offers:** restart → `You have not done this for 24 days. Start over at 90% of your last weights?` with Start over / Carry on. Drop → `Three misses in a row on squat. Drop from 100 to 80 kg?`
   - **Lifting:** tap a set to confirm it as planned, or edit first; rest timer after each.
   - **Row:** shows reps, rests and target; asks for average pace, a "Finished every rep" switch (on), and optional heart rate and effort.
   - **Finishing** with unlogged sets asks once, then shows "What changes next time" from `reasons`. The latest finished session offers Correct.
 - [ ] **Step 4: Run** `npm test && npm run build && npx eslint src/app/train src/components/train`. Expected: PASS, clean.
-- [ ] **Step 5: Commit** `feat(train): today, logging and program screens`
+- [ ] **Step 5: Commit** `feat(train): home, logging and program screens`
 
 ### Task 13: Check the whole thing and release
 

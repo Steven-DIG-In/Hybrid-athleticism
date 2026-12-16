@@ -53,6 +53,7 @@ deleting the old planner.
 | 8 | First entries: Madcow 5×5 (linear) and the Pete Plan | Claude, proposed |
 | 9 | A program is a queue of sessions, not a calendar | Claude, proposed |
 | 10 | Definitions are versioned files in the repo, not database rows | Claude, proposed |
+| 11 | Programs are never coordinated with each other. The rowing program is the rowing program | Steven, 2026-12-16 |
 
 **On 9:** Steven's example was "missed 50% of the week: move to week 2, keep the same weights". A queue
 gets the same protection more simply. A missed session stays next in line, and a weight rises only after
@@ -72,9 +73,9 @@ You: goal, level, days, minutes, kit, history
         ↓
 Coach (per domain): fits? why? → Steven picks → Enrolment (program + version + state)
                                                    ↓
-Week planner: which program's session is next? → Runner: prescribe(state) → Session
-                                                   ↑                           ↓
-                                        advance(state, result) ←── what was logged
+                              Runner, per program: prescribe(state) → its next session
+                                                   ↑                       ↓
+                                     advance(state, result) ←── what was logged
 ```
 
 | Unit | Location | Job | Touches DB |
@@ -83,7 +84,6 @@ Week planner: which program's session is next? → Runner: prescribe(state) → 
 | Catalogue | `src/lib/train/catalogue/*.ts` | One file per program; validated by test | No |
 | Runner | `src/lib/train/runner.ts` | `start`, `prescribe`, `advance`, `resumeAfterGap` | No |
 | Coaches | `src/lib/train/coaches.ts` | `recommend(domain, athlete, catalogue)` | No |
-| Week planner | `src/lib/train/planner.ts` | `suggestNext(enrolments, recentSessions, daysPerWeek)` | No |
 | Actions | `src/lib/actions/train.actions.ts` | Auth, load, call the pure units, save | Yes |
 | Screens | `src/app/train/**`, `src/components/train/**` | Show and log | Via actions |
 
@@ -94,7 +94,8 @@ The pure units are the product. They are deterministic: the same state and log a
 A definition contains:
 
 - **Card:** key, version, name, domain, author, source URL, level, goals served, days a week (core and
-  with optional sessions), typical minutes, kit needed, one-paragraph description in our own words.
+  with optional sessions), typical minutes, kit needed, the source's own advice on rest days, and a
+  one-paragraph description in our own words.
 - **Inputs:** what it needs to start (for example a 5-rep best per lift, or a recent rowed distance and time).
 - **Cycle:** an ordered list of sessions. Each has a key, a name, `core` or `optional`, `hard` or `easy`,
   and its slots.
@@ -192,37 +193,21 @@ With one program on each shelf the ranking has little to do in this version. It 
 programs so that it is ready when the shelves fill.
 
 Train has its own settings: days a week, level per domain, smallest weight jump. They are asked once on first
-use and editable from `/train`. Days is pre-filled from the profile; level defaults to intermediate for both.
+use and editable from `/train`. Days a week only helps the coaches judge whether a program suits. It is pre-filled from the profile; level defaults to intermediate for both.
 (The old profile says "advanced" for rowing; Steven said intermediate.) They are kept apart from the profile
 because changing it would alter the old planner. Kit and session minutes are read from the profile.
 
 ## Running more than one program
 
-`suggestNext` returns one suggested session for today, plus the other program's next session as a switch.
-Steven can always pick the other one.
+Each program stands alone. Train shows every active program side by side, each with its own next session, when
+it was last done, and its own source's advice on rest days. Steven chooses what to do and when. Nothing
+compares programs, shares out the week, limits days or suggests one over another.
 
-Revised 2026-12-16 during the build: the first version let three lifting days run together and put hard
-rowing after the heavy day every week. The Madcow guide asks for a rest day between sessions.
-
-1. **Rest first.** Suggest rest when the days-a-week number is reached in the last seven days, or after six
-   training days in a row.
-2. **Published frequency.** A program is not suggested beyond its own core sessions a week: three for Madcow,
-   two for the Pete Plan. Extra days get an optional easy row, or rest.
-3. **Never two hard rower sessions on consecutive days.**
-4. **Good placing.** Avoid a lifting day straight after a lifting day, and hard rowing the day before or after
-   Madcow C. If nothing is well placed and the week still has a rest day to spend, suggest rest. At four
-   training days a week or fewer, rest between them all.
-5. **Share.** Among well-placed sessions, suggest the program furthest behind its share of the last seven days.
-6. If no rest day is left, suggest the one furthest behind and say what was bent.
-
-Five days a week with both programs settles into: A, row, B, rest, C, rest, row.
-
-Any completed workout counts as a training day, whichever part of the app logged it. One session a day is
-suggested. These rules shape suggestions only: Steven can start any session on any day.
+(An earlier version of this design had a week planner across programs. Steven removed it during the build.)
 
 ## Rough day, misses and time off
 
-- **Rough day** appears on today's session. Pressing it shows the short version, with "I feel fine, give me
+- **Rough day** appears on each program's next session. Pressing it shows the short version, with "I feel fine, give me
   the full one" to go back.
   - *Lifting:* the first lift only. The session counts as done. Lifts not performed keep their weight.
   - *Rower:* 15 minutes easy. The planned session stays next in line.
@@ -239,23 +224,28 @@ suggested. These rules shape suggestions only: Steven can start any session on a
 ```
 TRAIN
 ┌──────────────────────────────────────┐
-│ TODAY                                │
-│ Madcow 5×5 · Session A · cycle 2     │
+│ MADCOW 5×5 · Session A · cycle 2     │
 │ Squat   5 sets of 5, up to 77.5 kg   │
 │   ↑ 2.5 kg: you got all 5 last time  │
 │ Bench   5 sets of 5, up to 62.5 kg   │
 │ Row     5 sets of 5, up to 60 kg     │
+│ Last done 2 days ago. Rest a day     │
+│ between sessions.                    │
 │ [ Start ]        [ Rough day ]       │
-│ or do instead: Rower, 8 × 500 m      │
 ├──────────────────────────────────────┤
-│ MY PROGRAMS   Madcow 5×5 · Pete Plan │
+│ THE PETE PLAN · Week 1 speed         │
+│ 8 × 500 m, 3:30 rest, target 2:03.8  │
+│ Last done 4 days ago.                │
+│ [ Start ]        [ Rough day ]       │
+│ or: steady row · hard distance       │
+├──────────────────────────────────────┤
 │ CATALOGUE     Strength · Rower       │
 └──────────────────────────────────────┘
 ```
 
 | Screen | Shows |
 | --- | --- |
-| `/train` | Today, my programs, link to the catalogue |
+| `/train` | Each active program's next session, link to the catalogue |
 | `/train/catalogue` | Shelves by domain; recommended first, with reasons |
 | `/train/catalogue/[key]` | Card, every session in the cycle, rules in plain words, gaps we filled, source link, Start |
 | `/train/catalogue/[key]/start` | Starting numbers, pre-filled from history and editable, with the first session previewed |
@@ -289,7 +279,7 @@ TRAIN
 
 - Looking at today's session saves nothing. **Start** creates the workout, its sets and the
   `program_sessions` row.
-- One open Train session at a time. Start resumes an open one. Discard deletes it and changes no state.
+- One open Train session at a time, whichever program it belongs to. Start resumes an open one. Discard deletes it and changes no state.
 - Finishing saves the log, the outcome and the new state together or not at all, and is safe to tap twice.
 - The latest finished session can be corrected: state is recalculated from its `state before`. Older
   sessions cannot change state.
