@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import type { Loading } from './loading'
 
 export const domainSchema = z.enum(['strength', 'rower'])
 export const levelSchema = z.enum(['beginner', 'intermediate', 'advanced'])
@@ -161,3 +162,40 @@ export type ProgramDefinition = z.infer<typeof programSchema>
 export type LiftState = z.infer<typeof liftStateSchema>
 export type RowedPiece = z.infer<typeof rowedPieceSchema>
 export type ProgramState = z.infer<typeof programStateSchema>
+
+export type PrescribedItem =
+  | {
+      kind: 'lift'
+      lift: string
+      exerciseName: string
+      why: string
+      sets: { reps: number; weight: number; progresses: boolean }[]
+    }
+  | { kind: 'intervals'; reps: { meters: number; restSec: number }[]; targetPace: number; why: string }
+  | {
+      kind: 'distance'
+      minMeters: number
+      maxMeters: number | null
+      strokeRate: [number, number] | null
+      noFasterThan: number | null
+      why: string
+    }
+  | { kind: 'easy'; minutes: number; why: string }
+
+export type Prescription = {
+  sessionKey: string
+  name: string
+  cycle: number
+  variant: 'full' | 'short'
+  hard: boolean
+  optional: boolean
+  loading: Loading
+  items: PrescribedItem[]
+}
+
+export type SessionResult =
+  | { kind: 'lifting'; tops: Record<string, { reps: number; weight: number } | null> }
+  | { kind: 'intervals'; avgPace: number | null; finished: boolean }
+  | { kind: 'untimed' }
+
+export type StartInputs = { bests: Record<string, number>; rowed: RowedPiece[] }
