@@ -51,6 +51,7 @@ function whyLift(
 ): string {
   if (reps === null) {
     if (!sets.some((s) => s.of === 'next')) return 'Lighter work today.'
+    if (ls.last?.outcome === 'dropped') return 'At your new, lower target.'
     return ls.next > ls.current ? "A heavier try than your last top weight." : 'Same target as last time.'
   }
   const last = ls.last

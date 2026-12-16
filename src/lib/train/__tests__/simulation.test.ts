@@ -36,7 +36,12 @@ function startInputs(def: ProgramDefinition): StartInputs {
     : { bests: { squat: 100, bench: 70, row: 70, press: 45, deadlift: 120 }, rowed: [] }
 }
 
-function simulate(def: ProgramDefinition, behaviour: Behaviour, seed: number): Entry[] {
+function simulate(
+  def: ProgramDefinition,
+  behaviour: Behaviour,
+  seed: number,
+  opts: { declineDrops?: boolean } = {}
+): Entry[] {
   const rand = seeded(seed)
   const rower = def.domain === 'rower'
   const days = rower ? [0, 3] : [0, 2, 4]
@@ -59,7 +64,7 @@ function simulate(def: ProgramDefinition, behaviour: Behaviour, seed: number): E
         restarted = true
       }
       const dropped: string[] = []
-      if (behaviour !== 'perfect') {
+      if (behaviour !== 'perfect' && !opts.declineDrops) {
         for (const d of dropOffers(def, state)) {
           state = applyDrop(def, state, d.lift)
           dropped.push(d.lift)
@@ -126,8 +131,13 @@ function resultFor(rx: Prescription, behaviour: Behaviour, rand: () => number, r
 }
 
 const SEEDS = [1, 7, 42]
+/** Whether the seed changes the run. Lifting only draws random numbers when patchy or on rough days; the rower whenever results can vary. */
+const usesRandom = (key: string, behaviour: Behaviour) =>
+  behaviour === 'patchy' || behaviour === 'rough days' || (key === 'pete-plan' && behaviour !== 'perfect')
 const CASES = ['madcow-5x5', 'pete-plan'].flatMap((key) =>
-  BEHAVIOURS.flatMap((behaviour) => SEEDS.map((seed) => ({ key, behaviour, seed })))
+  BEHAVIOURS.flatMap((behaviour) =>
+    (usesRandom(key, behaviour) ? SEEDS : [1]).map((seed) => ({ key, behaviour, seed }))
+  )
 )
 
 const clean = (s: string) => s.length > 0 && !/NaN|undefined|null/.test(s)
@@ -142,16 +152,19 @@ function topMade(e: Entry, lift: string): boolean {
   return !!top && !!done && done.reps >= top.reps && done.weight >= top.weight
 }
 
+describe.each(['madcow-5x5', 'pete-plan'])('determinism: %s', (key) => {
+  it.each(BEHAVIOURS)('gives deep-equal output when run twice (%s)', (behaviour) => {
+    const def = getProgram(key)!
+    expect(simulate(def, behaviour, 7)).toEqual(simulate(def, behaviour, 7))
+  })
+})
+
 describe.each(CASES)('simulation: $key, $behaviour, seed $seed', ({ key, behaviour, seed }) => {
   const def = getProgram(key)!
   const log = simulate(def, behaviour, seed)
 
   it('runs all 12 weeks', () => {
     expect(log).toHaveLength(def.coreDaysPerWeek === 3 ? 36 : 24)
-  })
-
-  it('gives deep-equal output when run twice with the same inputs', () => {
-    expect(simulate(def, behaviour, seed)).toEqual(log)
   })
 
   it('every reason and why is a clean, non-empty sentence', () => {
@@ -232,14 +245,11 @@ describe.each(CASES.filter((c) => c.key === 'madcow-5x5'))('lifting invariants: 
     }
   })
 
-  it('misses are cleared by a drop, which only ever offers after three in a row', () => {
+  it('a drop is only taken at zero misses and marks the lift as dropped', () => {
     for (const e of log) {
       for (const lift of e.dropped) {
         expect(e.before.lifts[lift].misses).toBe(0)
         expect(e.before.lifts[lift].last?.outcome).toBe('dropped')
-      }
-      for (const lift of Object.keys(def.lifts)) {
-        expect(e.after.lifts[lift].misses).toBeLessThanOrEqual(3)
       }
     }
   })
@@ -256,6 +266,22 @@ describe('lifting scenarios', () => {
       0.8 * log[log.indexOf(drop) - 1].after.lifts.squat.next,
       9
     )
+  })
+
+  // Patchy runs are not expected to reach a drop: a miss is followed by a success too often to reach three in a row.
+  it('every repeated-misses run ends in at least one drop', () => {
+    for (const seed of SEEDS) {
+      expect(simulate(madcow, 'repeated misses', seed).some((e) => e.dropped.length > 0)).toBe(true)
+    }
+  })
+
+  it('when drops are declined, misses go past 3 and the offer stays', () => {
+    const log = simulate(madcow, 'repeated misses', 1, { declineDrops: true })
+    expect(log.some((e) => e.dropped.length > 0)).toBe(false)
+    const last = log[log.length - 1].after
+    expect(last.lifts.squat.misses).toBeGreaterThan(3)
+    expect(dropOffers(madcow, last).map((o) => o.lift)).toEqual(['squat'])
+    expect(Math.max(...log.map((e) => e.after.lifts.squat.misses))).toBe(last.lifts.squat.misses)
   })
 
   it('perfect lifting never meets a drop', () => {
@@ -296,19 +322,41 @@ describe('rower invariants', () => {
     }
   })
 
-  it.each(rowerCases)('$behaviour, seed $seed: time off slows every stored pace by one second a full week', ({ behaviour, seed }) => {
+  it.each(rowerCases)('$behaviour, seed $seed: an unfinished or short session never changes a stored pace', ({ behaviour, seed }) => {
+    for (const e of simulate(pete, behaviour, seed)) {
+      const unfinished = e.result.kind === 'intervals' && !e.result.finished
+      if (unfinished || e.rx.variant === 'short') expect(e.after.paces).toEqual(e.before.paces)
+    }
+  })
+
+  it.each(rowerCases)('$behaviour, seed $seed: time off moves only on full weeks away', ({ behaviour, seed }) => {
     const log = simulate(pete, behaviour, seed)
     log.forEach((e, i) => {
       if (i === 0) return
       const prev = log[i - 1].after.paces
+      expect(Object.keys(e.before.paces).sort()).toEqual(Object.keys(prev).sort())
       for (const [k, p] of Object.entries(e.before.paces)) expect(p).toBeCloseTo(prev[k] + e.weeksAway, 9)
       expect(e.slowReason === null).toBe(e.weeksAway === 0)
     })
   })
 
-  it('a 4-week break costs 3 or more seconds and never offers a restart', () => {
+  it('there are unfinished and short sessions to check in the rough runs', () => {
+    const log = simulate(pete, 'rough days', 7).concat(simulate(pete, 'repeated misses', 7))
+    expect(log.some((e) => e.rx.variant === 'short')).toBe(true)
+    expect(log.some((e) => e.result.kind === 'intervals' && !e.result.finished)).toBe(true)
+  })
+
+  // Last session 15 Oct 2026 (week 5, day 3); next 16 Nov 2026: 32 days later, 31 clear, 4 full weeks.
+  it('a 4-week break makes every stored pace exactly 4.0 s slower and never offers a restart', () => {
     const log = simulate(pete, '4-week break', 1)
+    const i = log.findIndex((e) => e.on === '2026-11-16')
+    expect(log[i - 1].on).toBe('2026-10-15')
+    const stored = log[i - 1].after.paces
+    expect(Object.keys(stored).length).toBeGreaterThan(0)
+    expect(Object.keys(log[i].before.paces).sort()).toEqual(Object.keys(stored).sort())
+    for (const [k, p] of Object.entries(stored)) expect(log[i].before.paces[k]).toBeCloseTo(p + 4, 9)
+    expect(log[i].weeksAway).toBe(4)
+    expect(log[i].slowReason).toBe('4 full weeks away, so targets are 4.0 s per 500 m slower.')
     expect(log.some((e) => e.restarted)).toBe(false)
-    expect(Math.max(...log.map((e) => e.weeksAway))).toBeGreaterThanOrEqual(4)
   })
 })

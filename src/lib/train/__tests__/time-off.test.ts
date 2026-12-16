@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest'
 import { getProgram } from '../catalogue'
-import { start, prescribe } from '../runner'
+import { start, prescribe, advance } from '../runner'
 import { clearDays, applyTimeOff, restartOffer, restartInputs, dropOffers, applyDrop } from '../time-off'
 import type { Loading } from '../loading'
 import type { ProgramState, RowedPiece } from '../format'
@@ -107,6 +107,24 @@ describe('applyTimeOff: slower (rower)', () => {
     const again = applyTimeOff(pete(), afterSession, '2026-11-16')
     expect(again.state).toEqual(afterSession)
     expect(again.reason).toBeNull()
+  })
+})
+
+describe('applyTimeOff: derived from stored state', () => {
+  it('two calls from the same stored state give equal results, so nothing compounds', () => {
+    const stored = deepFreeze(rowerState('2026-11-01'))
+    expect(applyTimeOff(pete(), stored, '2026-11-16')).toEqual(applyTimeOff(pete(), stored, '2026-11-16'))
+    expect(applyTimeOff(pete(), stored, '2026-11-16').state.paces['w1-speed']).toBe(122)
+  })
+})
+
+describe('bad dates', () => {
+  it.each(['', '2026-13-01', '2026-02-30'])('throws an error naming %j', (bad) => {
+    const named = new RegExp(`invalid date "${bad}"`)
+    expect(() => clearDays('2026-11-01', bad)).toThrow(named)
+    expect(() => clearDays(bad, '2026-11-01')).toThrow(named)
+    expect(() => applyTimeOff(pete(), rowerState('2026-11-01'), bad)).toThrow(named)
+    expect(() => restartOffer(madcow(), liftState('2026-11-01'), bad)).toThrow(named)
   })
 })
 
@@ -221,5 +239,44 @@ describe('dropOffers and applyDrop', () => {
     const rx = prescribe(def, { ...out, cursor: 0 }, { variant: 'full', loading: LOADING })
     const squat = rx.items.find((i) => i.kind === 'lift' && i.lift === 'squat')
     expect(squat?.why).toBe('Dropped after two misses. Build back from here.')
+  })
+})
+
+describe('drop, then heavy day, then a made top set', () => {
+  const squatItem = (rx: ReturnType<typeof prescribe>) => {
+    const item = rx.items.find((i) => i.kind === 'lift' && i.lift === 'squat')
+    if (!item || item.kind !== 'lift') throw new Error('no squat')
+    return item
+  }
+
+  it('shows 80 on day C with an honest reason, then rises to 82.5 after a made day A', () => {
+    const dropped = applyDrop(madcow(), withMisses(3), 'squat')
+    const dayC = prescribe(madcow(), { ...dropped, cursor: 2 }, { variant: 'full', loading: LOADING })
+    const triple = squatItem(dayC).sets.find((s) => s.reps === 3)
+    expect(triple?.weight).toBe(80)
+    expect(squatItem(dayC).why).toBe('At your new, lower target.')
+
+    const afterC = advance(
+      madcow(),
+      { ...dropped, cursor: 2 },
+      dayC,
+      { kind: 'lifting', tops: { squat: null, bench: null, row: null } },
+      '2026-11-10'
+    ).state
+    expect(afterC.lifts.squat).toMatchObject({ current: 80, next: 80 })
+
+    const dayA = prescribe(madcow(), { ...afterC, cursor: 3 }, { variant: 'full', loading: LOADING })
+    expect(squatItem(dayA).sets.at(-1)).toEqual({ reps: 5, weight: 80, progresses: true })
+    const made = advance(
+      madcow(),
+      { ...afterC, cursor: 3 },
+      dayA,
+      { kind: 'lifting', tops: { squat: { reps: 5, weight: 80 }, bench: null, row: null } },
+      '2026-11-12'
+    ).state
+    expect(made.lifts.squat).toMatchObject({ current: 80, next: 82.5, misses: 0 })
+    const nextA = prescribe(madcow(), { ...made, cursor: 6 }, { variant: 'full', loading: LOADING })
+    expect(squatItem(nextA).sets.at(-1)?.weight).toBe(82.5)
+    expect(squatItem(nextA).why).toBe('Up 2.5 kg: you got all 5 last time.')
   })
 })

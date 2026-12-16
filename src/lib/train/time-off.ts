@@ -4,15 +4,26 @@ const DAY_MS = 86_400_000
 const round1 = (n: number) => Math.round(n * 10) / 10
 const round6 = (n: number) => Math.round(n * 1e6) / 1e6
 
+/** Milliseconds at UTC midnight of a real `YYYY-MM-DD` date; throws on anything else. */
+function utcDay(date: string): number {
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(date)
+  if (match) {
+    const [y, m, d] = [Number(match[1]), Number(match[2]), Number(match[3])]
+    const ms = Date.UTC(y, m - 1, d)
+    const back = new Date(ms)
+    if (back.getUTCFullYear() === y && back.getUTCMonth() === m - 1 && back.getUTCDate() === d) return ms
+  }
+  throw new Error(`invalid date "${date}": expected a real YYYY-MM-DD`)
+}
+
 /** Whole days from `from` to `to`, counted in UTC so clock changes cannot shift a day. */
 function daysBetween(from: string, to: string): number {
-  const [fy, fm, fd] = from.split('-').map(Number)
-  const [ty, tm, td] = to.split('-').map(Number)
-  return Math.round((Date.UTC(ty, tm - 1, td) - Date.UTC(fy, fm - 1, fd)) / DAY_MS)
+  return Math.round((utcDay(to) - utcDay(from)) / DAY_MS)
 }
 
 /** Days since the last session, 0 if there has been none or it is dated after today. */
 function daysSince(lastSessionOn: string | null, today: string): number {
+  utcDay(today)
   return lastSessionOn === null ? 0 : Math.max(0, daysBetween(lastSessionOn, today))
 }
 
@@ -21,6 +32,12 @@ export function clearDays(lastSessionOn: string | null, today: string): number {
   return Math.max(0, daysSince(lastSessionOn, today) - 1)
 }
 
+/**
+ * Slows a rower's targets for full weeks away. It does not move `lastSessionOn`, so
+ * saving its result without a session and calling it again would slow the targets twice.
+ * Always derive it from the stored state, and save the result only as the starting
+ * state of a session that is then logged.
+ */
 export function applyTimeOff(
   def: ProgramDefinition,
   state: ProgramState,
