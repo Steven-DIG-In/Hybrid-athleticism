@@ -8,13 +8,13 @@ Personal multi-agent AI coaching platform. Single real user (Steven); the archit
 ## Commands
 
 - `npm run dev` — Next dev server on port 3001 (not 3000).
-- `npm test` — `vitest run`; suite is 496 passing + 1 todo. `npm run test:watch` for watch mode. Tests live in `src/**/__tests__/`, mock Supabase via `vi.mock` + `vi.hoisted` — no DB access.
+- `npm test` — `vitest run`; suite is 1,781 passing + 1 todo (2026-12-17). `npm run test:watch` for watch mode. Tests live in `src/**/__tests__/`, mock Supabase via `vi.mock` + `vi.hoisted` — no DB access.
 - `npm run build` / `npm run lint` — standard Next build and eslint.
 - One-off probes live in `scripts/` (`test-engine.ts`, `introspect-db.ts`, …) — run with `npx tsx`.
 
 ## Database and deploy
 
-- Migrations are plain SQL in `supabase/migrations/` (001–027), applied through the Supabase MCP — there is no local Supabase CLI stack. After a migration, regenerate types via MCP and re-append the hand-written alias block (it gets clobbered; see memory feedback `supabase-type-regen-clobbers-aliases`).
+- Migrations are plain SQL in `supabase/migrations/` (001–029), applied through the Supabase MCP — there is no local Supabase CLI stack. After a migration, regenerate types via MCP and re-append the hand-written alias block (it gets clobbered; see memory feedback `supabase-type-regen-clobbers-aliases`).
 - Supabase free tier auto-pauses the project (happened 09-07, 09-23) — if queries fail with ECONNREFUSED, `restore_project` via MCP first.
 - Env in `.env.local` (see `.env.example`): Supabase URL/anon/service-role, `ANTHROPIC_API_KEY`, `CRON_SECRET`.
 - Deploy = push to `main`; Vercel auto-deploys (no local `.vercel/` link). `vercel.json` runs one cron: `/api/cron/garmin-sync` daily 07:00. Vercel Hobby plan — route `maxDuration` caps at 300.
@@ -26,12 +26,18 @@ Personal multi-agent AI coaching platform. Single real user (Steven); the archit
 - **Block wizard → generators:** archetype → `mesocycles.goal` via `ARCHETYPE_GOALS` (enum is only HYPERTROPHY/STRENGTH/ENDURANCE/HYBRID_PEAKING). Wizard availability writes through to `profiles.available_days`/`session_duration_minutes` — the scheduler, weekly prompt and head coach all read the profile, not `ai_context_json.carryover`.
 - Weekly pools are validated against the block's head-coach `domainAllocations` (else wizard counts) ±1 via `rangesFromCoachCounts`; the static archetype table is only a legacy fallback. Before 2026-09-23 this clamped every block to 3 lifting/week.
 - **Prescription/execution ownership is enforced by Postgres column grants** (migration 026), not convention: `exercise_sets.target_*` are write-once (UPDATE revoked), `actual_*`/`logged_at` are the athlete's. Guard test: `__tests__/prescription-ownership.test.ts`.
+- **Train (`/train`, since 2026-12-17)** runs published programs by rule, with no AI. A program is a versioned definition file in `src/lib/train/catalogue/`; the engine in `src/lib/train/` is pure: definition + state → session, session + result → next state. Nothing there may import from `src/lib/ai/`, Supabase or Next. Design: `docs/superpowers/specs/2026-12-16-train-section-design.md`.
+  - Programs are independent. Nothing plans, compares or limits them across each other (Steven removed a week planner during the build).
+  - All saves go through `train_enrol`, `train_start_session` and `train_save_result` (migration 029). Any other change to an enrolment reads its `revision`, checks for an open session, then writes filtered on that revision and raises it.
+  - Add a program = one definition file plus its catalogue entry. Change a live program's numbers = a new version, never an edit: enrolments keep the version they started on.
+  - A missed lift repeats. Weights are stored exactly and rounded to the loadable step only when shown.
 - `src/core/` is a retired rebuild — do not put new work there. The one live piece is `src/core/domains/endurance/` (immutable endurance prescriptions, wired into generation and `/data/endurance`). Everything else ships in `src/lib/`.
 - **Check-in/readiness loop — wired 2026-09-07** (was the known half-built area). All three stages existed with ZERO callers: `checkAndTriggerCheckIn`, `submitSelfReport` and `runCheckInCycle`. Consequence: `athlete_self_reports` stayed empty, all 14 `check_in_windows` sat at `open`, `getReadiness` could only ever return `UNKNOWN`, and `runCheckInCycle` ran on its neutral fallbacks — pinning ~35% of the recovery weighting (sleep/energy/stress/motivation/soreness) to a constant. Now: `/dashboard/check-in` form → `completeWeeklyCheckIn` (report → trigger → cycle, in that order — the trigger writes the completion counters the cycle reads). The due-check (`getDueCheckIn`) is READ-ONLY by design; viewing the dashboard must never advance the coaching cycle. The scheduling rule is pure and unit-tested in `src/lib/check-in/trigger.ts`.
 
 ## Gotchas
 
 - **Never run destructive integration tests** that delete or wipe rows scoped to the live user — Steven is actively training. Unit-test with mocked clients, or seed additive-only rows and clean only those by id.
+- `workouts.source` is `programmed`, `blank` or `train`. "Not blank" no longer means programmed: filter on the value you want. Train workouts have no microcycle or inventory link, and must stay out of the old planner, its recalibration and AI prompts (`train-isolation.helpers.ts`).
 - `session_inventory.completed_at` is only stamped from 2026-07-26; older completed rows have it null. Always check `status === 'completed'`, never `completed_at`.
 - `mesocycles.end_date` is `GENERATED ALWAYS` — it cannot be moved by a week rebase (`rebaseMicrocyclesFromWeek`), so date-keyed nudges can fire early.
 - Files with `'use server'` reject non-async exports — sync helpers and types go in a `*.helpers.ts` sibling.

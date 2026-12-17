@@ -84,7 +84,7 @@ export function HomeCard({
             ))}
 
             {program.timeOffNote && <p className="text-sm font-inter text-amber-300">{program.timeOffNote}</p>}
-            <PrescriptionView rx={rx} />
+            <PrescriptionView rx={rx} brief />
             <p className="text-sm font-inter text-neutral-300">
                 {lastDoneSentence(program.lastSessionOn, today)} {program.spacing}
             </p>

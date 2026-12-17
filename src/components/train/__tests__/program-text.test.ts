@@ -3,21 +3,22 @@ import { getProgram } from '@/lib/train/catalogue'
 import { kettlebellProgram } from '@/lib/train/__tests__/fixtures/kettlebell-program'
 import { start, prescribe } from '@/lib/train/runner'
 import {
-    describeIntervals,
-    describeDistance,
-    describeSession,
-    describePrescribed,
-    formatRest,
-    daysLabel,
-    minutesLabel,
-    verdictLabel,
-    LEVEL_LABELS,
     DOMAIN_LABELS,
-    loadErrorSentence,
-    safeReturnTo,
-    backLabel,
-    programNotes,
+    LEVEL_LABELS,
     NEXT_WEIGHT_EXPLANATION,
+    backLabel,
+    daysLabel,
+    describeDistance,
+    describeIntervals,
+    describePrescribed,
+    describeSession,
+    formatRest,
+    loadErrorSentence,
+    minutesLabel,
+    programNotes,
+    safeReturnTo,
+    summarisePrescribed,
+    verdictLabel,
 } from '../program-text'
 
 const madcow = () => getProgram('madcow-5x5')!
@@ -240,5 +241,24 @@ describe('safeReturnTo', () => {
         for (const bad of [undefined, '', 'https://evil.com', '//evil.com', '/dashboard', '/trainer', ['a']]) {
             expect(safeReturnTo(bad as string | undefined)).toBe('/train')
         }
+    })
+})
+
+describe('summarisePrescribed', () => {
+    const lift = (sets: { reps: number; weight: number; progresses: boolean }[]) =>
+        ({ kind: 'lift' as const, lift: 'squat', exerciseName: 'Back Squat', why: 'Starting weight.', sets })
+    const set = (weight: number, reps: number) => ({ weight, reps, progresses: false })
+
+    it('puts a lift on one line with its heaviest weight', () => {
+        expect(summarisePrescribed(lift([set(37.5, 5), set(57.5, 5), set(77.5, 5)]))).toEqual({
+            title: 'Back Squat', lines: ['3 sets of 5, up to 77.5 kg'], why: 'Starting weight.',
+        })
+    })
+    it('leaves the reps out when they differ, and finds a top set that is not last', () => {
+        expect(summarisePrescribed(lift([set(67.5, 5), set(80, 3), set(57.5, 8)])).lines).toEqual(['3 sets, up to 80 kg'])
+    })
+    it('keeps a row as it is', () => {
+        const easy = { kind: 'easy' as const, minutes: 15, why: 'Easy today.' }
+        expect(summarisePrescribed(easy)).toEqual(describePrescribed(easy))
     })
 })

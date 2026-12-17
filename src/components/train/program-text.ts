@@ -121,14 +121,16 @@ export const backLabel = (returnTo: string) => (returnTo === '/train' ? 'Train' 
 type TextBlock = { title: string | null; lines: string[] }
 type SessionText = { key: string; name: string; hard: boolean; blocks: TextBlock[] }
 
+/** "5 sets of 5", or "6 sets" when the reps differ. */
+const countSets = (sets: { reps: number }[]) =>
+    sets.every((s) => s.reps === sets[0].reps) ? `${sets.length} sets of ${sets[0].reps}` : `${sets.length} sets`
+
 function describeRamp(def: ProgramDefinition, slot: Extract<Slot, { kind: 'ramp' }>): TextBlock {
     const sets = slot.sets
-    const reps = new Set(sets.map((s) => s.reps))
-    const count = reps.size === 1 ? `${sets.length} sets of ${sets[0].reps}` : `${sets.length} sets`
     const top = sets.reduce((best, s) => (s.fraction > best.fraction ? s : best), sets[0])
     const mixed = new Set(sets.map((s) => s.of)).size > 1
     return {
-        title: `${def.lifts[slot.lift].name}: ${count}, building up to ${top.fraction < 1 ? `${pct(top.fraction)} of ` : ''}${basisOf(top)}`,
+        title: `${def.lifts[slot.lift].name}: ${countSets(sets)}, building up to ${top.fraction < 1 ? `${pct(top.fraction)} of ` : ''}${basisOf(top)}`,
         lines: sets.map(
             (s) =>
                 `${pct(s.fraction)} × ${s.reps}` +
@@ -176,4 +178,11 @@ export function describePrescribed(item: PrescribedItem): PrescribedText {
         case 'easy':
             return { title: 'Easy row', lines: [`${item.minutes} minutes, easy`], why: item.why }
     }
+}
+
+/** The same, with a lift on one line, so that a whole session and its Start button fit on the home screen. */
+export function summarisePrescribed(item: PrescribedItem): PrescribedText {
+    const text = describePrescribed(item)
+    if (item.kind !== 'lift') return text
+    return { ...text, lines: [`${countSets(item.sets)}, up to ${num(Math.max(...item.sets.map((s) => s.weight)))} kg`] }
 }

@@ -10,7 +10,7 @@ export function RowLogger({ view, finishing }: { view: TrainSessionView; finishi
     return (
         <div className="space-y-6">
             <section className="border border-[#222222] bg-[#0a0a0a] p-4">
-                <PrescriptionView rx={view.rx} />
+                <PrescriptionView rx={view.rx} named={false} />
             </section>
             <RowForm
                 rx={view.rx}

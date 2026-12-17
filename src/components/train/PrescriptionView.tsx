@@ -1,13 +1,17 @@
 import type { Prescription } from "@/lib/train/format"
-import { describePrescribed } from "./program-text"
+import { describePrescribed, summarisePrescribed } from "./program-text"
 
-/** A prescribed session as sets, weights, rests and target, each with its reason. Used by the start preview and the home screen. */
-export function PrescriptionView({ rx }: { rx: Prescription }) {
+/**
+ * A prescribed session as sets, weights, rests and target, each with its reason. Used by the start
+ * preview, the home card (`brief`: one line per lift) and the row screen (`named={false}`: its heading has the name).
+ */
+export function PrescriptionView({ rx, brief = false, named = true }: { rx: Prescription; brief?: boolean; named?: boolean }) {
+    const describe = brief ? summarisePrescribed : describePrescribed
     return (
         <div className="space-y-4">
-            <p className="text-sm font-space-grotesk font-bold">{rx.name}</p>
+            {named && <p className="text-sm font-space-grotesk font-bold">{rx.name}</p>}
             {rx.items.map((item, i) => {
-                const text = describePrescribed(item)
+                const text = describe(item)
                 return (
                     <section key={i} className="space-y-1">
                         <h3 className="text-sm font-space-grotesk font-semibold">{text.title}</h3>
