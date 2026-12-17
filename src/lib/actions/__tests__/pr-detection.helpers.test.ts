@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 import { createFakeSupabase } from '@/lib/__tests__/helpers/fake-supabase'
-import { isWeightPR } from '../pr-detection.helpers'
+import { isWeightPR, judgeWeightPR } from '../pr-detection.helpers'
 
 const prior = (weight: number | null, over: Record<string, unknown> = {}) => ({
     id: `s-${weight}`, user_id: 'u1', exercise_name: 'Back Squat', actual_weight_kg: weight, ...over,
@@ -41,10 +41,21 @@ describe('isWeightPR', () => {
         logged.mockRestore()
     })
 
+    it('judgeWeightPR tells a failed read apart from "not a best"', async () => {
+        const logged = vi.spyOn(console, 'error').mockImplementation(() => {})
+        const fake = createFakeSupabase({ tables: { exercise_sets: [prior(100)] } })
+        const judge = (kg: number) => judgeWeightPR(fake.client as never, 'u1', 'Back Squat', kg)
+        expect([await judge(90), await judge(110)]).toEqual([false, true])
+        fake.failNext('exercise_sets', 'select')
+        expect(await judge(110)).toBeNull()
+        expect(logged).toHaveBeenCalledOnce()
+        logged.mockRestore()
+    })
+
     describe('leaving a set out', () => {
         const at = (id: string, weight: number, logged_at: string, over: Record<string, unknown> = {}) =>
             prior(weight, { id, logged_at, actual_reps: 5, ...over })
-        const pr = (rows: Record<string, unknown>[], weight: number, ...rest: [string?, string?]) => {
+        const pr = (rows: Record<string, unknown>[], weight: number, ...rest: [(string | string[])?, string?]) => {
             const fake = createFakeSupabase({ tables: { exercise_sets: rows } })
             return isWeightPR(fake.client as never, 'u1', 'Back Squat', weight, ...rest)
         }
@@ -61,6 +72,12 @@ describe('isWeightPR', () => {
             expect(await pr(rows, 100, 'b')).toBe(true)
             // The older callers pass no set and keep the comparison they always had.
             expect(await pr(rows, 100)).toBe(false)
+        })
+
+        it('can leave several sets out', async () => {
+            const rows = [at('a', 100, '2026-12-01T10:00:00Z'), at('b', 100, '2026-12-01T10:00:00Z')]
+            expect(await pr(rows, 100, 'a')).toBe(false)
+            expect(await pr(rows, 100, ['a', 'b'])).toBe(true)
         })
 
         it('can compare only with what was logged by a given time', async () => {

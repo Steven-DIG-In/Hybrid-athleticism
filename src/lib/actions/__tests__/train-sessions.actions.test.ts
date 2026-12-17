@@ -111,6 +111,8 @@ const trainSave = (args: any, api: FakeRpcApi) => {
             completed_date: args.p_completion.completed_date,
             actual_duration_minutes: Math.round(args.p_completion.duration_minutes),
         })
+    } else if (args.p_cardio) {
+        w.actual_duration_minutes = Math.round(args.p_cardio.duration_minutes)
     }
     Object.assign(s, {
         outcome: args.p_outcome, state_after: args.p_state_after, reasons: args.p_reasons,
@@ -351,6 +353,17 @@ describe('saveTrainSet', () => {
         expect(await log(id, 'Back Squat', 5, 0, 92.5)).toEqual({ isPr: false })
         expect(find('exercise_sets', setId(id, 'Back Squat', 5))).toMatchObject({ actual_reps: 0, is_pr: false })
         expect(await log(id, 'Back Squat', 4, 5, 92.5)).toEqual({ isPr: true })
+    })
+
+    it('a best keeps its badge when saved again after an equal, later set', async () => {
+        setup()
+        const id = await begin()
+        expect(await log(id, 'Back Squat', 4, 5, 92.5)).toEqual({ isPr: true })
+        clock('2026-12-14T18:10:00Z')
+        expect(await log(id, 'Back Squat', 5, 5, 92.5)).toEqual({ isPr: false })
+        clock('2026-12-14T18:20:00Z')
+        expect(await log(id, 'Back Squat', 4, 6, 92.5)).toEqual({ isPr: true })
+        expect(await log(id, 'Back Squat', 5, 6, 92.5)).toEqual({ isPr: false })
     })
 
     it('only the first logged set moves the day', async () => {
@@ -634,6 +647,53 @@ describe('getTrainSession', () => {
     })
 })
 
+describe('getTrainSession: what was rowed, to fill the correction form', () => {
+    it('is null for lifting and for an open row', async () => {
+        setup()
+        expect(ok(await getTrainSession(await finishedA())).cardio).toBeNull()
+        const open = await beginRow()
+        expect(ok(await getTrainSession(open)).cardio).toBeNull()
+    })
+
+    it.each([
+        ['intervals finished', 'w1-speed', 'full', { avgPace: 118.4, minutes: 41.5, meters: 3900, avgHr: 168, rpe: 8.5 },
+            { finished: true, avgPace: 118.4, minutes: 41.5, meters: null, avgHr: 168, rpe: 8.5 }],
+        ['intervals not finished', 'w1-speed', 'full', { finished: false, avgPace: 119.3, minutes: 20, meters: 2500 },
+            { finished: false, avgPace: 119.3, minutes: 20, meters: 2500, avgHr: null, rpe: null }],
+        ['intervals not finished, nothing else given', 'w1-speed', 'full', { finished: false, avgPace: null, minutes: 20 },
+            { finished: false, avgPace: null, minutes: 20, meters: null, avgHr: null, rpe: null }],
+        ['steady', 'steady', 'full', { avgPace: null, minutes: 45.25, meters: 10001 },
+            { finished: true, avgPace: null, minutes: 45.25, meters: 10001, avgHr: null, rpe: null }],
+        ['easy', 'w1-speed', 'short', { avgPace: null, minutes: 15 },
+            { finished: true, avgPace: null, minutes: 15, meters: null, avgHr: null, rpe: null }],
+        ['easy with everything given', 'w1-speed', 'short', { avgPace: 140, minutes: 15, meters: 3200, avgHr: 130, rpe: 3 },
+            { finished: true, avgPace: 140, minutes: 15, meters: 3200, avgHr: 130, rpe: 3 }],
+    ])('%s: comes back as it was typed, and sending it back changes nothing', async (_, sessionKey, variant, typed, expected) => {
+        setup()
+        const id = await beginRow({ sessionKey, variant })
+        ok(await finishTrainSession(id, rowLog(typed), MON))
+        const stored = () => structuredClone({
+            cardio: fake.rows('cardio_logs'), session: session(id),
+            state: find('program_enrolments', 'e2').state, workout: find('workouts', id),
+        })
+        const before = stored()
+        const { cardio } = ok(await getTrainSession(id))
+        expect(cardio).toEqual(expected)
+        ok(await correctTrainSession(id, { kind: 'row', ...cardio! }, []))
+        expect(stored()).toEqual(before)
+    })
+
+    it('copes with more than one log, and with none', async () => {
+        setup()
+        const id = await beginRow()
+        ok(await finishTrainSession(id, rowLog(), MON))
+        fake.rows('cardio_logs').push({ ...fake.rows('cardio_logs')[0], id: 'second' })
+        expect(ok(await getTrainSession(id)).cardio).toMatchObject({ avgPace: 118, minutes: 41 })
+        fake.rows('cardio_logs').length = 0
+        expect(ok(await getTrainSession(id)).cardio).toBeNull()
+    })
+})
+
 describe('correctTrainSession', () => {
     it('recalculates from where the session started, keeping its day', async () => {
         setup()
@@ -694,6 +754,44 @@ describe('correctTrainSession', () => {
         expect(badges.map(w => w.payload)).toEqual([{ is_pr: true }, { is_pr: false }])
     })
 
+    it('two equal sets first logged in a correction: the first one gets the badge', async () => {
+        setup()
+        const id = await finishedA()
+        const [third, fourth] = [3, 4].map(n => setId(id, 'Barbell Row', n))
+        fake.rows('exercise_sets').reverse()
+        ok(await correctTrainSession(id, { kind: 'lifting' }, [
+            { id: fourth, reps: 5, weightKg: 60 }, { id: third, reps: 5, weightKg: 60 },
+        ]))
+        expect([third, fourth].map(i => find('exercise_sets', i).is_pr)).toEqual([true, false])
+    })
+
+    it('a failed read while judging leaves the badge as it was', async () => {
+        const logged = vi.spyOn(console, 'error').mockImplementation(() => {})
+        setup()
+        const id = await finishedA()
+        const squat = setId(id, 'Back Squat', 5)
+        expect(find('exercise_sets', squat).is_pr).toBe(true)
+        fake.failNext('exercise_sets', 'select', { message: 'read failed' })
+        ok(await correctTrainSession(id, { kind: 'lifting' }, [{ id: squat, reps: 6, weightKg: 92.5 }]))
+        expect(find('exercise_sets', squat)).toMatchObject({ actual_reps: 6, is_pr: true })
+        expect(logged).toHaveBeenCalled()
+    })
+
+    it('judges the bests even when the reasons cannot be read back', async () => {
+        vi.spyOn(console, 'error').mockImplementation(() => {})
+        setup({}, {
+            save: (args, api) => {
+                if (args.p_mode === 'correct') fake.failNext('program_sessions', 'select')
+                return trainSave(args, api)
+            },
+        })
+        const id = await finishedA()
+        const squat = setId(id, 'Back Squat', 5)
+        const r = await correctTrainSession(id, { kind: 'lifting' }, [{ id: squat, reps: 0, weightKg: 92.5 }])
+        expect(r.success).toBe(false)
+        expect(find('exercise_sets', squat)).toMatchObject({ actual_reps: 0, is_pr: false })
+    })
+
     it('a best that cannot be saved is logged, not shown', async () => {
         const logged = vi.spyOn(console, 'error').mockImplementation(() => {})
         setup()
@@ -734,6 +832,7 @@ describe('correctTrainSession', () => {
         })
         expect(fake.rows('cardio_logs')).toHaveLength(1)
         expect(fake.rows('cardio_logs')[0]).toMatchObject({ avg_pace_sec_per_km: 243, duration_minutes: 43 })
+        expect(find('workouts', id)).toMatchObject({ actual_duration_minutes: 43, completed_date: TUE })
         expect(await correctTrainSession(id, rowLog({ avgPace: null }), [])).toEqual(error('Enter your average pace.'))
     })
 
@@ -759,16 +858,24 @@ describe('discardTrainSession', () => {
         expect(refreshed()).toEqual(['/train', '/train'])
     })
 
-    it('refuses a finished session, a blank one and someone else\'s', async () => {
+    it('a second tap on a session already gone succeeds', async () => {
+        setup()
+        const id = await begin()
+        ok(await discardTrainSession(id))
+        expect(await discardTrainSession(id)).toEqual({ success: true, data: null })
+    })
+
+    it('refuses a finished session and a blank one, and never touches someone else\'s', async () => {
         setup()
         const id = await finishedA()
         fake.rows('workouts').push(
             { id: 'blank', user_id: 'u1', source: 'blank', is_completed: false },
             { id: 'theirs', user_id: 'u2', source: 'train', is_completed: false },
         )
-        for (const target of [id, 'blank', 'theirs']) {
-            expect(await discardTrainSession(target)).toEqual(error('This session is already finished.'))
-        }
+        expect(await discardTrainSession(id)).toEqual(error('This session is already finished.'))
+        expect(await discardTrainSession('blank')).toEqual(error('That session was not found.'))
+        // Not visible to this user, so the same as gone.
+        expect(await discardTrainSession('theirs')).toEqual({ success: true, data: null })
         expect(fake.rows('workouts')).toHaveLength(3)
     })
 })

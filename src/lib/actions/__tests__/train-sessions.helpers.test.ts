@@ -27,8 +27,8 @@ const row = (sessionKey: string, variant: 'full' | 'short' = 'full') =>
 const logged = (exercise_name: string, set_number: number, reps: number | null, weight: number | null): LoggedSet => ({
     exercise_name, set_number, actual_reps: reps, actual_weight_kg: weight,
 })
-type RowInput = Extract<TrainSessionInput, { kind: 'row' }>
-const rowed = (over: Partial<RowInput> = {}): RowInput => ({
+type RowLog = Extract<TrainSessionInput, { kind: 'row' }>
+const rowed = (over: Partial<RowLog> = {}): RowLog => ({
     kind: 'row', avgPace: 118, finished: true, minutes: 41, meters: null, avgHr: null, rpe: null, ...over,
 })
 const errorOf = (rx: Prescription, input: TrainSessionInput, sets: LoggedSet[] = []) => {
@@ -175,6 +175,16 @@ describe('outcomeFrom: rowing', () => {
         const r = valueOf(row('w1-speed', 'short'), rowed({ avgPace: null, minutes: 15 }))
         expect(r.result).toEqual({ kind: 'untimed' })
         expect(r.cardio).toMatchObject({ cardio_type: 'EASY', duration_minutes: 15, distance_km: null, avg_pace_sec_per_km: null })
+    })
+    it.each(['false', 'true', 0, 1, null, undefined])('refuses %j as an answer to finished', finished => {
+        const message = 'Say whether you finished the session.'
+        expect(errorOf(row('w1-speed'), rowed({ finished: finished as never }))).toBe(message)
+        expect(errorOf(row('steady'), rowed({ finished: finished as never, meters: 10000, minutes: 45 }))).toBe(message)
+    })
+    it('rounds as the columns do before working out the pace, so stored values give the same answer', () => {
+        const first = valueOf(row('steady'), rowed({ avgPace: null, meters: 8000.4, minutes: 36.337, rpe: 6.04 })).cardio!
+        expect(first).toMatchObject({ distance_km: 8, duration_minutes: 36.34, perceived_effort_rpe: 6 })
+        expect(valueOf(row('steady'), rowed({ avgPace: null, meters: 8000, minutes: 36.34, rpe: 6 })).cardio).toEqual(first)
     })
     it('refuses an unrealistic pace, typed or worked out', () => {
         const message = 'That pace is not realistic. Use minutes and seconds, like 1:57.3.'

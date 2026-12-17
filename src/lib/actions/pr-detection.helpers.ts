@@ -5,22 +5,21 @@ import type { SupabaseClient } from '@supabase/supabase-js'
  * exercise_name. First logged weight counts as a PR. Bodyweight sets (null or 0)
  * never do: there is no load to compare, and `is_pr` readers filter on weight.
  *
- * A failed read returns false rather than blocking the athlete's set: the set
- * matters more than the badge.
+ * A failed read is logged and returns null, so that a caller can leave a badge alone.
  *
- * Train saves over a set that is already stored, so it passes that set's id as
- * `exceptSetId`: the set is not compared with itself, and a weight that did not move
+ * Train saves over a set that is already stored, so it passes that set's id in
+ * `exceptSetIds`: the set is not compared with itself, and a weight that did not move
  * (0 reps) is not a best to beat. `loggedUpTo` keeps later sets out when a set is
  * judged again after the event.
  */
-export async function isWeightPR(
+export async function judgeWeightPR(
     supabase: SupabaseClient,
     userId: string,
     exerciseName: string,
     weightKg: number | null,
-    exceptSetId?: string,
+    exceptSetIds?: string | string[],
     loggedUpTo?: string,
-): Promise<boolean> {
+): Promise<boolean | null> {
     if (weightKg == null || weightKg <= 0) return false
 
     let history = supabase
@@ -29,7 +28,10 @@ export async function isWeightPR(
         .eq('user_id', userId)
         .eq('exercise_name', exerciseName)
         .not('actual_weight_kg', 'is', null)
-    if (exceptSetId !== undefined) history = history.neq('id', exceptSetId).gte('actual_reps', 1)
+    if (exceptSetIds !== undefined) {
+        history = history.gte('actual_reps', 1)
+        for (const id of [exceptSetIds].flat()) history = history.neq('id', id)
+    }
     if (loggedUpTo !== undefined) history = history.lte('logged_at', loggedUpTo)
 
     const { data, error } = await history
@@ -39,7 +41,15 @@ export async function isWeightPR(
 
     if (error) {
         console.error('[isWeightPR] read failed', error)
-        return false
+        return null
     }
     return data ? weightKg > (data.actual_weight_kg ?? 0) : true
+}
+
+/**
+ * judgeWeightPR for a set that is being saved. A failed read counts as no rather than
+ * blocking the athlete's set: the set matters more than the badge.
+ */
+export async function isWeightPR(...args: Parameters<typeof judgeWeightPR>): Promise<boolean> {
+    return (await judgeWeightPR(...args)) ?? false
 }

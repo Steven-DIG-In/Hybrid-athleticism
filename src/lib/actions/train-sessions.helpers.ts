@@ -20,18 +20,16 @@ const MAX_PACE = 240
 const PACE_ERROR = 'That pace is not realistic. Use minutes and seconds, like 1:57.3.'
 export const NOTHING_LOGGED = 'Log at least one set, or discard this session.'
 
-export type TrainSessionInput =
-    | { kind: 'lifting' }
-    | {
-          kind: 'row'
-          /** Seconds per 500 m. */
-          avgPace: number | null
-          finished: boolean
-          minutes: number
-          meters: number | null
-          avgHr: number | null
-          rpe: number | null
-      }
+export type RowInput = {
+    finished: boolean
+    /** Seconds per 500 m. */
+    avgPace: number | null
+    minutes: number
+    meters: number | null
+    avgHr: number | null
+    rpe: number | null
+}
+export type TrainSessionInput = { kind: 'lifting' } | ({ kind: 'row' } & RowInput)
 
 export type LoggedSet = Pick<ExerciseSet, 'exercise_name' | 'set_number' | 'actual_reps' | 'actual_weight_kg'>
 
@@ -62,6 +60,8 @@ export type TrainSessionView = {
     finished: boolean
     correctable: boolean
     reasons: string[]
+    /** What was typed for a finished row, to fill the correction form. */
+    cardio: RowInput | null
 }
 export type EnrolmentPage = {
     def: ProgramDefinition
@@ -72,6 +72,7 @@ export type EnrolmentPage = {
 }
 
 const round1 = (n: number) => Math.round(n * 10) / 10
+const round2 = (n: number) => Math.round(n * 100) / 100
 const within = (n: number, min: number, max: number) => Number.isFinite(n) && n >= min && n <= max
 
 /** 'm:ss.t' to seconds per 500 m. A comma counts as a decimal point: phones type one. */
@@ -111,6 +112,14 @@ export function plannedSets(rx: Prescription): PlannedSet[] {
 }
 
 export const isLifting = (rx: Prescription) => rx.items.some(i => i.kind === 'lift')
+
+/** Sets in the order the session asks for them. Any it does not know go last. */
+export function inPlanOrder<T extends LoggedSet>(rx: Prescription, sets: T[]): T[] {
+    const key = (name: string, setNumber: number) => `${name} ${setNumber}`
+    const place = new Map(plannedSets(rx).map((s, i) => [key(s.exerciseName, s.setNumber), i]))
+    const order = (s: T) => place.get(key(s.exercise_name, s.set_number)) ?? place.size
+    return [...sets].sort((a, b) => order(a) - order(b))
+}
 
 /**
  * What was done on the set that moves each lift; null when that set was not logged.
@@ -168,21 +177,28 @@ export function outcomeFrom(rx: Prescription, input: TrainSessionInput, sets: Lo
     return { ok: true, result: resultFromSets(rx, sets), cardio: null }
 }
 
-function rowOutcome(rx: Prescription, input: Extract<TrainSessionInput, { kind: 'row' }>): SessionOutcome {
+/**
+ * Minutes and metres are rounded to what the columns hold before the pace is worked out,
+ * so that sending the stored values back gives the same answer.
+ */
+function rowOutcome(rx: Prescription, input: RowInput): SessionOutcome {
     const refuse = (error: string): SessionOutcome => ({ ok: false, error })
-    const { minutes, finished } = input
+    const { finished } = input
     const distance = rx.items.find(i => i.kind === 'distance')
     const reps = intervalReps(rx)
     const intervals = reps.length > 0
 
-    if (distance && (input.meters == null || !(minutes > 0))) return refuse('Enter the distance and your time.')
-    if (!within(minutes, 1, 300)) return refuse('Minutes must be between 1 and 300.')
+    if (typeof finished !== 'boolean') return refuse('Say whether you finished the session.')
+    if (distance && (input.meters == null || !(input.minutes > 0))) return refuse('Enter the distance and your time.')
+    if (!within(input.minutes, 1, 300)) return refuse('Minutes must be between 1 and 300.')
     if (input.meters != null && !within(input.meters, 100, 100_000)) {
         return refuse('The distance must be between 100 and 100,000 m.')
     }
     if (intervals && finished && input.avgPace == null) return refuse('Enter your average pace.')
 
-    const meters = intervals && finished ? sum(reps.map(r => r.meters)) : input.meters ?? null
+    const minutes = round2(input.minutes)
+    const given = input.meters == null ? null : Math.round(input.meters)
+    const meters = intervals && finished ? sum(reps.map(r => r.meters)) : given
     const typed = input.avgPace ?? null
     const pace = distance && meters !== null ? ((minutes * 60) / meters) * 500 : typed
     if (pace !== null && !within(pace, MIN_PACE, MAX_PACE)) return refuse(PACE_ERROR)
@@ -207,8 +223,31 @@ function rowOutcome(rx: Prescription, input: Extract<TrainSessionInput, { kind: 
             distance_km: meters === null ? null : meters / 1000,
             avg_pace_sec_per_km: avgPace === null ? null : round1(avgPace * 2),
             avg_heart_rate_bpm: avgHr ?? null,
-            perceived_effort_rpe: rpe ?? null,
+            perceived_effort_rpe: rpe == null ? null : round1(rpe),
         },
+    }
+}
+
+/**
+ * A saved row as it was typed. What the app worked out itself comes back as null: the pace of
+ * a distance piece, and the prescribed total of finished intervals.
+ */
+export function rowInputFrom(
+    rx: Prescription,
+    outcome: unknown,
+    log: Pick<CardioLog, 'duration_minutes' | 'distance_km' | 'avg_pace_sec_per_km' | 'avg_heart_rate_bpm' | 'perceived_effort_rpe'>,
+): RowInput {
+    const result = outcome as SessionResult | null
+    const finished = result?.kind === 'intervals' ? result.finished : true
+    const pace = log.avg_pace_sec_per_km
+    const totalStored = finished && intervalReps(rx).length > 0
+    return {
+        finished,
+        avgPace: pace === null || rx.items.some(i => i.kind === 'distance') ? null : round1(pace / 2),
+        minutes: log.duration_minutes,
+        meters: log.distance_km === null || totalStored ? null : Math.round(log.distance_km * 1000),
+        avgHr: log.avg_heart_rate_bpm,
+        rpe: log.perceived_effort_rpe,
     }
 }
 

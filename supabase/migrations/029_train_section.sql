@@ -466,6 +466,11 @@ BEGIN
             completed_date = (p_completion ->> 'completed_date')::date,
             actual_duration_minutes = round((p_completion ->> 'duration_minutes')::numeric)::int
         WHERE id = p_workout_id AND user_id = v_user_id;
+    ELSIF v_cardio IS NOT NULL THEN
+        -- A corrected row may have new minutes. When it was done never changes.
+        UPDATE public.workouts
+        SET actual_duration_minutes = round((v_cardio ->> 'duration_minutes')::numeric)::int
+        WHERE id = p_workout_id AND user_id = v_user_id;
     END IF;
 
     -- finished_at is the server's clock, so "latest" does not depend on the phone's.

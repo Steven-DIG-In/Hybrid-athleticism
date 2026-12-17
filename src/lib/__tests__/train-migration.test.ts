@@ -92,6 +92,17 @@ describe('migration 029: functions', () => {
         )
     })
 
+    it('corrects the minutes of a row, and nothing else about when a session was done', () => {
+        const text = functionText('train_save_result')
+        const updates = [...text.matchAll(/UPDATE public\.workouts\s+SET ([\s\S]*?)WHERE/g)].map(m => m[1])
+        expect(updates).toHaveLength(2)
+        expect(updates[0]).toContain("completed_date = (p_completion ->> 'completed_date')::date")
+        expect(updates[1].trim()).toBe(
+            "actual_duration_minutes = round((v_cardio ->> 'duration_minutes')::numeric)::int",
+        )
+        expect(text).toMatch(/ELSIF v_cardio IS NOT NULL THEN\s+(--[^\n]*\s+)*UPDATE public\.workouts/)
+    })
+
     it('raises the plain errors the app matches on', () => {
         for (const message of [
             'enrolment not found', 'enrolment not active', 'enrolment changed', 'session not found',

@@ -22,7 +22,7 @@ import { advance, nextSessionKey, prescribe } from '@/lib/train/runner'
 import { formatPace } from '@/lib/train/runner-rower'
 import { applyTimeOff, dropOffers, restartOffer } from '@/lib/train/time-off'
 import { computeBlankCompletion } from './blank-session.helpers'
-import { isWeightPR } from './pr-detection.helpers'
+import { isWeightPR, judgeWeightPR } from './pr-detection.helpers'
 import {
     DOMAINS,
     UNIQUE_VIOLATION,
@@ -41,12 +41,15 @@ import {
 } from './train-programs.helpers'
 import {
     NOTHING_LOGGED,
+    inPlanOrder,
     isLifting,
     outcomeFrom,
     plannedSets,
+    rowInputFrom,
     sameJson,
     validateSet,
     type EnrolmentPage,
+    type RowInput,
     type TrainHome,
     type TrainSessionInput,
     type TrainSessionView,
@@ -84,6 +87,7 @@ type LoadedSession = {
         prescription: unknown
         state_before: unknown
         state_after: unknown
+        outcome: unknown
         reasons: unknown
         finished_at: string | null
     }
@@ -97,7 +101,7 @@ async function loadSession(ctx: Ctx, workoutId: string): Promise<LoadedSession |
     const [session, workout] = await Promise.all([
         ctx.supabase
             .from('program_sessions')
-            .select('id, enrolment_id, prescription, state_before, state_after, reasons, finished_at')
+            .select('id, enrolment_id, prescription, state_before, state_after, outcome, reasons, finished_at')
             .eq('workout_id', workoutId)
             .eq('user_id', ctx.userId)
             .maybeSingle(),
@@ -251,25 +255,38 @@ export async function startTrainSession(input: {
     })
 }
 
+/** What was rowed in a finished session. Nothing stops a workout having two logs, so it reads the first. */
+async function loadRowInput(ctx: Ctx, { row, rx, workout }: LoadedSession): Promise<RowInput | null> {
+    if (!row.finished_at || isLifting(rx)) return null
+    const { data, error } = await ctx.supabase
+        .from('cardio_logs')
+        .select('duration_minutes, distance_km, avg_pace_sec_per_km, avg_heart_rate_bpm, perceived_effort_rpe')
+        .eq('workout_id', workout.id)
+        .eq('user_id', ctx.userId)
+        .order('created_at', { ascending: true })
+        .limit(1)
+    if (error) throw new Error(error.message)
+    return data?.[0] ? rowInputFrom(rx, row.outcome, data[0]) : null
+}
+
 export async function getTrainSession(workoutId: string): Promise<ActionResult<TrainSessionView>> {
     return run(async ctx => {
         const session = await loadSession(ctx, workoutId)
         if (!session) return dbFail('session not found')
         const { row, rx, workout, enrolment } = session
-
-        const place = new Map(plannedSets(rx).map((s, i) => [`${s.exerciseName} ${s.setNumber}`, i]))
-        const order = (s: ExerciseSet) => place.get(`${s.exercise_name} ${s.set_number}`) ?? place.size
+        const [correctable, cardio] = await Promise.all([isCorrectable(ctx, session), loadRowInput(ctx, session)])
         return {
             success: true,
             data: {
-                workout: { ...workout, exercise_sets: [...workout.exercise_sets].sort((a, b) => order(a) - order(b)) },
+                workout: { ...workout, exercise_sets: inPlanOrder(rx, workout.exercise_sets) },
                 rx,
                 programName:
                     getProgram(enrolment.program_key, enrolment.program_version)?.name ?? enrolment.program_key,
                 enrolmentId: enrolment.id,
                 finished: row.finished_at !== null,
-                correctable: await isCorrectable(ctx, session),
+                correctable,
                 reasons: asReasons(row.reasons),
+                cardio,
             },
         }
     })
@@ -321,7 +338,12 @@ export async function saveTrainSet(input: {
             if (error) return dbFail(error.message)
         }
 
-        const isPr = reps > 0 && (await isWeightPR(ctx.supabase, ctx.userId, set.exercise_name, weightKg, setId))
+        // A set saved again is judged as of the moment it was first logged.
+        const isPr =
+            reps > 0 &&
+            (await isWeightPR(
+                ctx.supabase, ctx.userId, set.exercise_name, weightKg, setId, set.logged_at ?? undefined,
+            ))
         const { data: saved, error } = await ctx.supabase
             .from('exercise_sets')
             .update({
@@ -344,8 +366,7 @@ type Completion = { completed_at: string; completed_date: string; duration_minut
 
 /**
  * Works out what the session did to the program and saves it in one step. `on` is the day the
- * program counts it on. Returns the reasons as stored, because a save that another tab beat
- * changes nothing and its own answer must not be shown.
+ * program counts it on. The answer to show is storedReasons, not anything worked out here.
  */
 async function saveResult(
     ctx: Ctx,
@@ -359,7 +380,7 @@ async function saveResult(
         /** Given when finishing; a correction keeps when the session was done. */
         completion: Completion | null
     },
-): Promise<ActionResult<{ reasons: string[] }>> {
+): Promise<ActionResult<null>> {
     const { row, rx, workout, enrolment } = session
     const def = getProgram(enrolment.program_key, enrolment.program_version)
     if (!def) return dbFail('enrolment not found')
@@ -379,15 +400,19 @@ async function saveResult(
     })
     if (error) return dbFail(error.message)
     refreshAfterResult()
+    return { success: true, data: null }
+}
 
-    const { data: stored, error: readError } = await ctx.supabase
+/** Read back after a save, because one that another tab beat changes nothing. */
+async function storedReasons(ctx: Ctx, { row }: LoadedSession): Promise<ActionResult<{ reasons: string[] }>> {
+    const { data, error } = await ctx.supabase
         .from('program_sessions')
         .select('reasons')
         .eq('id', row.id)
         .eq('user_id', ctx.userId)
         .single()
-    if (readError) throw new Error(readError.message)
-    return { success: true, data: { reasons: asReasons(stored.reasons) } }
+    if (error) throw new Error(error.message)
+    return { success: true, data: { reasons: asReasons(data.reasons) } }
 }
 
 export async function finishTrainSession(
@@ -421,9 +446,10 @@ export async function finishTrainSession(
             completion = { completed_at, completed_date: completedDate, duration_minutes: durationMinutes }
         }
         // The sets were saved one by one as they were logged.
-        return saveResult(ctx, session, {
+        const saved = await saveResult(ctx, session, {
             input, sets: workout.exercise_sets, changes: [], on: completion.completed_date, completion,
         })
+        return saved.success ? storedReasons(ctx, session) : saved
     })
 }
 
@@ -446,12 +472,13 @@ export async function correctTrainSession(
         }
         if (!(await isCorrectable(ctx, session))) return dbFail('session not correctable')
 
-        const merged = workout.exercise_sets.map(s => {
+        const before = inPlanOrder(session.rx, workout.exercise_sets)
+        const merged = before.map(s => {
             const fix = given.get(s.id)
             return fix ? { ...s, actual_reps: fix.reps, actual_weight_kg: fix.weightKg } : s
         })
         const changed = merged.filter((s, i) => {
-            const old = workout.exercise_sets[i]
+            const old = before[i]
             return old.actual_reps !== s.actual_reps || old.actual_weight_kg !== s.actual_weight_kg
         })
         const saved = await saveResult(ctx, session, {
@@ -461,20 +488,30 @@ export async function correctTrainSession(
             on: workout.completed_date ?? workout.scheduled_date,
             completion: null,
         })
-        if (saved.success) await rejudgeBests(ctx, workoutId, changed)
-        return saved
+        if (!saved.success) return saved
+        // Before anything else can fail: a retry would find nothing changed and skip this.
+        await rejudgeBests(ctx, workoutId, changed)
+        return storedReasons(ctx, session)
     })
 }
 
-/** Judges corrected sets again, against what had been lifted by then. The badge is not worth an error. */
+/**
+ * Judges corrected sets again, against what had been lifted by then. Sets first logged in the
+ * correction all got the same time, so each leaves out the new ones after it in the session.
+ * `changed` is in plan order and carries `logged_at` as it was before the correction.
+ * The badge is not worth an error: a failure is logged and the badge stays as it was.
+ */
 async function rejudgeBests(ctx: Ctx, workoutId: string, changed: ExerciseSet[]): Promise<void> {
-    for (const set of changed) {
+    for (const [i, set] of changed.entries()) {
         try {
+            const notYet = changed.slice(i + 1).filter(s => s.logged_at === null).map(s => s.id)
             const isPr =
                 (set.actual_reps ?? 0) > 0 &&
-                (await isWeightPR(
-                    ctx.supabase, ctx.userId, set.exercise_name, set.actual_weight_kg, set.id, set.logged_at ?? undefined,
+                (await judgeWeightPR(
+                    ctx.supabase, ctx.userId, set.exercise_name, set.actual_weight_kg,
+                    [set.id, ...notYet], set.logged_at ?? undefined,
                 ))
+            if (isPr === null) continue // the read failed, and was logged
             const { error } = await ctx.supabase
                 .from('exercise_sets')
                 .update({ is_pr: isPr })
@@ -488,7 +525,10 @@ async function rejudgeBests(ctx: Ctx, workoutId: string, changed: ExerciseSet[])
     }
 }
 
-/** Deletes an open session. The database removes its sets and program session with it. */
+/**
+ * Deletes an open session. The database removes its sets and program session with it.
+ * One that is already gone was discarded by an earlier tap, so that succeeds too.
+ */
 export async function discardTrainSession(workoutId: string): Promise<ActionResult<null>> {
     return run(async ctx => {
         const { data, error } = await ctx.supabase
@@ -500,7 +540,16 @@ export async function discardTrainSession(workoutId: string): Promise<ActionResu
             .eq('is_completed', false)
             .select('id')
         if (error) return dbFail(error.message)
-        if (!data || data.length === 0) return fail(FINISHED)
+        if (!data || data.length === 0) {
+            const { data: kept, error: readError } = await ctx.supabase
+                .from('workouts')
+                .select('source')
+                .eq('id', workoutId)
+                .eq('user_id', ctx.userId)
+                .maybeSingle()
+            if (readError) throw new Error(readError.message)
+            if (kept) return kept.source === 'train' ? fail(FINISHED) : dbFail('session not found')
+        }
         revalidatePath('/train')
         return { success: true, data: null }
     })
