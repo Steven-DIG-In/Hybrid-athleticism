@@ -27,7 +27,7 @@ import {
     saveTrainSet,
     startTrainSession,
 } from '../train-sessions.actions'
-import { saveTrainFeeling } from '../train-feelings.actions'
+import { saveTrainFeeling } from '../train-feelings-save.helpers'
 
 const madcow = getProgram('madcow-5x5') as ProgramDefinition
 const pete = getProgram('pete-plan') as ProgramDefinition

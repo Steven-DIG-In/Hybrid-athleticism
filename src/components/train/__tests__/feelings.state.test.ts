@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Feeling } from '@/lib/actions/train-feelings.helpers'
 import type { ActionResult } from '@/lib/types/training.types'
-import { createFeelingSaver, NOTE_PAUSE_MS, type FeelingEntry } from '../feelings.state'
+import { createFeelingSaver, keepFeelings, keptFeelings, NOTE_PAUSE_MS, sendFeeling, type FeelingEntry } from '../feelings.state'
 
 const feel = (face: Feeling['face'], note = ''): Feeling => ({ face, note })
 const good: ActionResult<null> = { success: true, data: null }
@@ -77,5 +77,59 @@ describe('createFeelingSaver', () => {
         expect(t.shown.squat.status).toBe('saved')
         t.retry()
         expect(t.sent).toHaveLength(3)
+    })
+})
+
+describe('sendFeeling', () => {
+    afterEach(() => { vi.unstubAllGlobals(); vi.restoreAllMocks() })
+
+    it('posts the face and note, with a time limit so that a dead connection ends', async () => {
+        const fetch = vi.fn<(url: string, init: RequestInit) => Promise<Response>>(async () => Response.json(good))
+        vi.stubGlobal('fetch', fetch)
+        expect(await sendFeeling('w1', 'squat', feel(4, 'knee'))).toEqual(good)
+        const [url, init] = fetch.mock.calls[0]
+        expect(url).toBe('/api/train/feelings')
+        expect(JSON.parse(String(init.body))).toEqual({ workoutId: 'w1', part: 'squat', face: 4, note: 'knee' })
+        expect(init.signal).toBeInstanceOf(AbortSignal)
+    })
+
+    it('never throws: a lost connection or an answer it cannot read is a failed save', async () => {
+        vi.spyOn(console, 'error').mockImplementation(() => {})
+        vi.stubGlobal('fetch', async () => { throw new TypeError('offline') })
+        expect(await sendFeeling('w1', 'squat', feel(4))).toEqual(bad)
+        vi.stubGlobal('fetch', async () => new Response('<html>Sign in</html>'))
+        expect(await sendFeeling('w1', 'squat', feel(4))).toEqual(bad)
+    })
+})
+
+describe('feelings kept on the phone', () => {
+    const entry = (status: FeelingEntry['status'], feeling: Feeling): FeelingEntry => ({ feeling, status, error: null })
+    const store = () => {
+        const items = new Map<string, string>()
+        return {
+            items,
+            getItem: (k: string) => items.get(k) ?? null,
+            setItem: (k: string, v: string) => void items.set(k, v),
+            removeItem: (k: string) => void items.delete(k),
+        }
+    }
+
+    it('keeps what is not confirmed, for that session only, and forgets it once saved', () => {
+        const s = store()
+        keepFeelings(s, 'w1', { squat: entry('failed', feel(2, 'knee')), bench: entry('saved', feel(5)), row: entry('saving', feel(3)) })
+        expect(keptFeelings(s, 'w1')).toEqual([['squat', feel(2, 'knee')], ['row', feel(3)]])
+        expect(keptFeelings(s, 'w2')).toEqual([])
+        keepFeelings(s, 'w1', { squat: entry('saved', feel(2, 'knee')) })
+        expect(s.items.size).toBe(0)
+    })
+
+    it('passes over what it cannot read, and works without storage', () => {
+        const s = store()
+        s.items.set('train-feelings:w1', '{"squat":{"face":9,"note":""},"bench":null,"row":{"face":3,"note":"ok"}}')
+        expect(keptFeelings(s, 'w1')).toEqual([['row', feel(3, 'ok')]])
+        s.items.set('train-feelings:w1', 'nonsense')
+        expect(keptFeelings(s, 'w1')).toEqual([])
+        expect(keptFeelings(null, 'w1')).toEqual([])
+        expect(() => keepFeelings(null, 'w1', { squat: entry('failed', feel(1)) })).not.toThrow()
     })
 })

@@ -1,5 +1,3 @@
-'use server'
-
 import type { ActionResult } from '@/lib/types/training.types'
 import type { Prescription } from '@/lib/train/format'
 import { runSignedIn } from './train-db.helpers'
@@ -7,6 +5,9 @@ import { SESSION_PART, checkFeeling, type Feeling } from './train-feelings.helpe
 import { SAVE_FAILED, dbFail, fail } from './train-programs.helpers'
 
 /**
+ * Server code behind POST /api/train/feelings. Not a Server Action: the browser sends those one
+ * after another, so a face stuck on a bad connection would hold up the sets and Finish.
+ *
  * Saves how one lift or the whole session felt, while it is open or any time after. Without a face
  * and a note it is taken away. It is for looking back on: it reads and changes no weight or program.
  */

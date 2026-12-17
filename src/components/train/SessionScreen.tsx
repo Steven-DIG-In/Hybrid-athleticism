@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react"
 import Link from "next/link"
-import { buttonVariants } from "@/components/ui/button"
+import { Button, buttonVariants } from "@/components/ui/button"
 import { cn } from "@/lib/utils"
 import { callAction } from "@/components/workout/blank-session.state"
 import { NO_FEELING, SESSION_PART } from "@/lib/actions/train-feelings.helpers"
@@ -88,11 +88,7 @@ export function SessionScreen({ workoutId }: { workoutId: string }) {
             />
         )
     }
-    const end = (how: Ended) => {
-        setEnded(how)
-        // The lifts are about to leave the screen, and with them any word that one was not saved.
-        feelings.retry()
-    }
+    const lostLift = Object.entries(feelings.changed).some(([part, e]) => part !== SESSION_PART && e.status === "failed")
     const corrected = (reasons: string[]) => setEnded({ kind: "saved", reasons })
 
     return (
@@ -108,6 +104,15 @@ export function SessionScreen({ workoutId }: { workoutId: string }) {
                     {ended?.kind === "saved" && (
                         <SessionResult reasons={ended.reasons} note={ended.numbersIgnored && ignoredNote(true)} justSaved>
                             {feelIn(view)(SESSION_PART, SESSION_QUESTION)}
+                            {/* The lifts are not on this screen, so nothing else would say it. */}
+                            {lostLift && (
+                                <div className="space-y-3 border border-amber-500/40 bg-[#0a0a0a] p-4">
+                                    <p role="alert" className="text-sm font-inter text-amber-300">
+                                        How a lift felt is not saved yet. It is kept on this phone and sent again when you open this session.
+                                    </p>
+                                    <Button variant="outline" onClick={feelings.retry} className="w-full">Try again now</Button>
+                                </div>
+                            )}
                         </SessionResult>
                     )}
                     {ended?.kind === "finished" && (
@@ -126,7 +131,7 @@ export function SessionScreen({ workoutId }: { workoutId: string }) {
                     )}
                     {!ended && (view.finished
                         ? <FinishedSession view={view} onCorrected={corrected} feel={feelIn(view)} />
-                        : <OpenSession view={view} read={read} onEnded={end} feel={feelIn(view)} />)}
+                        : <OpenSession view={view} read={read} onEnded={setEnded} feel={feelIn(view)} />)}
                 </div>
             )}
         </LoadView>

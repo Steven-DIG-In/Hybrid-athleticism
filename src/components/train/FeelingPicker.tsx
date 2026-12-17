@@ -29,7 +29,8 @@ export function FeelingPicker({ question, feeling, entry, onChange, onRetry }: {
 }) {
     const id = useId()
     const [adding, setAdding] = useState(false)
-    const noteOpen = adding || feeling.face !== null || feeling.note !== ""
+    const [typed, setTyped] = useState(false)
+    const noteOpen = adding || typed || feeling.face !== null || feeling.note !== ""
 
     return (
         <section aria-labelledby={id} className="space-y-3 border border-[#222222] bg-[#0a0a0a] p-3">
@@ -61,10 +62,13 @@ export function FeelingPicker({ question, feeling, entry, onChange, onRetry }: {
                     aria-label={`${question} Note`}
                     placeholder="Note (optional)"
                     rows={2}
+                    // Only there because he asked for it: the button he tapped is gone.
+                    autoFocus={adding}
                     maxLength={NOTE_LIMIT}
                     value={feeling.note}
                     onChange={e => {
-                        setAdding(true)
+                        // Stays open when he empties it.
+                        setTyped(true)
                         onChange({ ...feeling, note: e.target.value }, NOTE_PAUSE_MS)
                     }}
                     className="w-full border border-[#333333] bg-[#111111] p-3 text-base font-inter text-white placeholder:text-neutral-500 focus:border-cyan-500 focus:outline-none"
