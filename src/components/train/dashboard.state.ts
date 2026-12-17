@@ -12,7 +12,7 @@ import { trainWeekLoad } from '@/lib/scheduling/train-load'
 import { getProgram } from '@/lib/train/catalogue'
 import { addDays, daysBetween, isoWeekday, mondayOf } from '@/lib/train/dates'
 import type { Domain, Prescription } from '@/lib/train/format'
-import { programShortName } from './program-text'
+import { outlineSession, programShortName, type SessionOutline } from './program-text'
 import { nothingLeft, shortDay, WEEKDAYS } from './train-days.state'
 import { missesSentence } from './train-home.state'
 
@@ -62,14 +62,28 @@ export function needsHim(
     return timeOffNote
 }
 
+/**
+ * What a planned session holds. Only a program's next session has weights or paces: those after it
+ * depend on how it goes.
+ */
+export type SessionInside = { numbers: Prescription } | { outline: SessionOutline }
+
+export function insideSession(home: TrainHome, { enrolmentId, sessionKey, isNext }: TrainPlanItem): SessionInside | null {
+    const program = home.programs.find(p => p.enrolmentId === enrolmentId)
+    if (!program) return null
+    if (isNext) return { numbers: program.full }
+    const def = getProgram(program.programKey, program.programVersion)
+    const session = def && [...def.sessions, ...def.optional].find(s => s.key === sessionKey)
+    return session ? { outline: outlineSession(def, session) } : null
+}
+
 type UpcomingSession = {
     session: TrainPlanItem
     title: string
     /** "Fri", and in full for a screen reader. */
     day: string
     fullDay: string
-    /** Only a program's next session has numbers: those after it depend on how it goes. */
-    numbers: Prescription | null
+    inside: SessionInside | null
 }
 
 /** The seven days after today, in date order. */
@@ -83,7 +97,7 @@ export function upcomingWeek(home: TrainHome, today: string): UpcomingSession[] 
             title: titleOf(program.name, session.name),
             day: shortDay(isoWeekday(session.date)),
             fullDay: fullDate(session.date),
-            numbers: session.isNext ? program.full : null,
+            inside: insideSession(home, session),
         }]
     })
 }

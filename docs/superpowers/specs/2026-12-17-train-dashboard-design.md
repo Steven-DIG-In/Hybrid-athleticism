@@ -29,7 +29,7 @@ Sat  Madcow: B, light
 - **Left panel:** Today, then Upcoming week (the next seven days after today, all programs in date order). **Right:** the load bar above a month calendar. On a phone they stack, Today first.
 - Today's sessions start from here. An open session shows Resume and blocks the other starts, as on the Train tab.
 - Finished sessions stay on the calendar on the day they were done, with a tick.
-- Only each program's next session shows weights or paces; later ones show their name, because their numbers depend on results.
+- Only each program's next session shows weights or paces; later ones open to their exercises, sets and reps, or pieces and rests, without numbers, because their numbers depend on results. Each opens in the Upcoming week list, or in a panel when he chooses it in the calendar (added 17 December at his request).
 - Programs with no days picked sit below the list with a `Pick days` link.
 - An active AI block keeps its own dashboard, below the programs. Neither changes the other.
 - `Add a program` leads to the catalogue.

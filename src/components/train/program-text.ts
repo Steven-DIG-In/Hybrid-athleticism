@@ -198,3 +198,32 @@ export function summarisePrescribed(item: PrescribedItem): PrescribedText {
     if (item.kind !== 'lift') return text
     return { ...text, lines: [`${countSets(item.sets)}, up to ${num(Math.max(...item.sets.map((s) => s.weight)))} kg`] }
 }
+
+export type SessionOutline = { items: { title: string; lines: string[] }[]; note: string | null }
+
+/** "4 sets of 5, 1 set of 3, 1 set of 8": each run of equal sets in order. */
+function setsInOrder(sets: { reps: number }[]): string {
+    const runs: { reps: number; count: number }[] = []
+    for (const { reps } of sets) {
+        const last = runs.at(-1)
+        if (last?.reps === reps) last.count += 1
+        else runs.push({ reps, count: 1 })
+    }
+    return runs.map((r) => `${r.count} ${r.count === 1 ? 'set' : 'sets'} of ${r.reps}`).join(', ')
+}
+
+/** What is in a session further on, whose weights or pace are not known yet. */
+export function outlineSession(def: ProgramDefinition, session: SessionDef): SessionOutline {
+    const items = session.slots.map((slot) => {
+        if (slot.kind === 'ramp') return { title: def.lifts[slot.lift].name, lines: [setsInOrder(slot.sets)] }
+        if (slot.kind === 'intervals') return { title: 'Intervals', lines: describeIntervals(slot.reps) }
+        return { title: 'Distance', lines: describeDistance(slot) }
+    })
+    const has = (kind: Slot['kind']) => session.slots.some((slot) => slot.kind === kind)
+    const note = has('ramp')
+        ? 'The weights depend on your sessions before this one.'
+        : has('intervals')
+          ? 'The target pace depends on your rows before this one.'
+          : null
+    return { items, note }
+}

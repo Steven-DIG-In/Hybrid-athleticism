@@ -8,7 +8,7 @@ Personal multi-agent AI coaching platform. Single real user (Steven); the archit
 ## Commands
 
 - `npm run dev` — Next dev server on port 3001 (not 3000).
-- `npm test` — `vitest run`; suite is 2,004 passing + 1 todo (2026-12-17). `npm run test:watch` for watch mode. Tests live in `src/**/__tests__/`, mock Supabase via `vi.mock` + `vi.hoisted` — no DB access.
+- `npm test` — `vitest run`; suite is 2,013 passing + 1 todo (2026-12-17). `npm run test:watch` for watch mode. Tests live in `src/**/__tests__/`, mock Supabase via `vi.mock` + `vi.hoisted` — no DB access.
 - `npm run build` / `npm run lint` — standard Next build and eslint.
 - One-off probes live in `scripts/` (`test-engine.ts`, `introspect-db.ts`, …) — run with `npx tsx`.
 

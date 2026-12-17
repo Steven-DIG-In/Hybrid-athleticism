@@ -17,6 +17,7 @@ import {
     formatRest,
     loadErrorSentence,
     minutesLabel,
+    outlineSession,
     programNotes,
     programShortName,
     safeReturnTo,
@@ -276,5 +277,43 @@ describe('programShortName', () => {
     })
     it('a program nobody named yet gets its initials', () => {
         expect(programShortName('kettlebell-basics')).toBe('KB')
+    })
+})
+
+describe('outlineSession', () => {
+    const outline = (def: ReturnType<typeof madcow>, key: string) => outlineSession(def, sessionOf(def, key))
+
+    it('lifts as sets and reps, with no weights', () => {
+        expect(outline(madcow(), 'a')).toEqual({
+            items: ['Back Squat', 'Bench Press', 'Barbell Row'].map((title) => ({ title, lines: ['5 sets of 5'] })),
+            note: 'The weights depend on your sessions before this one.',
+        })
+    })
+    it('sets of different reps in their order', () => {
+        expect(outline(madcow(), 'c').items[0].lines).toEqual(['4 sets of 5, 1 set of 3, 1 set of 8'])
+    })
+    it('intervals with their rests, and no target', () => {
+        expect(outline(pete(), 'w1-speed')).toEqual({
+            items: [{ title: 'Intervals', lines: ['8 \u00d7 500 m, 3:30 rest'] }],
+            note: 'The target pace depends on your rows before this one.',
+        })
+    })
+    it('a steady row needs no note', () => {
+        expect(outline(pete(), 'steady')).toEqual({
+            items: [{
+                title: 'Distance',
+                lines: ['8 to 15 km', '22 to 25 strokes a minute', 'At least 10 seconds per 500 m slower than your endurance intervals.'],
+            }],
+            note: null,
+        })
+    })
+    it('says something for every session of every program', () => {
+        for (const def of CATALOGUE) {
+            for (const session of [...def.sessions, ...def.optional]) {
+                const { items } = outlineSession(def, session)
+                expect(items.length).toBeGreaterThan(0)
+                expect(items.every((i) => i.title && i.lines.length > 0)).toBe(true)
+            }
+        }
     })
 })

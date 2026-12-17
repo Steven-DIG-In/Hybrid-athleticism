@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState, type ReactNode } from "react"
 import { flushSync } from "react-dom"
 import Link from "next/link"
-import { Check } from "lucide-react"
+import { Check, X } from "lucide-react"
 import { DayHeaders, useMonth } from "@/components/dashboard/MonthGrid"
 import { LoadInterferenceGraph } from "@/components/dashboard/LoadInterferenceGraph"
 import { monthDays } from "@/components/dashboard/month-grid"
@@ -12,10 +12,11 @@ import { cn } from "@/lib/utils"
 import { moveTrainSession } from "@/lib/actions/train-sessions.actions"
 import type { TrainHome } from "@/lib/actions/train-sessions.helpers"
 import { addDays, mondayOf } from "@/lib/train/dates"
-import { allowedDays, movingSentence, sessionId, todaySessions, weekLoad, withMove, type SessionRef } from "./dashboard.state"
+import { allowedDays, fullDate, insideSession, movingSentence, sessionId, todaySessions, weekLoad, withMove, type SessionRef } from "./dashboard.state"
 import { focusSoon } from "./focus"
 import { HomeNotices, RESUME_ID } from "./HomeNotices"
 import { LoadView } from "./LoadView"
+import { SessionInsideView } from "./SessionInsideView"
 import { TodayCard } from "./TodayCard"
 import { chipId, dayId, TrainCalendar } from "./TrainCalendar"
 import { UpcomingWeek } from "./UpcomingWeek"
@@ -23,7 +24,7 @@ import { useAction } from "./use-action"
 import { useHome } from "./use-home"
 
 const HEADING = "text-xs font-mono uppercase tracking-wider text-neutral-400"
-const MOVE_HINT = "To move a session, choose it and then a day, or drag it."
+const MOVE_HINT = "Choose a session to see what is in it or move it. You can also drag it."
 const CANCEL_ID = "train-move-cancel"
 
 type Hook = ReturnType<typeof useHome>
@@ -91,9 +92,13 @@ function Programs({ home, today, hook }: Shown & { hook: Hook }) {
     const { refresh, update, start, starting, startPending, busy, error, actedOn } = hook
     const month = useMonth(today)
     const save = useAction()
-    /** The session he is moving, and the button he chose it with, which gets the focus back. */
-    const [moving, setMoving] = useState<{ ref: SessionRef; buttonId: string } | null>(null)
+    /**
+     * The session he is moving, and the button he chose it with, which gets the focus back. `dragged`:
+     * he is not asking what is in it, and a panel could cover the day he drags it to.
+     */
+    const [moving, setMoving] = useState<{ ref: SessionRef; buttonId: string; dragged?: true } | null>(null)
     const calendar = useRef<HTMLElement>(null)
+    const panel = useRef<HTMLDivElement>(null)
 
     const now = todaySessions(home, today)
     const blockedBy = home.openWorkoutId ? RESUME_ID : null
@@ -103,6 +108,9 @@ function Programs({ home, today, hook }: Shown & { hook: Hook }) {
     const session = moving && home.plan.find(s => sessionId(s) === sessionId(moving.ref))
     const allowed = session ? allowedDays(session, today) : []
     const title = session && `${home.programs.find(p => p.enrolmentId === session.enrolmentId)?.name}: ${session.name}`
+
+    // In the list he can open it where it is.
+    const inside = session && !moving.dragged && moving.buttonId === chipId(sessionId(session)) ? insideSession(home, session) : null
 
     const cancelId = session ? moving.buttonId : null
     useEffect(() => {
@@ -119,6 +127,14 @@ function Programs({ home, today, hook }: Shown & { hook: Hook }) {
     const cancel = () => {
         setMoving(null)
         if (moving) focusSoon(moving.buttonId)
+    }
+
+    /** On a phone the panel takes the lower half: brings the session and the days it may go to above it. */
+    const clearOfPanel = (ids: string[]) => {
+        const cover = panel.current?.getBoundingClientRect()
+        const boxes = ids.flatMap(id => document.getElementById(id)?.getBoundingClientRect() ?? [])
+        const top = Math.min(...boxes.map(b => b.top))
+        if (cover && boxes.some(b => b.right > cover.left && b.bottom > cover.top)) window.scrollBy({ top: top - 16, behavior: "smooth" })
     }
 
     const select = (ref: SessionRef, buttonId: string) => {
@@ -142,6 +158,7 @@ function Programs({ home, today, hook }: Shown & { hook: Hook }) {
             const day = allowedDays(chosen, today).map(d => document.getElementById(dayId(d))).find(el => el !== null)
             const target = day ?? document.getElementById(CANCEL_ID)
             target?.focus({ preventScroll: true })
+            if (!fromList) clearOfPanel([buttonId, ...allowedDays(chosen, today).map(dayId)])
         })
     }
 
@@ -230,11 +247,35 @@ function Programs({ home, today, hook }: Shown & { hook: Hook }) {
                         allowed={allowed}
                         onSelect={select}
                         onDragStart={ref => {
-                            if (!save.busy) setMoving({ ref, buttonId: chipId(sessionId(ref)) })
+                            if (!save.busy) setMoving({ ref, buttonId: chipId(sessionId(ref)), dragged: true })
                         }}
                         onDragEnd={() => setMoving(null)}
                         onMoveTo={moveTo}
                     />
+                    {/* Over the page, and on a wide screen over the list, so that the calendar stays in sight. */}
+                    {inside && <div aria-hidden className="h-[45vh] lg:hidden" />}
+                    {inside && session && (
+                        <div
+                            ref={panel}
+                            role="region"
+                            aria-label="In this session"
+                            className="fixed z-30 inset-x-4 bottom-20 max-h-[45vh] overflow-y-auto border border-cyan-500/40 bg-[#0a0a0a] p-4 space-y-3 shadow-2xl lg:right-auto lg:left-[max(1rem,calc(50vw-39rem))] lg:w-[360px]"
+                        >
+                            <div className="flex items-start justify-between gap-3">
+                                <div>
+                                    <h3 className="text-sm font-space-grotesk font-bold">{title}</h3>
+                                    <p className="text-xs font-inter text-neutral-400">{fullDate(session.date)}</p>
+                                </div>
+                                <Button variant="ghost" onClick={cancel} aria-label="Close" className="h-11 w-11 shrink-0 p-0">
+                                    <X aria-hidden className="w-4 h-4" />
+                                </Button>
+                            </div>
+                            <SessionInsideView inside={inside} />
+                            <p className="text-sm font-inter text-cyan-300">
+                                {allowed.length > 0 ? "To move it, choose a marked day." : "No free day to move it to."}
+                            </p>
+                        </div>
+                    )}
                 </section>
             </div>
         </div>

@@ -10,6 +10,7 @@ import {
     calendarSessions,
     DRAG_TYPE,
     fullDate,
+    insideSession,
     isTrainDrag,
     movingSentence,
     needsHim,
@@ -113,8 +114,27 @@ describe('needsHim', () => {
     })
 })
 
+describe('insideSession', () => {
+    const shown = home({ today: THU, days: { strength: [4, 6, 7], rower: [2, 3, 5] } })
+    const inside = (key: string) => insideSession(shown, shown.plan.find(s => s.sessionKey === key && !s.isNext)!)
+
+    it('the next session of a program has its numbers', () => {
+        expect(insideSession(shown, shown.plan[0])).toEqual({ numbers: lift.full })
+    })
+    it('later ones have their exercises, sets and reps', () => {
+        expect(inside('b')).toMatchObject({ outline: { items: [{ title: 'Back Squat' }, { title: 'Overhead Press' }, { title: 'Deadlift' }] } })
+        expect(inside('w1-endurance')).toMatchObject({ outline: { items: [{ title: 'Intervals' }] } })
+    })
+    it('so does an extra day', () => {
+        expect(inside('steady')).toMatchObject({ outline: { items: [{ title: 'Distance' }], note: null } })
+    })
+    it('a program that is gone has nothing to show', () => {
+        expect(insideSession({ ...shown, programs: [] }, shown.plan[0])).toBeNull()
+    })
+})
+
 describe('upcomingWeek', () => {
-    const list = (s: Setup) => upcomingWeek(home(s), s.today).map(u => `${u.day} ${u.title}${u.numbers ? ' *' : ''}`)
+    const list = (s: Setup) => upcomingWeek(home(s), s.today).map(u => `${u.day} ${u.title}${u.inside && 'numbers' in u.inside ? ' *' : ''}`)
 
     it('the seven days after today in date order, with numbers only for each program\'s next session', () => {
         expect(list({ today: WED })).toEqual([

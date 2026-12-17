@@ -1,9 +1,11 @@
+import { useState } from "react"
 import Link from "next/link"
+import { ChevronDown } from "lucide-react"
 import { buttonVariants } from "@/components/ui/button"
 import { cn } from "@/lib/utils"
 import type { TrainHome } from "@/lib/actions/train-sessions.helpers"
 import { programsWithoutDays, sessionId, upcomingWeek, type SessionRef } from "./dashboard.state"
-import { PrescriptionView } from "./PrescriptionView"
+import { SessionInsideView } from "./SessionInsideView"
 import { DAYS_HASH } from "./train-days.state"
 
 const LINK = "inline-flex items-center min-h-11 text-sm font-inter text-cyan-400 underline underline-offset-4"
@@ -17,15 +19,19 @@ export function UpcomingWeek({ home, today, movingId, onMove }: {
     onMove: (session: SessionRef, buttonId: string) => void
 }) {
     const sessions = upcomingWeek(home, today)
+    /** The sessions he opened or closed himself. Until he does, only a program's next one is open. */
+    const [opened, setOpened] = useState<Record<string, boolean>>({})
     const withoutDays = programsWithoutDays(home)
     return (
         <section className="space-y-3">
             <h2 className="text-xs font-mono uppercase tracking-wider text-neutral-400">Upcoming week</h2>
             {sessions.length > 0 && (
                 <ul role="list" className="border border-[#222222] bg-[#0a0a0a] divide-y divide-[#222222]">
-                    {sessions.map(({ session, title, day, fullDay, numbers }) => {
+                    {sessions.map(({ session, title, day, fullDay, inside }) => {
                         const id = sessionId(session)
                         const buttonId = `train-move-${id}`
+                        const insideId = `train-inside-${id}`
+                        const open = opened[id] ?? session.isNext
                         return (
                             <li key={id} className="px-4 py-2 space-y-2">
                                 <div className="flex items-center gap-3 min-h-11">
@@ -33,7 +39,20 @@ export function UpcomingWeek({ home, today, movingId, onMove }: {
                                         <span aria-hidden>{day}</span>
                                         <span className="sr-only">{fullDay}</span>
                                     </p>
-                                    <p className="min-w-0 flex-1 text-sm font-inter text-neutral-100">{title}</p>
+                                    {inside ? (
+                                        <button
+                                            type="button"
+                                            aria-expanded={open}
+                                            aria-controls={open ? insideId : undefined}
+                                            onClick={() => setOpened(before => ({ ...before, [id]: !open }))}
+                                            className="min-w-0 flex-1 min-h-11 flex items-center gap-2 text-left text-sm font-inter text-neutral-100 hover:text-white"
+                                        >
+                                            <span className="min-w-0">{title}</span>
+                                            <ChevronDown aria-hidden className={cn("w-4 h-4 shrink-0 text-neutral-400 transition-transform", open && "rotate-180")} />
+                                        </button>
+                                    ) : (
+                                        <p className="min-w-0 flex-1 text-sm font-inter text-neutral-100">{title}</p>
+                                    )}
                                     <button
                                         id={buttonId}
                                         type="button"
@@ -45,9 +64,9 @@ export function UpcomingWeek({ home, today, movingId, onMove }: {
                                         Move
                                     </button>
                                 </div>
-                                {numbers && (
-                                    <div className="pb-2 pl-11">
-                                        <PrescriptionView rx={numbers} brief named={false} />
+                                {inside && open && (
+                                    <div id={insideId} className="pb-2 pl-11">
+                                        <SessionInsideView inside={inside} />
                                     </div>
                                 )}
                             </li>
