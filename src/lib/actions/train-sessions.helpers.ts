@@ -12,12 +12,13 @@ import type {
     ProgramState,
     SessionResult,
 } from '@/lib/train/format'
+import type { Loading } from '@/lib/train/loading'
 import type { ExerciseSet } from '@/lib/types/database.types'
 import type { WorkoutWithSets } from '@/lib/types/training.types'
 
 const MIN_PACE = 80
 const MAX_PACE = 240
-const PACE_ERROR = 'That pace is not realistic. Use minutes and seconds, like 1:57.3.'
+export const PACE_ERROR = 'That pace is not realistic. Use minutes and seconds, like 1:57.3.'
 export const NOTHING_LOGGED = 'Log at least one set, or discard this session.'
 
 export type RowInput = {
@@ -44,10 +45,12 @@ export type TrainHomeProgram = {
     optional: Prescription[]
     timeOffNote: string | null
     restart: { days: number } | null
-    drops: { lift: string; name: string; from: number; to: number }[]
+    drops: { lift: string; name: string; from: number; to: number; misses: number }[]
 }
 export type TrainHome = {
     openWorkoutId: string | null
+    /** The program the open session belongs to. */
+    openEnrolmentId: string | null
     settingsSaved: boolean
     programs: TrainHomeProgram[]
     paused: { enrolmentId: string; name: string }[]
@@ -66,6 +69,8 @@ export type TrainSessionView = {
 export type EnrolmentPage = {
     def: ProgramDefinition
     state: ProgramState
+    /** To show weights as the bar will. */
+    loading: Loading
     status: string
     history: { workoutId: string; date: string; name: string; variant: string; reasons: string[] }[]
     bests: { label: string; value: string; date: string }[]
@@ -81,6 +86,15 @@ export function parsePace(raw: string): number | 'invalid' {
     if (!m) return 'invalid'
     const pace = (Number(m[1]) * 600 + Number(m[2]) * 10 + Number(m[3] ?? 0)) / 10
     return within(pace, MIN_PACE, MAX_PACE) ? pace : 'invalid'
+}
+
+/** The limits on each number of a row: the sentence to show, or null. The row form uses the same ones. */
+export const ROW_CHECKS = {
+    minutes: (n: number) => (within(n, 1, 300) ? null : 'Minutes must be between 1 and 300.'),
+    meters: (n: number) => (within(n, 100, 100_000) ? null : 'The distance must be between 100 and 100,000 m.'),
+    avgHr: (n: number) =>
+        Number.isInteger(n) && within(n, 30, 230) ? null : 'Heart rate must be a whole number from 30 to 230.',
+    rpe: (n: number) => (within(n, 1, 10) ? null : 'Effort must be from 1 to 10.'),
 }
 
 export function validateSet(reps: number, weightKg: number): string | null {
@@ -190,10 +204,8 @@ function rowOutcome(rx: Prescription, input: RowInput): SessionOutcome {
 
     if (typeof finished !== 'boolean') return refuse('Say whether you finished the session.')
     if (distance && (input.meters == null || !(input.minutes > 0))) return refuse('Enter the distance and your time.')
-    if (!within(input.minutes, 1, 300)) return refuse('Minutes must be between 1 and 300.')
-    if (input.meters != null && !within(input.meters, 100, 100_000)) {
-        return refuse('The distance must be between 100 and 100,000 m.')
-    }
+    const wrongSize = ROW_CHECKS.minutes(input.minutes) ?? (input.meters == null ? null : ROW_CHECKS.meters(input.meters))
+    if (wrongSize) return refuse(wrongSize)
     if (intervals && finished && input.avgPace == null) return refuse('Enter your average pace.')
 
     const minutes = round2(input.minutes)
@@ -204,10 +216,8 @@ function rowOutcome(rx: Prescription, input: RowInput): SessionOutcome {
     if (pace !== null && !within(pace, MIN_PACE, MAX_PACE)) return refuse(PACE_ERROR)
 
     const { avgHr, rpe } = input
-    if (avgHr != null && (!Number.isInteger(avgHr) || !within(avgHr, 30, 230))) {
-        return refuse('Heart rate must be a whole number from 30 to 230.')
-    }
-    if (rpe != null && !within(rpe, 1, 10)) return refuse('Effort must be from 1 to 10.')
+    const wrongEffort = (avgHr == null ? null : ROW_CHECKS.avgHr(avgHr)) ?? (rpe == null ? null : ROW_CHECKS.rpe(rpe))
+    if (wrongEffort) return refuse(wrongEffort)
 
     const avgPace = pace === null ? null : round1(pace)
     return {

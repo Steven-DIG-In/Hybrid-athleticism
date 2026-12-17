@@ -1,0 +1,183 @@
+import { inPlanOrder, NOTHING_LOGGED, plannedSets, validateSet } from '@/lib/actions/train-sessions.helpers'
+import type { Prescription } from '@/lib/train/format'
+import type { ExerciseSet } from '@/lib/types/database.types'
+import { num } from './program-text'
+import { parseDecimal } from './start-form.state'
+
+/**
+ * State of the lifting logger and its correction, kept out of the .tsx so Vitest can run it.
+ * What he types stays text until `readSet`, so a half-typed number is never lost.
+ */
+
+export type SetStatus = 'planned' | 'saving' | 'saved' | 'failed'
+type Texts = { weight: string; reps: string }
+
+export type TrainSet = {
+    id: string
+    /** Place of its lift in `rx.items`. */
+    item: number
+    setNumber: number
+    target: { reps: number; weight: number }
+    /** The set that moves the lift. */
+    progresses: boolean
+    weightText: string
+    repsText: string
+    /** What cancelling a change goes back to: the plan, then whatever was last sent. */
+    base: Texts
+    status: SetStatus
+    editing: boolean
+    /** Number of the newest save. The answer to an older one is ignored. */
+    saveNo: number
+    isPr: boolean
+    error: string | null
+}
+
+export type SetAction =
+    | { type: 'open' | 'close' | 'cancel'; id: string }
+    | { type: 'type'; id: string; field: 'weight' | 'reps'; text: string }
+    | { type: 'invalid'; id: string; error: string }
+    | { type: 'save'; id: string; no: number; reps: number; weight: number }
+    | { type: 'saved'; id: string; no: number; isPr: boolean }
+    | { type: 'failed'; id: string; no: number; error: string }
+
+const textsOf = (weight: number, reps: number): Texts => ({ weight: num(weight), reps: String(reps) })
+
+/**
+ * One entry per prescribed set, in order. While logging, a set not logged yet is filled in from
+ * the plan; in a correction it starts empty, because filling it in would look like a logged set.
+ */
+export function setsFromSession(
+    rx: Prescription,
+    rows: ExerciseSet[],
+    { correcting = false }: { correcting?: boolean } = {},
+): TrainSet[] {
+    const itemOf = rx.items.flatMap((item, i) => (item.kind === 'lift' ? item.sets.map(() => i) : []))
+    const ordered = inPlanOrder(rx, rows)
+    return plannedSets(rx).flatMap((plan, i) => {
+        const row = ordered.find(r => r.exercise_name === plan.exerciseName && r.set_number === plan.setNumber)
+        if (!row) return []
+        const logged = row.logged_at !== null && row.actual_reps !== null && row.actual_weight_kg !== null
+        const base = logged
+            ? textsOf(row.actual_weight_kg!, row.actual_reps!)
+            : correcting ? { weight: '', reps: '' } : textsOf(plan.weight, plan.reps)
+        return [{
+            id: row.id,
+            item: itemOf[i],
+            setNumber: plan.setNumber,
+            target: { reps: plan.reps, weight: plan.weight },
+            progresses: plan.progresses,
+            weightText: base.weight,
+            repsText: base.reps,
+            base,
+            status: logged ? 'saved' as const : 'planned' as const,
+            editing: false,
+            saveNo: 0,
+            isPr: logged && row.is_pr === true,
+            error: null,
+        }]
+    })
+}
+
+function change(set: TrainSet, action: SetAction): TrainSet {
+    switch (action.type) {
+        case 'open':
+            return { ...set, editing: true }
+        case 'close':
+            return { ...set, editing: false }
+        case 'cancel':
+            return { ...set, editing: false, weightText: set.base.weight, repsText: set.base.reps, error: null }
+        case 'type':
+            return { ...set, error: null, ...(action.field === 'weight' ? { weightText: action.text } : { repsText: action.text }) }
+        case 'invalid':
+            return { ...set, editing: true, error: action.error }
+        case 'save': {
+            const base = textsOf(action.weight, action.reps)
+            return {
+                ...set, base, weightText: base.weight, repsText: base.reps,
+                status: 'saving', editing: false, saveNo: action.no, isPr: false, error: null,
+            }
+        }
+        // He may have opened the set again meanwhile, so an answer never touches the texts.
+        case 'saved':
+            return action.no === set.saveNo ? { ...set, status: 'saved', isPr: action.isPr, error: null } : set
+        case 'failed':
+            return action.no === set.saveNo ? { ...set, status: 'failed', error: action.error } : set
+    }
+}
+
+export function trainSetsReducer(state: TrainSet[], action: SetAction): TrainSet[] {
+    return state.map(set => (set.id === action.id ? change(set, action) : set))
+}
+
+/** What one tap on a set does. A set being saved waits, so a double tap does not open it. */
+export function tapAction(set: TrainSet): 'save' | 'open' | 'wait' {
+    if (set.status === 'saving') return 'wait'
+    return set.status === 'saved' ? 'open' : 'save'
+}
+
+export type SetRead = { ok: true; reps: number; weight: number } | { ok: false; error: string }
+
+export function readSet(set: Pick<TrainSet, 'weightText' | 'repsText'>): SetRead {
+    const weight = parseDecimal(set.weightText)
+    if (weight === null) return { ok: false, error: 'Enter the weight as a number, like 62.5.' }
+    const reps = parseDecimal(set.repsText)
+    if (reps === null) return { ok: false, error: 'Enter the reps as a whole number.' }
+    const problem = validateSet(reps, weight)
+    return problem ? { ok: false, error: problem } : { ok: true, reps, weight }
+}
+
+/** One press of plus or minus. A field with no number in it starts from the planned one. */
+export function stepText(text: string, by: number, planned: number): string {
+    const value = parseDecimal(text)
+    return num(value === null ? planned : Math.max(0, value + by))
+}
+
+export function setLabel(set: TrainSet): string {
+    if (set.weightText.trim() === '' && set.repsText.trim() === '') return 'Not logged'
+    return `${set.weightText} kg × ${set.repsText}`
+}
+
+const isChanged = (set: TrainSet) => set.weightText !== set.base.weight || set.repsText !== set.base.reps
+
+/** True while a set exists only on this screen, or is not confirmed saved. */
+export const hasUnsavedSets = (sets: TrainSet[]) => sets.some(s => s.status === 'saving' || s.status === 'failed')
+
+export function canFinish(sets: TrainSet[]): { ok: true; unlogged: number } | { ok: false; reason: string } {
+    const refuse = (reason: string) => ({ ok: false as const, reason })
+    if (sets.some(s => s.status === 'failed')) {
+        return refuse('A set is not saved. Tap it to try again before you finish.')
+    }
+    if (sets.some(s => s.status === 'saving')) return refuse('A set is still being saved. Wait a moment.')
+    if (sets.some(isChanged)) return refuse('You have changed a set. Save it or cancel the change first.')
+    const unlogged = sets.filter(s => s.status === 'planned').length
+    return unlogged === sets.length ? refuse(NOTHING_LOGGED) : { ok: true, unlogged }
+}
+
+/** Asked once before finishing early, or null when every set is logged. */
+export function finishQuestion(sets: TrainSet[]): string | null {
+    const left = sets.filter(s => s.status === 'planned')
+    if (left.length === 0) return null
+    const question = `You have ${left.length} ${left.length === 1 ? 'set' : 'sets'} left. Finish anyway?`
+    // Only the counting set decides: a lift with that one done moves, whatever else is left.
+    return left.some(s => s.progresses)
+        ? `${question} A lift keeps its weight if the set that counts is not done.`
+        : question
+}
+
+export type Correction =
+    | { ok: true; changes: { id: string; reps: number; weightKg: number }[] }
+    | { ok: false; errors: Record<string, string> }
+
+/** Only the sets whose numbers changed, or the reason each unreadable one was refused. */
+export function correctionFrom(sets: TrainSet[]): Correction {
+    const errors: Record<string, string> = {}
+    const changes: { id: string; reps: number; weightKg: number }[] = []
+    for (const set of sets.filter(isChanged)) {
+        const read = readSet(set)
+        if (!read.ok) errors[set.id] = read.error
+        else if (read.weight !== parseDecimal(set.base.weight) || read.reps !== parseDecimal(set.base.reps)) {
+            changes.push({ id: set.id, reps: read.reps, weightKg: read.weight })
+        }
+    }
+    return Object.keys(errors).length > 0 ? { ok: false, errors } : { ok: true, changes }
+}

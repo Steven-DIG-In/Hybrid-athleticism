@@ -47,8 +47,8 @@ export function safeReturnTo(raw: string | string[] | undefined): string {
 }
 
 /** 12.5 -> "12.5", 77.50 -> "77.5": no trailing zeros. */
-const num = (n: number) => String(Number(n.toFixed(2)))
-const metres = (m: number) => `${m.toLocaleString('en-US')} m`
+export const num = (n: number) => String(Number(n.toFixed(2)))
+export const metres = (m: number) => `${m.toLocaleString('en-US')} m`
 const km = (m: number) => num(m / 1000)
 
 /** 210 -> "3:30". */

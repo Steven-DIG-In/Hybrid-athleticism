@@ -1,0 +1,165 @@
+import { describe, expect, it } from 'vitest'
+import { getProgram } from '@/lib/train/catalogue'
+import type { ProgramDefinition } from '@/lib/train/format'
+import { prescribe, start } from '@/lib/train/runner'
+import { outcomeFrom, rowInputFrom, type RowInput } from '@/lib/actions/train-sessions.helpers'
+import { buildRowInput, initialRowFields, rowLogLines, shownMinutes, workedOutPace, type RowFields } from '../row-log.state'
+
+const pete = getProgram('pete-plan') as ProgramDefinition
+const state = start(pete, { bests: {}, rowed: [{ meters: 10000, seconds: 2476.9 }] })
+const loading = { step: 2.5, min: 20 }
+const rx = (sessionKey: string, variant: 'full' | 'short' = 'full') => prescribe(pete, state, { sessionKey, variant, loading })
+const intervals = rx('w1-speed')
+const steady = rx('steady')
+const easy = rx('w1-speed', 'short')
+
+const fields = (p: typeof intervals, over: Partial<RowFields> = {}) => ({ ...initialRowFields(p, null), ...over })
+const none = { avgPace: null, meters: null, avgHr: null, rpe: null }
+
+describe('intervals', () => {
+    it('starts finished, with nothing typed', () => {
+        expect(initialRowFields(intervals, null)).toEqual({
+            finished: true, pace: '', minutes: null, meters: '', time: '', hr: '', effort: '',
+        })
+    })
+    it('fills in the minutes once the pace is valid, and follows the pace', () => {
+        expect(shownMinutes(intervals, fields(intervals, { pace: '2:0' }))).toBe('')
+        expect(shownMinutes(intervals, fields(intervals, { pace: '2:00.0' }))).toBe('40.5')
+        expect(shownMinutes(intervals, fields(intervals, { pace: '1:45,0' }))).toBe('38.5')
+    })
+    it('never overwrites minutes he edited, even when he emptied the field', () => {
+        expect(shownMinutes(intervals, fields(intervals, { pace: '2:00.0', minutes: '44' }))).toBe('44')
+        expect(shownMinutes(intervals, fields(intervals, { pace: '2:00.0', minutes: '' }))).toBe('')
+    })
+    it('does not fill in the minutes of a whole session that was not finished', () => {
+        const off = fields(intervals, { pace: '2:00.0', finished: false })
+        expect(shownMinutes(intervals, off)).toBe('')
+        expect(shownMinutes(intervals, { ...off, finished: true })).toBe('40.5')
+    })
+    it('builds the input', () => {
+        expect(buildRowInput(intervals, fields(intervals, { pace: '1:57,3', hr: '152', effort: '7,5' }))).toEqual({
+            input: { finished: true, avgPace: 117.3, minutes: 40.1, meters: null, avgHr: 152, rpe: 7.5 },
+        })
+    })
+    it('needs a pace when finished', () => {
+        expect(buildRowInput(intervals, fields(intervals, { minutes: '40' }))).toEqual({ errors: { pace: 'Enter your average pace.' } })
+    })
+    it('takes the pace limits from parsePace', () => {
+        const wrong = 'That pace is not realistic. Use minutes and seconds, like 1:57.3.'
+        for (const pace of ['0:50.0', '5:00.0', '157']) {
+            expect(buildRowInput(intervals, fields(intervals, { pace, minutes: '40' }))).toEqual({ errors: { pace: wrong } })
+        }
+    })
+    it('not finished: the pace is optional and the distance may be given', () => {
+        const off = fields(intervals, { finished: false, minutes: '20' })
+        expect(buildRowInput(intervals, off)).toEqual({ input: { ...none, finished: false, minutes: 20 } })
+        expect(buildRowInput(intervals, { ...off, pace: '2:01.0', meters: '2,500' })).toEqual({
+            input: { ...none, finished: false, minutes: 20, avgPace: 121, meters: 2500 },
+        })
+    })
+    it('not finished: minutes cannot be filled in, so they are asked for as well', () => {
+        expect(buildRowInput(intervals, fields(intervals, { finished: false, pace: 'x' }))).toEqual({
+            errors: {
+                pace: 'That pace is not realistic. Use minutes and seconds, like 1:57.3.',
+                minutes: 'Minutes must be between 1 and 300.',
+            },
+        })
+    })
+    it('a distance typed before switching back to finished is kept but not sent or checked', () => {
+        const f = fields(intervals, { pace: '2:00.0', meters: 'abc' })
+        expect(buildRowInput(intervals, f)).toEqual({ input: { ...none, finished: true, avgPace: 120, minutes: 40.5 } })
+        expect(buildRowInput(intervals, { ...f, finished: false, minutes: '20' })).toEqual({
+            errors: { meters: 'The distance must be between 100 and 100,000 m.' },
+        })
+    })
+    it('gives one error for each wrong field at once', () => {
+        expect(buildRowInput(intervals, fields(intervals, { pace: 'x', minutes: '0', hr: '20', effort: '11' }))).toEqual({
+            errors: {
+                pace: 'That pace is not realistic. Use minutes and seconds, like 1:57.3.',
+                minutes: 'Minutes must be between 1 and 300.',
+                hr: 'Heart rate must be a whole number from 30 to 230.',
+                effort: 'Effort must be from 1 to 10.',
+            },
+        })
+    })
+})
+
+describe('distance pieces', () => {
+    it('works out the pace from metres and time, as m:ss, h:mm:ss or plain minutes', () => {
+        const paceFor = (meters: string, time: string) => workedOutPace(steady, fields(steady, { meters, time }))
+        expect(paceFor('10000', '41:17')).toBe(123.8)
+        expect(paceFor('15,000', '1:02:30')).toBe(125)
+        expect(paceFor('10000', '40')).toBe(120)
+        expect(paceFor('10000', '')).toBeNull()
+        expect(paceFor('', '40')).toBeNull()
+    })
+    it('sends metres and minutes, never a pace', () => {
+        expect(buildRowInput(steady, fields(steady, { meters: '10000', time: '41:17' }))).toEqual({
+            input: { ...none, finished: true, meters: 10000, minutes: 41.28 },
+        })
+    })
+    it('needs both, and a pace that can be rowed', () => {
+        expect(buildRowInput(steady, fields(steady))).toEqual({
+            errors: {
+                meters: 'Enter the distance in metres, like 10000.',
+                time: 'Enter the time as m:ss, h:mm:ss or plain minutes.',
+            },
+        })
+        expect(buildRowInput(steady, fields(steady, { meters: '10000', time: '10:00' }))).toEqual({
+            errors: { time: 'Check the distance and the time: that pace is not realistic.' },
+        })
+    })
+})
+
+describe('easy', () => {
+    it('asks for minutes only, starting at the prescribed ones', () => {
+        expect(shownMinutes(easy, fields(easy))).toBe('15')
+        expect(buildRowInput(easy, fields(easy))).toEqual({ input: { ...none, finished: true, minutes: 15 } })
+        expect(buildRowInput(easy, fields(easy, { minutes: '22,5' }))).toEqual({ input: { ...none, finished: true, minutes: 22.5 } })
+    })
+})
+
+describe('correcting', () => {
+    /** Through the server's own rules and back, as a saved session comes. */
+    const reopened = (p: typeof intervals, input: RowInput) => {
+        const out = outcomeFrom(p, { kind: 'row', ...input }, [])
+        if (!out.ok || !out.cardio) throw new Error('refused')
+        return initialRowFields(p, rowInputFrom(p, out.result, out.cardio))
+    }
+
+    it.each([
+        ['finished intervals', intervals, { ...none, finished: true, avgPace: 117.3, minutes: 40.1, avgHr: 150, rpe: 8 }],
+        ['intervals with edited minutes', intervals, { ...none, finished: true, avgPace: 117.3, minutes: 52 }],
+        ['unfinished intervals', intervals, { ...none, finished: false, minutes: 20, meters: 2500 }],
+        ['a distance', steady, { ...none, finished: true, minutes: 41.28, meters: 10000 }],
+        ['a long distance', steady, { ...none, finished: true, minutes: 62.5, meters: 15000 }],
+        ['an easy row', easy, { ...none, finished: true, minutes: 18 }],
+    ])('%s opened and saved untouched sends the same thing', (_, p, input) => {
+        expect(buildRowInput(p, reopened(p, input))).toEqual({ input })
+    })
+    it('minutes that came from the pace still follow it; edited ones do not', () => {
+        const auto = reopened(intervals, { ...none, finished: true, avgPace: 120, minutes: 40.5 })
+        expect(shownMinutes(intervals, { ...auto, pace: '1:45.0' })).toBe('38.5')
+        const edited = reopened(intervals, { ...none, finished: true, avgPace: 120, minutes: 50 })
+        expect(shownMinutes(intervals, { ...edited, pace: '1:45.0' })).toBe('50')
+    })
+    it('shows a time as it would be typed', () => {
+        expect(reopened(steady, { ...none, finished: true, minutes: 41.28, meters: 10000 }).time).toBe('41:17')
+        expect(reopened(steady, { ...none, finished: true, minutes: 62.5, meters: 15000 }).time).toBe('1:02:30')
+    })
+})
+
+describe('rowLogLines', () => {
+    it('says what was rowed', () => {
+        expect(rowLogLines(intervals, { ...none, finished: true, avgPace: 117.3, minutes: 40.1, avgHr: 150, rpe: 8 })).toEqual([
+            'Finished every rep', 'Average 1:57.3 per 500 m', '40.1 minutes', 'Heart rate 150', 'Effort 8 of 10',
+        ])
+        expect(rowLogLines(intervals, { ...none, finished: false, minutes: 20, meters: 2500 })).toEqual([
+            'Did not finish every rep', '20 minutes', '2,500 m',
+        ])
+        expect(rowLogLines(steady, { ...none, finished: true, minutes: 41.28, meters: 10000 })).toEqual([
+            '10,000 m in 41:17', 'Average 2:03.8 per 500 m',
+        ])
+        expect(rowLogLines(easy, { ...none, finished: true, minutes: 1 })).toEqual(['1 minute'])
+    })
+})

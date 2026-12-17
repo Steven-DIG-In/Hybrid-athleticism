@@ -1,0 +1,82 @@
+import type { EnrolmentPage, TrainHome, TrainHomeProgram } from '@/lib/actions/train-sessions.helpers'
+import type { ProgramDefinition } from '@/lib/train/format'
+import { roundToLoadable } from '@/lib/train/loading'
+import { formatPace } from '@/lib/train/runner-rower'
+import { applyTimeOff, daysBetween } from '@/lib/train/time-off'
+import { num } from './program-text'
+import { shortDate } from './start-form.state'
+
+/** The words and numbers of the home screen and the program page. */
+
+type Drop = TrainHomeProgram['drops'][number]
+
+/** Counted in calendar days. A day after today (he flew west) reads as today. */
+export function lastDoneSentence(lastSessionOn: string | null, today: string): string {
+    if (lastSessionOn === null) return 'Not started yet.'
+    const days = daysBetween(lastSessionOn, today)
+    if (days <= 0) return 'Last done today.'
+    return days === 1 ? 'Last done yesterday.' : `Last done ${days} days ago.`
+}
+
+export const restartSentence = (days: number) =>
+    `You have not done this for ${days} days. Start over at 90% of your last weights?`
+
+const COUNTS = ['Zero', 'One', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven', 'Eight', 'Nine']
+
+/** The offer stays open after the third miss, so the count is the real one. */
+export const dropSentence = (d: Drop) =>
+    `${COUNTS[d.misses] ?? d.misses} ${d.misses === 1 ? 'miss' : 'misses'} in a row on ${d.name.toLowerCase()}. ` +
+    `Drop from ${num(d.from)} to ${num(d.to)} kg?`
+
+/** Names of hidden offers. They are kept in memory only, so loading the page shows them again. */
+export const restartKey = (enrolmentId: string) => `restart:${enrolmentId}`
+export const dropKey = (enrolmentId: string, d: Drop) => `drop:${enrolmentId}:${d.lift}:${d.from}`
+
+export function openProgramName(home: Pick<TrainHome, 'openEnrolmentId' | 'programs' | 'paused'>): string | null {
+    return [...home.programs, ...home.paused].find(p => p.enrolmentId === home.openEnrolmentId)?.name ?? null
+}
+
+const STATUS: Record<string, string> = { active: 'Active', paused: 'Paused', stopped: 'Stopped', finished: 'Finished' }
+export const statusLabel = (status: string) => STATUS[status] ?? status
+/** Whether a program can still be trained, paused or stopped. */
+export const isLive = (status: string) => status === 'active' || status === 'paused'
+
+/** 2026-10-12 -> "12 Oct", with the year when it is not this one. */
+export function dayLabel(date: string, today: string): string {
+    if (!date) return ''
+    const year = date.slice(0, 4)
+    return year === today.slice(0, 4) ? shortDate(date) : `${shortDate(date)} ${year}`
+}
+
+/** Each lift's next top weight, or the target pace of each session in the cycle, as the home screen shows them. */
+export function currentNumbers(
+    { def, state, status, loading }: Pick<EnrolmentPage, 'def' | 'state' | 'status' | 'loading'>,
+    today: string,
+): { rows: { label: string; value: string }[]; note: string | null } {
+    const now = isLive(status) ? applyTimeOff(def, state, today) : { state, reason: null }
+    if (def.domain === 'rower') {
+        return {
+            note: now.reason,
+            rows: def.sessions.map(s => {
+                const pace = now.state.paces[s.key]
+                return { label: s.name, value: pace === undefined ? 'Not set yet' : `${formatPace(pace)} per 500 m` }
+            }),
+        }
+    }
+    return {
+        note: now.reason,
+        rows: Object.entries(def.lifts).map(([key, lift]) => ({
+            label: lift.name,
+            value: `${num(roundToLoadable(now.state.lifts[key].next, loading))} kg`,
+        })),
+    }
+}
+
+/** True of restartInputs: lifts reopen at 90%; a rower keeps only its entered rows, which time off before a logged session has slowed. */
+export const restartQuestion = (def: ProgramDefinition) =>
+    def.domain === 'rower'
+        ? 'Start over from the first session? Your targets are cleared. New ones come from the rows you entered at the start, with any slowing already applied for time off.'
+        : 'Start over at 90% of your last weights?'
+
+export const stopQuestion = (name: string) =>
+    `Stop ${name}? Its history stays. You can start it again from the catalogue.`

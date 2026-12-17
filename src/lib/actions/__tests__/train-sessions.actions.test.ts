@@ -907,10 +907,10 @@ describe('getTrainHome', () => {
         expect(fake.rpcCalls).toEqual([])
     })
 
-    it('shows the open session', async () => {
+    it('shows the open session and the program it belongs to', async () => {
         setup()
-        const id = await begin()
-        expect(ok(await getTrainHome(MON)).openWorkoutId).toBe(id)
+        const id = await beginRow()
+        expect(ok(await getTrainHome(MON))).toMatchObject({ openWorkoutId: id, openEnrolmentId: 'e2' })
     })
 
     it('slows the rower for time off on screen only', async () => {
@@ -929,12 +929,12 @@ describe('getTrainHome', () => {
         setup({ program_enrolments: [enrolment({ state })] })
         const [p] = ok(await getTrainHome(MON)).programs
         expect(p.restart).toEqual({ days: 24 })
-        expect(p.drops).toEqual([{ lift: 'bench', name: 'Bench Press', from: 75, to: 60 }])
+        expect(p.drops).toEqual([{ lift: 'bench', name: 'Bench Press', from: 75, to: 60, misses: 3 }])
     })
 
     it('says when settings were never saved', async () => {
         setup({ train_settings: [], program_enrolments: [], profiles: [{ id: 'u1', available_days: 3 }] })
-        expect(ok(await getTrainHome(MON))).toEqual({ openWorkoutId: null, settingsSaved: false, programs: [], paused: [] })
+        expect(ok(await getTrainHome(MON))).toEqual({ openWorkoutId: null, openEnrolmentId: null, settingsSaved: false, programs: [], paused: [] })
     })
 
     it.each(['program_enrolments', 'workouts', 'train_settings'])('a failed read of %s is an error, not an empty page', async table => {
@@ -971,6 +971,7 @@ describe('getEnrolmentPage', () => {
         const page = ok(await getEnrolmentPage('e1'))
         expect(page.def.key).toBe('madcow-5x5')
         expect(page.status).toBe('active')
+        expect(page.loading).toEqual(loading)
         expect(page.state).toEqual(find('program_enrolments', 'e1').state)
         expect(page.history).toEqual([
             { workoutId: second, date: '2026-12-16', name: 'B, light', variant: 'full', reasons: session(second).reasons },

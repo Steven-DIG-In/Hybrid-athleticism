@@ -17,7 +17,7 @@ function utcDay(date: string): number {
 }
 
 /** Whole days from `from` to `to`, counted in UTC so clock changes cannot shift a day. */
-function daysBetween(from: string, to: string): number {
+export function daysBetween(from: string, to: string): number {
   return Math.round((utcDay(to) - utcDay(from)) / DAY_MS)
 }
 

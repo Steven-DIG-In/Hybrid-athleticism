@@ -27,9 +27,11 @@ export function suggestRestSeconds(targetReps: number | null, targetRir: number 
 interface RestTimerProps {
     suggestedSeconds: number
     onDismiss: () => void
+    /** A bar above the bottom navigation instead of a full screen, so the sets stay in view. */
+    compact?: boolean
 }
 
-export function RestTimer({ suggestedSeconds, onDismiss }: RestTimerProps) {
+export function RestTimer({ suggestedSeconds, onDismiss, compact = false }: RestTimerProps) {
     const [remaining, setRemaining] = useState(suggestedSeconds)
     const [isRunning, setIsRunning] = useState(true)
     const intervalRef = useRef<ReturnType<typeof setInterval> | null>(null)
@@ -78,6 +80,38 @@ export function RestTimer({ suggestedSeconds, onDismiss }: RestTimerProps) {
         : progress > 0.2
             ? "stroke-yellow-400"
             : "stroke-red-400"
+
+    if (compact) {
+        const button = "w-11 h-11 flex items-center justify-center border border-[#333333] text-neutral-300 hover:text-white"
+        return (
+            <div
+                role="group"
+                aria-label="Rest timer"
+                className="fixed bottom-16 left-0 right-0 z-40 border-t border-[#222222] bg-[#0a0a0a]"
+            >
+                <div className="max-w-lg mx-auto h-16 px-4 flex items-center gap-2">
+                    <span className="text-xs font-mono uppercase tracking-wider text-neutral-400">Rest</span>
+                    <span role="timer" className={`flex-1 text-2xl font-space-grotesk font-bold tabular-nums ${timerColor}`}>
+                        {remaining === 0 ? "Go" : timeStr}
+                    </span>
+                    <button type="button" onClick={reset} aria-label="Restart rest timer" className={button}>
+                        <RotateCcw className="w-5 h-5" />
+                    </button>
+                    <button
+                        type="button"
+                        onClick={togglePause}
+                        aria-label={isRunning ? "Pause rest timer" : "Resume rest timer"}
+                        className={button}
+                    >
+                        {isRunning ? <Pause className="w-5 h-5" /> : <Play className="w-5 h-5" />}
+                    </button>
+                    <button type="button" onClick={onDismiss} aria-label="Close rest timer" className={button}>
+                        <X className="w-5 h-5" />
+                    </button>
+                </div>
+            </div>
+        )
+    }
 
     return (
         <motion.div

@@ -81,6 +81,17 @@ async function openWorkoutId(ctx: Ctx): Promise<string | null> {
     return data?.id ?? null
 }
 
+async function enrolmentOf(ctx: Ctx, workoutId: string): Promise<string | null> {
+    const { data, error } = await ctx.supabase
+        .from('program_sessions')
+        .select('enrolment_id')
+        .eq('workout_id', workoutId)
+        .eq('user_id', ctx.userId)
+        .maybeSingle()
+    if (error) throw new Error(error.message)
+    return data?.enrolment_id ?? null
+}
+
 type LoadedSession = {
     row: {
         id: string
@@ -155,6 +166,7 @@ export async function getTrainHome(today: string): Promise<ActionResult<TrainHom
             loadEnrolments(ctx),
             openWorkoutId(ctx),
         ])
+        const openEnrolmentId = open ? await enrolmentOf(ctx, open) : null
         const loading = loadingFrom(settings)
         const withStatus = (status: string) => {
             const known = withDefinitions(rows.filter(r => r.status === status))
@@ -182,11 +194,12 @@ export async function getTrainHome(today: string): Promise<ActionResult<TrainHom
                     name: def.lifts[d.lift].name,
                     from: roundToLoadable(d.from, loading),
                     to: roundToLoadable(d.to, loading),
+                    misses: stored.lifts[d.lift].misses,
                 })),
             }
         })
         const paused = withStatus('paused').map(({ row, def }) => ({ enrolmentId: row.id, name: def.name }))
-        return { success: true, data: { openWorkoutId: open, settingsSaved: saved, programs, paused } }
+        return { success: true, data: { openWorkoutId: open, openEnrolmentId, settingsSaved: saved, programs, paused } }
     })
 }
 
@@ -624,7 +637,7 @@ export async function getEnrolmentPage(id: string): Promise<ActionResult<Enrolme
         const def = enrolment && getProgram(enrolment.program_key, enrolment.program_version)
         if (!enrolment || !def) return dbFail('enrolment not found')
 
-        const [sessions, bests] = await Promise.all([
+        const [sessions, bests, { settings }] = await Promise.all([
             ctx.supabase
                 .from('program_sessions')
                 .select('workout_id, variant, prescription, reasons, workouts!inner(completed_date)')
@@ -634,6 +647,7 @@ export async function getEnrolmentPage(id: string): Promise<ActionResult<Enrolme
                 .order('finished_at', { ascending: false })
                 .limit(HISTORY_LIMIT),
             def.domain === 'rower' ? rowBests(ctx, id, def) : liftBests(ctx, id, def),
+            loadSettings(ctx),
         ])
         if (sessions.error) throw new Error(sessions.error.message)
 
@@ -642,6 +656,7 @@ export async function getEnrolmentPage(id: string): Promise<ActionResult<Enrolme
             data: {
                 def,
                 state: programStateSchema.parse(enrolment.state),
+                loading: loadingFrom(settings),
                 status: enrolment.status,
                 history: (sessions.data ?? []).map(s => ({
                     workoutId: s.workout_id,

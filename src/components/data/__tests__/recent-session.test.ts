@@ -10,6 +10,10 @@ describe('recentSessionHref', () => {
         expect(recentSessionHref({ id: 'abc', source: 'programmed' })).toBeNull()
     })
 
+    it('links a Train session to its own screen', () => {
+        expect(recentSessionHref({ id: 'abc', source: 'train' })).toBe('/train/session/abc')
+    })
+
     it('fails closed on anything else', () => {
         expect(recentSessionHref({ id: 'abc', source: '' })).toBeNull()
     })

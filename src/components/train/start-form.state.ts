@@ -50,7 +50,7 @@ export function parseTime(raw: string): number | null {
 }
 
 const LIFT_ERROR = 'Enter a number of kilograms, like 62.5.'
-const METRES_ERROR = 'Enter the distance in metres, like 10000.'
+export const METRES_ERROR = 'Enter the distance in metres, like 10000.'
 const TIME_ERROR = 'Enter the time as m:ss.t, like 41:16.9, or h:mm:ss.'
 
 /**
@@ -113,7 +113,7 @@ export function initialFields(def: ProgramDefinition, bests: Record<string, Best
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
 
 /** 2026-10-12 -> "12 Oct". */
-function shortDate(date: string): string {
+export function shortDate(date: string): string {
     const [, month, day] = date.split('-').map(Number)
     return `${day} ${MONTHS[month - 1]}`
 }
