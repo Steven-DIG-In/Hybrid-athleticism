@@ -1,0 +1,189 @@
+"use client"
+
+import { useMemo, useRef, useState } from "react"
+import { useRouter } from "next/navigation"
+import { Button } from "@/components/ui/button"
+import { Input } from "@/components/ui/input"
+import { callAction, localDateString } from "@/components/workout/blank-session.state"
+import { enrol, type ProgramStart } from "@/lib/actions/train-programs.actions"
+import type { Loading } from "@/lib/train/loading"
+import { PrescriptionView } from "./PrescriptionView"
+import { loadErrorSentence } from "./program-text"
+import {
+    bestHint,
+    initialFields,
+    liftField,
+    liftLabel,
+    MAX_ROWS,
+    oldBlockSentence,
+    previewFirstSession,
+    readStartForm,
+    replaceSentence,
+    ROWER_EXPLANATION,
+    rowField,
+    type StartFields,
+} from "./start-form.state"
+
+const LABEL = "block text-sm font-inter text-neutral-200"
+const HINT = "text-xs font-inter text-neutral-400"
+const ERROR = "text-sm font-inter text-red-400"
+
+export function StartForm({ start, loading }: { start: ProgramStart; loading: Loading }) {
+    const { def, bests, replaces, oldBlock } = start
+    const router = useRouter()
+    const [fields, setFields] = useState<StartFields>(() => initialFields(def, bests))
+    const [closeBlock, setCloseBlock] = useState(true)
+    const [tried, setTried] = useState(false)
+    const [saving, setSaving] = useState(false)
+    const [error, setError] = useState<string | null>(null)
+    const [blockError, setBlockError] = useState<string | null>(null)
+    const inFlight = useRef(false)
+
+    const read = useMemo(() => readStartForm(def, fields), [def, fields])
+    const preview = useMemo(
+        () => (read.valid && read.inputs ? previewFirstSession(def, read.inputs, loading) : null),
+        [def, read, loading]
+    )
+    const shown = tried ? read.errors : {}
+    const describedBy = (field: string, hint?: string) =>
+        [shown[field] ? `${field}-error` : null, hint].filter(Boolean).join(" ") || undefined
+
+    const setLift = (key: string, value: string) =>
+        setFields(f => ({ ...f, lifts: { ...f.lifts, [key]: value } }))
+    const setRow = (i: number, part: "meters" | "time", value: string) =>
+        setFields(f => ({ ...f, rows: f.rows.map((r, j) => (j === i ? { ...r, [part]: value } : r)) }))
+
+    const submit = async () => {
+        if (inFlight.current) return
+        setTried(true)
+        if (!read.valid || !read.inputs) return
+        inFlight.current = true
+        setSaving(true)
+        setError(null)
+        const result = await callAction(() =>
+            enrol({
+                programKey: def.key,
+                inputs: read.inputs!,
+                startedOn: localDateString(),
+                replaceEnrolmentId: replaces?.enrolmentId ?? null,
+                closeBlockId: oldBlock && closeBlock ? oldBlock.id : null,
+            })
+        )
+        if (!result.success) {
+            // Everything typed stays; he can fix it or try again.
+            inFlight.current = false
+            setSaving(false)
+            setError(loadErrorSentence(result.error))
+            return
+        }
+        if (result.data.blockError) {
+            // The program is saved. Keep the button locked and let him go on.
+            setSaving(false)
+            setBlockError(result.data.blockError)
+            return
+        }
+        router.push("/train")
+    }
+
+    if (blockError) {
+        return (
+            <div role="alert" className="space-y-4">
+                <p className="text-sm font-inter text-neutral-200">{def.name} is started.</p>
+                <p className="text-sm font-inter text-red-400">{blockError}</p>
+                <Button onClick={() => router.push("/train")} className="w-full h-14">Go to Train</Button>
+            </div>
+        )
+    }
+
+    return (
+        <form onSubmit={e => { e.preventDefault(); void submit() }} noValidate className="space-y-6">
+            {replaces && <p className="text-sm font-inter text-amber-300">{replaceSentence(replaces)}</p>}
+
+            {Object.entries(def.lifts).map(([key, lift]) => {
+                const id = `lift-${key}`
+                const field = liftField(key)
+                return (
+                    <div key={key} className="space-y-1.5">
+                        <label htmlFor={id} className={LABEL}>{liftLabel(lift.name)}</label>
+                        <Input
+                            id={id}
+                            inputMode="decimal"
+                            value={fields.lifts[key] ?? ""}
+                            onChange={e => setLift(key, e.target.value)}
+                            aria-invalid={shown[field] ? true : undefined}
+                            aria-describedby={describedBy(field, `${id}-hint`)}
+                        />
+                        <p id={`${id}-hint`} className={HINT}>{bestHint(bests[key])}</p>
+                        {shown[field] && <p id={`${field}-error`} className={ERROR}>{shown[field]}</p>}
+                    </div>
+                )
+            })}
+
+            {def.domain === "rower" && (
+                <div className="space-y-4">
+                    <p className="text-sm font-inter text-neutral-300">{ROWER_EXPLANATION}</p>
+                    {fields.rows.map((row, i) => (
+                        <fieldset key={i} className="space-y-3">
+                            <legend className="text-xs font-mono uppercase tracking-wider text-neutral-400">Row {i + 1}</legend>
+                            {(["meters", "time"] as const).map(part => {
+                                const field = rowField(i, part)
+                                const id = `row-${i}-${part}`
+                                return (
+                                    <div key={part} className="space-y-1.5">
+                                        <label htmlFor={id} className={LABEL}>
+                                            {part === "meters" ? `Row ${i + 1} distance (m)` : `Row ${i + 1} time (m:ss.t or h:mm:ss)`}
+                                        </label>
+                                        <Input
+                                            id={id}
+                                            inputMode={part === "meters" ? "numeric" : "text"}
+                                            value={row[part]}
+                                            onChange={e => setRow(i, part, e.target.value)}
+                                            aria-invalid={shown[field] ? true : undefined}
+                                            aria-describedby={describedBy(field)}
+                                        />
+                                        {shown[field] && <p id={`${field}-error`} className={ERROR}>{shown[field]}</p>}
+                                    </div>
+                                )
+                            })}
+                        </fieldset>
+                    ))}
+                    {fields.rows.length < MAX_ROWS && (
+                        <Button
+                            type="button"
+                            variant="outline"
+                            onClick={() => setFields(f => ({ ...f, rows: [...f.rows, { meters: "", time: "" }] }))}
+                            className="w-full"
+                        >
+                            Add another row
+                        </Button>
+                    )}
+                </div>
+            )}
+
+            {oldBlock && (
+                <label className="flex items-start gap-3 min-h-11 text-sm font-inter text-neutral-200">
+                    <input
+                        type="checkbox"
+                        checked={closeBlock}
+                        onChange={e => setCloseBlock(e.target.checked)}
+                        className="mt-0.5 h-6 w-6 shrink-0 accent-cyan-400"
+                    />
+                    <span>{oldBlockSentence(oldBlock)}</span>
+                </label>
+            )}
+
+            {preview && (
+                <section aria-label="First session" className="space-y-3 border border-[#222222] bg-[#0a0a0a] p-4">
+                    <h2 className="text-xs font-mono uppercase tracking-wider text-neutral-400">Your first session</h2>
+                    <PrescriptionView rx={preview} />
+                </section>
+            )}
+
+            {tried && read.formError && <p role="alert" className={ERROR}>{read.formError}</p>}
+            {error && <p role="alert" className={ERROR}>{error}</p>}
+            <Button type="submit" disabled={saving} className="w-full h-14">
+                {saving ? "Starting..." : `Start ${def.name}`}
+            </Button>
+        </form>
+    )
+}

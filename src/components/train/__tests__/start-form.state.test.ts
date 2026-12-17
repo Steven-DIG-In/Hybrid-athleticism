@@ -1,0 +1,202 @@
+import { describe, it, expect } from 'vitest'
+import { getProgram } from '@/lib/train/catalogue'
+import { validateInputs } from '@/lib/actions/train-programs.helpers'
+import {
+    buildInputs,
+    readStartForm,
+    previewFirstSession,
+    initialFields,
+    bestHint,
+    oldBlockSentence,
+    replaceSentence,
+    liftLabel,
+    parseDecimal,
+    parseTime,
+    parseMeters,
+    liftField,
+    rowField,
+    type StartFields,
+} from '../start-form.state'
+
+const madcow = () => getProgram('madcow-5x5')!
+const pete = () => getProgram('pete-plan')!
+const LOADING = { step: 2.5, min: 20 }
+
+const liftFields = (over: Record<string, string> = {}): StartFields => ({
+    lifts: { squat: '85', bench: '60', row: '60', press: '40', deadlift: '100', ...over },
+    rows: [],
+})
+
+describe('parsing', () => {
+    it('reads a comma as a decimal point', () => {
+        expect(parseDecimal('62,5')).toBe(62.5)
+        expect(parseDecimal(' 80 ')).toBe(80)
+    })
+    it('refuses blanks, words and negatives', () => {
+        for (const bad of ['', '  ', 'abc', '-5', '1.2.3', '8 0']) expect(parseDecimal(bad)).toBeNull()
+    })
+    it('reads m:ss.t and h:mm:ss times as seconds', () => {
+        expect(parseTime('41:16.9')).toBe(2476.9)
+        expect(parseTime('41:16,9')).toBe(2476.9)
+        expect(parseTime('1:05:30')).toBe(3930)
+        expect(parseTime('9:59')).toBe(599)
+    })
+    it('refuses times that are not times', () => {
+        for (const bad of ['', '41', '41:77', '1:75:00', 'x:10', '41:16.']) expect(parseTime(bad)).toBeNull()
+    })
+    it('reads metres, with or without a thousands comma', () => {
+        expect(parseMeters('10000')).toBe(10000)
+        expect(parseMeters('10,000')).toBe(10000)
+        expect(parseMeters('10.5')).toBeNull()
+        expect(parseMeters('')).toBeNull()
+    })
+})
+
+describe('buildInputs', () => {
+    it('turns 62,5 into 62.5', () => {
+        const out = buildInputs(liftFields({ bench: '62,5' }))
+        expect('inputs' in out && out.inputs.bests.bench).toBe(62.5)
+    })
+
+    it('gives a blank lift an error on that field and nowhere else', () => {
+        const out = buildInputs(liftFields({ squat: '' }))
+        expect('errors' in out).toBe(true)
+        if ('errors' in out) expect(Object.keys(out.errors)).toEqual([liftField('squat')])
+    })
+
+    it('gives one error per bad field', () => {
+        const out = buildInputs(liftFields({ squat: 'x', press: '' }))
+        if (!('errors' in out)) throw new Error('expected errors')
+        expect(Object.keys(out.errors).sort()).toEqual([liftField('press'), liftField('squat')])
+    })
+
+    it('reads a row of 10000 m and 41:16.9', () => {
+        const out = buildInputs({ lifts: {}, rows: [{ meters: '10000', time: '41:16.9' }] })
+        expect(out).toEqual({ inputs: { bests: {}, rowed: [{ meters: 10000, seconds: 2476.9 }] } })
+    })
+
+    it('errors on the field of a bad row, and ignores extra rows left blank', () => {
+        const out = buildInputs({
+            lifts: {},
+            rows: [
+                { meters: '5000', time: 'fast' },
+                { meters: '', time: '' },
+            ],
+        })
+        if (!('errors' in out)) throw new Error('expected errors')
+        expect(Object.keys(out.errors)).toEqual([rowField(0, 'time')])
+        const ok = buildInputs({
+            lifts: {},
+            rows: [
+                { meters: '5000', time: '20:00' },
+                { meters: '', time: '' },
+            ],
+        })
+        expect(ok).toEqual({ inputs: { bests: {}, rowed: [{ meters: 5000, seconds: 1200 }] } })
+    })
+
+    it('errors on a blank first row', () => {
+        const out = buildInputs({ lifts: {}, rows: [{ meters: '', time: '' }] })
+        if (!('errors' in out)) throw new Error('expected errors')
+        expect(Object.keys(out.errors).sort()).toEqual([rowField(0, 'meters'), rowField(0, 'time')])
+    })
+})
+
+describe('readStartForm', () => {
+    it('takes its limits from validateInputs, as a form-level sentence', () => {
+        const read = readStartForm(madcow(), liftFields({ squat: '5' }))
+        expect(read.inputs).not.toBeNull()
+        expect(read.formError).toBe(validateInputs(madcow(), read.inputs!))
+        expect(read.formError).toMatch(/Back Squat/)
+    })
+
+    it('is clean when everything is in range', () => {
+        const read = readStartForm(madcow(), liftFields())
+        expect(read).toMatchObject({ errors: {}, formError: null })
+        expect(read.inputs?.bests.squat).toBe(85)
+    })
+
+    it('holds no inputs while a field cannot be read', () => {
+        const read = readStartForm(madcow(), liftFields({ squat: '' }))
+        expect(read.inputs).toBeNull()
+        expect(read.formError).toBeNull()
+        expect(Object.keys(read.errors)).toEqual([liftField('squat')])
+    })
+
+    it('checks the rower rule of one row of 5 km or more', () => {
+        const read = readStartForm(pete(), { lifts: {}, rows: [{ meters: '2000', time: '8:00' }] })
+        expect(read.formError).toBe('Add at least one row of 5 km or longer.')
+    })
+})
+
+describe('previewFirstSession', () => {
+    it('shows a top set of 77.5 for a best squat of 85', () => {
+        const read = readStartForm(madcow(), liftFields())
+        const rx = previewFirstSession(madcow(), read.inputs!, LOADING)
+        const squat = rx.items.find((i) => i.kind === 'lift' && i.lift === 'squat')
+        if (!squat || squat.kind !== 'lift') throw new Error('no squat')
+        expect(squat.sets.find((s) => s.progresses)?.weight).toBe(77.5)
+    })
+
+    it('previews the first rower session with the target from the rows', () => {
+        const read = readStartForm(pete(), { lifts: {}, rows: [{ meters: '10000', time: '41:16.9' }] })
+        const rx = previewFirstSession(pete(), read.inputs!, LOADING)
+        const item = rx.items[0]
+        expect(item.kind === 'intervals' && item.targetPace).toBe(123.8)
+    })
+})
+
+describe('prefill and hints', () => {
+    const bests = {
+        squat: { weight: 80, older: null },
+        bench: { weight: null, older: { weight: 82.5, date: '2026-10-12' } },
+        row: { weight: null, older: null },
+        press: { weight: null, older: null },
+        deadlift: { weight: 100, older: null },
+    }
+
+    it('fills in only recent bests, never an older one', () => {
+        const f = initialFields(madcow(), bests)
+        expect(f.lifts).toEqual({ squat: '80', bench: '', row: '', press: '', deadlift: '100' })
+        expect(f.rows).toEqual([])
+    })
+
+    it('starts a rower with one empty row', () => {
+        expect(initialFields(pete(), {}).rows).toEqual([{ meters: '', time: '' }])
+    })
+
+    it('hints with the older best and its date', () => {
+        expect(bestHint(bests.bench)).toMatch(/^Best: 82\.5 kg on 12 Oct\./)
+    })
+
+    it('says when nothing is logged', () => {
+        expect(bestHint(bests.row)).toBe('Nothing logged in the last year. Enter your best guess.')
+    })
+
+    it('tells where a filled-in number came from', () => {
+        expect(bestHint(bests.squat)).toMatch(/last 28 days/)
+        expect(bestHint(undefined)).toBe('Nothing logged in the last year. Enter your best guess.')
+    })
+
+    it('labels a lift as the brief words it', () => {
+        expect(liftLabel('Back Squat')).toBe('Back Squat: most you can lift for 5 reps (kg)')
+    })
+})
+
+describe('sentences', () => {
+    it('words the old block, in the singular and the plural, and without the last sentence for none', () => {
+        expect(oldBlockSentence({ id: 'x', name: 'HYPERTROPHY Block 7', unlogged: 36 })).toBe(
+            'Close "HYPERTROPHY Block 7". Your history stays. Its 36 unlogged sessions will be marked as missed.'
+        )
+        expect(oldBlockSentence({ id: 'x', name: 'B', unlogged: 1 })).toBe(
+            'Close "B". Your history stays. Its 1 unlogged session will be marked as missed.'
+        )
+        expect(oldBlockSentence({ id: 'x', name: 'B', unlogged: 0 })).toBe('Close "B". Your history stays.')
+    })
+
+    it('says which program is replaced', () => {
+        expect(replaceSentence({ enrolmentId: 'e', name: 'Madcow 5x5' })).toBe(
+            'This stops Madcow 5x5. Its history stays.'
+        )
+    })
+})

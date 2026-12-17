@@ -1,0 +1,159 @@
+import type { Domain, Level, PrescribedItem, ProgramDefinition, RampSet, SessionDef, Slot } from '@/lib/train/format'
+import type { Recommendation } from '@/lib/train/coaches'
+import { formatPace } from '@/lib/train/runner-rower'
+import { NO_CONNECTION } from '@/components/workout/blank-session.state'
+
+/**
+ * The words on the Train screens, written from a program's own definition so that any future
+ * program reads correctly, not just the first two. Kept out of the .tsx so Vitest can run it.
+ */
+
+export const LEVEL_LABELS: Record<Level, string> = {
+    beginner: 'Beginner',
+    intermediate: 'Intermediate',
+    advanced: 'Advanced',
+}
+
+export const DOMAIN_LABELS: Record<Domain, string> = { strength: 'Strength', rower: 'Rower' }
+
+const VERDICT_LABELS: Record<Recommendation['verdict'], string> = {
+    recommended: 'Recommended',
+    fits: 'Also fits',
+    'not-now': 'Not a fit right now',
+}
+export const verdictLabel = (verdict: Recommendation['verdict']) => VERDICT_LABELS[verdict]
+
+export function daysLabel(p: { coreDaysPerWeek: number; maxDaysPerWeek: number }): string {
+    if (p.coreDaysPerWeek === p.maxDaysPerWeek) {
+        return `${p.coreDaysPerWeek} ${p.coreDaysPerWeek === 1 ? 'day' : 'days'} a week`
+    }
+    return `${p.coreDaysPerWeek} to ${p.maxDaysPerWeek} days a week`
+}
+
+export const minutesLabel = (minutes: number) => `About ${minutes} minutes`
+
+/** A dropped connection arrives as "No connection"; a screen shows a sentence. */
+export function loadErrorSentence(error: string): string {
+    return error === NO_CONNECTION
+        ? 'Could not reach the server. Check your connection and try again.'
+        : error
+}
+
+/** Where to go after saving settings: only inside Train, so a link cannot send him elsewhere. */
+export function safeReturnTo(raw: string | string[] | undefined): string {
+    if (typeof raw !== 'string') return '/train'
+    if (raw === '/train') return raw
+    return raw.startsWith('/train/') && !raw.startsWith('//') ? raw : '/train'
+}
+
+/** 12.5 -> "12.5", 77.50 -> "77.5": no trailing zeros. */
+const num = (n: number) => String(Number(n.toFixed(2)))
+const metres = (m: number) => `${m.toLocaleString('en-US')} m`
+const km = (m: number) => num(m / 1000)
+
+/** 210 -> "3:30". */
+export function formatRest(sec: number): string {
+    const total = Math.round(sec)
+    return `${Math.floor(total / 60)}:${String(total % 60).padStart(2, '0')}`
+}
+
+type Rep = { meters: number; restSec: number }
+
+/**
+ * One line per run of equal pieces: "8 × 500 m, 3:30 rest". The rest after the last piece never
+ * happens, so it is ignored when matching and never printed. Unequal pieces (a pyramid) stay in order.
+ */
+export function describeIntervals(reps: Rep[]): string[] {
+    const groups: { meters: number; restSec: number; count: number }[] = []
+    reps.forEach((rep, i) => {
+        const isLast = i === reps.length - 1
+        const prev = groups[groups.length - 1]
+        const sameAsPrev = prev && prev.meters === rep.meters && (isLast || prev.restSec === rep.restSec)
+        if (sameAsPrev) prev.count += 1
+        else groups.push({ meters: rep.meters, restSec: isLast ? 0 : rep.restSec, count: 1 })
+    })
+    return groups.map((g) => {
+        const piece = g.count > 1 ? `${g.count} \u00d7 ${metres(g.meters)}` : metres(g.meters)
+        return g.restSec > 0 ? `${piece}, ${formatRest(g.restSec)} rest` : piece
+    })
+}
+
+type DistanceLike = { minMeters: number; maxMeters: number | null; strokeRate: [number, number] | null }
+
+/** "5 to 10 km" or "5 km or more", then the stroke rate if there is one. */
+function distanceLines(d: DistanceLike): string[] {
+    const range =
+        d.maxMeters === null
+            ? `${km(d.minMeters)} km or more`
+            : d.maxMeters === d.minMeters
+              ? `${km(d.minMeters)} km`
+              : `${km(d.minMeters)} to ${km(d.maxMeters)} km`
+    return d.strokeRate ? [range, `${d.strokeRate[0]} to ${d.strokeRate[1]} strokes a minute`] : [range]
+}
+
+export function describeDistance(slot: DistanceLike & { note: string }): string[] {
+    return [...distanceLines(slot), ...(slot.note ? [slot.note] : [])]
+}
+
+const pct = (fraction: number) => `${num(fraction * 100)}%`
+const basisOf = (set: RampSet) => (set.of === 'next' ? "this week's weight" : "last week's weight")
+
+export type TextBlock = { title: string | null; lines: string[] }
+export type SessionText = { key: string; name: string; hard: boolean; blocks: TextBlock[] }
+
+function describeRamp(def: ProgramDefinition, slot: Extract<Slot, { kind: 'ramp' }>): TextBlock {
+    const sets = slot.sets
+    const reps = new Set(sets.map((s) => s.reps))
+    const count = reps.size === 1 ? `${sets.length} sets of ${sets[0].reps}` : `${sets.length} sets`
+    const top = sets.reduce((best, s) => (s.fraction > best.fraction ? s : best), sets[0])
+    const mixed = new Set(sets.map((s) => s.of)).size > 1
+    return {
+        title: `${def.lifts[slot.lift].name}: ${count}, ramping up to ${basisOf(top)}`,
+        lines: sets.map(
+            (s) =>
+                `${pct(s.fraction)} × ${s.reps}` +
+                (mixed ? ` of ${basisOf(s)}` : '') +
+                (s.progresses ? ' (the set that moves you up)' : '')
+        ),
+    }
+}
+
+export function describeSession(def: ProgramDefinition, session: SessionDef): SessionText {
+    const blocks = session.slots.map((slot): TextBlock => {
+        if (slot.kind === 'ramp') return describeRamp(def, slot)
+        if (slot.kind === 'intervals') return { title: null, lines: describeIntervals(slot.reps) }
+        return { title: null, lines: describeDistance(slot) }
+    })
+    return { key: session.key, name: session.name, hard: session.hard, blocks }
+}
+
+export type PrescribedText = { title: string; lines: string[]; why: string }
+
+/** A prescription item as sets, weights, rests and target; the `why` line stays separate. */
+export function describePrescribed(item: PrescribedItem): PrescribedText {
+    switch (item.kind) {
+        case 'lift':
+            return {
+                title: item.exerciseName,
+                lines: item.sets.map((s) => `${num(s.weight)} kg × ${s.reps}${s.progresses ? ' (top set)' : ''}`),
+                why: item.why,
+            }
+        case 'intervals':
+            return {
+                title: 'Intervals',
+                lines: [...describeIntervals(item.reps), `Target: ${formatPace(item.targetPace)} per 500 m`],
+                why: item.why,
+            }
+        case 'distance':
+            return {
+                title: 'Distance',
+                lines: [
+                    ...distanceLines(item),
+                    ...(item.noFasterThan !== null ? [`No faster than ${formatPace(item.noFasterThan)} per 500 m`] : []),
+                ],
+                why: item.why,
+            }
+        case 'easy':
+            return { title: 'Easy row', lines: [`${item.minutes} minutes, easy`], why: item.why }
+    }
+}

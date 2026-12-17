@@ -1,0 +1,143 @@
+import type { Loading } from '@/lib/train/loading'
+import type { Prescription, ProgramDefinition, RowedPiece, StartInputs } from '@/lib/train/format'
+import { prescribe, start } from '@/lib/train/runner'
+import { validateInputs, type BestGuess } from '@/lib/actions/train-programs.helpers'
+import type { ProgramStart } from '@/lib/actions/train-programs.actions'
+
+/**
+ * State and parsing for the start form, kept out of the .tsx so Vitest can run it.
+ * Everything typed is text until it passes through here.
+ */
+
+export type StartFields = {
+    lifts: Record<string, string>
+    rows: { meters: string; time: string }[]
+}
+
+export const MAX_ROWS = 3
+export const liftField = (key: string) => `lift:${key}`
+export const rowField = (index: number, part: 'meters' | 'time') => `row:${index}:${part}`
+
+/** "62,5" and "62.5" both give 62.5. Blank, words and negatives give null. */
+export function parseDecimal(raw: string): number | null {
+    const text = raw.trim().replace(',', '.')
+    if (!/^\d+(\.\d+)?$/.test(text)) return null
+    return Number(text)
+}
+
+/** "10000" or "10,000". A decimal point is not a distance. */
+export function parseMeters(raw: string): number | null {
+    const text = raw.trim()
+    if (!/^(\d+|\d{1,3}(,\d{3})+)$/.test(text)) return null
+    return Number(text.replace(/,/g, ''))
+}
+
+/** "m:ss.t" or "h:mm:ss" (a comma may stand for the point) to seconds, to 0.1. */
+export function parseTime(raw: string): number | null {
+    const parts = raw.trim().split(':')
+    if (parts.length < 2 || parts.length > 3) return null
+    const seconds = parts[parts.length - 1].replace(',', '.')
+    if (!/^[0-5]\d(\.\d+)?$/.test(seconds)) return null
+    const minutes = parts[parts.length - 2]
+    const hours = parts.length === 3 ? parts[0] : '0'
+    if (!/^\d{1,3}$/.test(minutes) || !/^\d{1,2}$/.test(hours)) return null
+    if (parts.length === 3 && !/^[0-5]\d$/.test(minutes)) return null
+    const total = Number(hours) * 3600 + Number(minutes) * 60 + Number(seconds)
+    return Math.round(total * 10) / 10
+}
+
+const LIFT_ERROR = 'Enter a number of kilograms, like 62.5.'
+const METRES_ERROR = 'Enter the distance in metres, like 10000.'
+const TIME_ERROR = 'Enter the time as m:ss.t, like 41:16.9, or h:mm:ss.'
+
+/**
+ * Reads the typed fields. It only parses: one error per field, keyed by field name. The ranges
+ * are checked by validateInputs (see readStartForm), so the limits live in one place.
+ */
+export function buildInputs(fields: StartFields): { inputs: StartInputs } | { errors: Record<string, string> } {
+    const errors: Record<string, string> = {}
+    const bests: Record<string, number> = {}
+    for (const [key, text] of Object.entries(fields.lifts)) {
+        const value = parseDecimal(text)
+        if (value === null) errors[liftField(key)] = LIFT_ERROR
+        else bests[key] = value
+    }
+
+    const rowed: RowedPiece[] = []
+    fields.rows.forEach((row, i) => {
+        // Extra rows left empty are ignored; the first one is always needed.
+        if (i > 0 && row.meters.trim() === '' && row.time.trim() === '') return
+        const meters = parseMeters(row.meters)
+        const seconds = parseTime(row.time)
+        if (meters === null) errors[rowField(i, 'meters')] = METRES_ERROR
+        if (seconds === null) errors[rowField(i, 'time')] = TIME_ERROR
+        if (meters !== null && seconds !== null) rowed.push({ meters, seconds })
+    })
+
+    return Object.keys(errors).length > 0 ? { errors } : { inputs: { bests, rowed } }
+}
+
+export type StartRead = {
+    /** Set once every field parses; the ranges may still be wrong (see formError). */
+    inputs: StartInputs | null
+    errors: Record<string, string>
+    /** The first range problem found by validateInputs, or null. */
+    formError: string | null
+    /** Parsed and in range: safe to preview and to save. */
+    valid: boolean
+}
+
+export function readStartForm(def: ProgramDefinition, fields: StartFields): StartRead {
+    const built = buildInputs(fields)
+    if ('errors' in built) return { inputs: null, errors: built.errors, formError: null, valid: false }
+    const formError = validateInputs(def, built.inputs)
+    return { inputs: built.inputs, errors: {}, formError, valid: formError === null }
+}
+
+/** The first session, worked out on the phone. A preview only: the server works it out again. */
+export function previewFirstSession(def: ProgramDefinition, inputs: StartInputs, loading: Loading): Prescription {
+    return prescribe(def, start(def, inputs), { variant: 'full', loading })
+}
+
+/** Only a best from the last 28 days is filled in. An older one is a hint, never a value. */
+export function initialFields(def: ProgramDefinition, bests: Record<string, BestGuess>): StartFields {
+    const lifts = Object.fromEntries(
+        Object.keys(def.lifts).map((key) => [key, bests[key]?.weight != null ? String(bests[key].weight) : ''])
+    )
+    return { lifts, rows: def.domain === 'rower' ? [{ meters: '', time: '' }] : [] }
+}
+
+const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
+
+/** 2026-10-12 -> "12 Oct". */
+function shortDate(date: string): string {
+    const [, month, day] = date.split('-').map(Number)
+    return `${day} ${MONTHS[month - 1]}`
+}
+
+export const NOTHING_LOGGED = 'Nothing logged in the last year. Enter your best guess.'
+
+export function bestHint(guess: BestGuess | undefined): string {
+    if (guess?.weight != null) {
+        return 'Estimated from what you logged in the last 28 days. Change it if it looks wrong.'
+    }
+    if (guess?.older) {
+        return `Best: ${guess.older.weight} kg on ${shortDate(guess.older.date)}. That is over 28 days ago, so check it still holds.`
+    }
+    return NOTHING_LOGGED
+}
+
+export const liftLabel = (name: string) => `${name}: most you can lift for 5 reps (kg)`
+
+export function oldBlockSentence(block: NonNullable<ProgramStart['oldBlock']>): string {
+    const head = `Close "${block.name}". Your history stays.`
+    if (block.unlogged === 0) return head
+    const sessions = block.unlogged === 1 ? '1 unlogged session' : `${block.unlogged} unlogged sessions`
+    return `${head} Its ${sessions} will be marked as missed.`
+}
+
+export const replaceSentence = (replaces: NonNullable<ProgramStart['replaces']>) =>
+    `This stops ${replaces.name}. Its history stays.`
+
+export const ROWER_EXPLANATION =
+    'These set your first target pace. We need one recent row of 5 km or longer. A longer one, such as 10 km, helps set the target for the long interval sessions.'
