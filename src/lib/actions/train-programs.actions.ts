@@ -29,94 +29,33 @@ import { closeMesocycle } from './block-retrospective.actions'
 import {
     DOMAINS,
     RESTART_FRACTION,
+    UNIQUE_VIOLATION,
     addDays,
     bestFiveRep,
-    defaultSettings,
+    dbFail,
+    fail,
     friendlyTrainError,
+    hasOpenSession,
     historyFrom,
     isRealDate,
-    settingsFromRow,
+    loadEnrolment,
+    loadEnrolments,
+    loadSettings,
+    runSignedIn,
     validateInputs,
     validateSettings,
+    withDefinitions,
     type BestGuess,
+    type Ctx,
+    type EnrolmentRow,
     type TrainSettings,
 } from './train-programs.helpers'
-
-type Supabase = Awaited<ReturnType<typeof createClient>>
-type Ctx = { supabase: Supabase; userId: string }
 
 const NOT_FOUND = 'That program was not found.'
 const ENDED = 'That program has ended. Start it again from the catalogue.'
 const CHANGED = friendlyTrainError('enrolment changed')
-const SAVE_FAILED = 'Could not save. Try again.'
-const UNIQUE_VIOLATION = '23505'
 
-/** Signs the user in, runs the action, and turns anything thrown into a plain sentence. */
-async function run<T>(action: (ctx: Ctx) => Promise<ActionResult<T>>): Promise<ActionResult<T>> {
-    try {
-        const supabase = await createClient()
-        const { data: { user }, error } = await supabase.auth.getUser()
-        if (error || !user) return { success: false, error: 'Not authenticated' }
-        return await action({ supabase, userId: user.id })
-    } catch (e) {
-        console.error('Train action failed:', e)
-        return { success: false, error: SAVE_FAILED }
-    }
-}
-
-const fail = (error: string): { success: false; error: string } => ({ success: false, error })
-const dbFail = (message: string) => fail(friendlyTrainError(message))
-
-async function loadSettings(ctx: Ctx): Promise<{ settings: TrainSettings; saved: boolean }> {
-    const { data: saved, error } = await ctx.supabase
-        .from('train_settings')
-        .select('days_per_week, levels, weight_step_kg')
-        .eq('user_id', ctx.userId)
-        .maybeSingle()
-    if (error) throw new Error(error.message)
-    if (saved) return { settings: settingsFromRow(saved), saved: true }
-
-    const { data: profile, error: profileError } = await ctx.supabase
-        .from('profiles')
-        .select('available_days')
-        .eq('id', ctx.userId)
-        .maybeSingle()
-    if (profileError) throw new Error(profileError.message)
-    return { settings: defaultSettings(profile?.available_days ?? null), saved: false }
-}
-
-type EnrolmentRow = {
-    id: string
-    program_key: string
-    program_version: number
-    domain: string
-    status: string
-    state: unknown
-    revision: number
-    created_at: string
-}
-const ENROLMENT_COLUMNS = 'id, program_key, program_version, domain, status, state, revision, created_at'
-
-async function loadEnrolments(ctx: Ctx): Promise<EnrolmentRow[]> {
-    const { data, error } = await ctx.supabase
-        .from('program_enrolments')
-        .select(ENROLMENT_COLUMNS)
-        .eq('user_id', ctx.userId)
-    if (error) throw new Error(error.message)
-    return (data ?? []) as EnrolmentRow[]
-}
-
-/** Enrolments whose definition still exists. One that does not is reported and left out. */
-function withDefinitions(rows: EnrolmentRow[]): { row: EnrolmentRow; def: ProgramDefinition }[] {
-    return rows.flatMap(row => {
-        const def = getProgram(row.program_key, row.program_version)
-        if (!def) {
-            console.error(`Train: enrolment ${row.id} has no program definition (${row.program_key} v${row.program_version})`)
-            return []
-        }
-        return [{ row, def }]
-    })
-}
+const run = <T>(action: (ctx: Ctx) => Promise<ActionResult<T>>) => runSignedIn(createClient, action)
 
 /** The newest enrolment of each program (by created_at, later row wins a tie). */
 function latestPerProgram<T extends { row: EnrolmentRow }>(items: T[]): T[] {
@@ -136,29 +75,6 @@ function replaceable(items: { row: EnrolmentRow; def: ProgramDefinition }[], dom
         inDomain.find(i => i.row.status === 'paused') ??
         null
     )
-}
-
-async function hasOpenSession(ctx: Ctx, enrolmentId: string): Promise<boolean> {
-    const { data, error } = await ctx.supabase
-        .from('program_sessions')
-        .select('id')
-        .eq('enrolment_id', enrolmentId)
-        .eq('user_id', ctx.userId)
-        .is('finished_at', null)
-        .limit(1)
-    if (error) throw new Error(error.message)
-    return (data ?? []).length > 0
-}
-
-async function loadEnrolment(ctx: Ctx, id: string): Promise<EnrolmentRow | null> {
-    const { data, error } = await ctx.supabase
-        .from('program_enrolments')
-        .select(ENROLMENT_COLUMNS)
-        .eq('id', id)
-        .eq('user_id', ctx.userId)
-        .maybeSingle()
-    if (error) throw new Error(error.message)
-    return (data as EnrolmentRow | null) ?? null
 }
 
 /** Writes filtered on the revision that was read. Zero rows means someone else got there first. */

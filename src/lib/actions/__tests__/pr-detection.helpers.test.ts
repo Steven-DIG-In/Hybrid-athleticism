@@ -40,4 +40,33 @@ describe('isWeightPR', () => {
         expect(logged).toHaveBeenCalledOnce()
         logged.mockRestore()
     })
+
+    describe('leaving a set out', () => {
+        const at = (id: string, weight: number, logged_at: string, over: Record<string, unknown> = {}) =>
+            prior(weight, { id, logged_at, actual_reps: 5, ...over })
+        const pr = (rows: Record<string, unknown>[], weight: number, ...rest: [string?, string?]) => {
+            const fake = createFakeSupabase({ tables: { exercise_sets: rows } })
+            return isWeightPR(fake.client as never, 'u1', 'Back Squat', weight, ...rest)
+        }
+
+        it('does not compare a set with itself', async () => {
+            const rows = [at('a', 100, '2026-12-01T10:00:00Z'), at('b', 90, '2026-11-01T10:00:00Z')]
+            expect(await pr(rows, 100)).toBe(false)
+            expect(await pr(rows, 100, 'a')).toBe(true)
+            expect(await pr(rows, 90, 'a')).toBe(false)
+        })
+
+        it('does not let a weight that never moved stand as the best', async () => {
+            const rows = [at('a', 100, '2026-12-01T10:00:00Z', { actual_reps: 0 })]
+            expect(await pr(rows, 100, 'b')).toBe(true)
+            // The older callers pass no set and keep the comparison they always had.
+            expect(await pr(rows, 100)).toBe(false)
+        })
+
+        it('can compare only with what was logged by a given time', async () => {
+            const rows = [at('a', 80, '2026-12-01T10:00:00Z'), at('later', 120, '2026-12-01T10:20:00Z')]
+            expect(await pr(rows, 100, 'mine', '2026-12-01T10:10:00Z')).toBe(true)
+            expect(await pr(rows, 100, 'mine')).toBe(false)
+        })
+    })
 })

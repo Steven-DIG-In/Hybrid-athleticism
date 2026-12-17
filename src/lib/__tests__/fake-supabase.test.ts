@@ -76,6 +76,15 @@ describe('createFakeSupabase ORDER BY NULL placement', () => {
         expect(await ordered({ ascending: true, nullsFirst: true })).toEqual(['none', 'low', 'high'])
         expect(await ordered({ ascending: false, nullsFirst: false })).toEqual(['high', 'low', 'none'])
     })
+
+    it('uses a second order only to break ties in the first', async () => {
+        const { client } = createFakeSupabase({
+            tables: { t: [{ id: 'a', n: 1, m: 9 }, { id: 'b', n: 2, m: 1 }, { id: 'c', n: 2, m: 5 }] },
+        })
+        const res = (await client.from('t').select('id')
+            .order('n', { ascending: false }).order('m', { ascending: false })) as { data: Array<{ id: string }> }
+        expect(res.data.map(r => r.id)).toEqual(['c', 'b', 'a'])
+    })
 })
 
 describe('createFakeSupabase embedded-resource filters', () => {
@@ -145,6 +154,15 @@ describe('createFakeSupabase parent join', () => {
         expect(inner.data.map((r: any) => [r.id, r.workouts.source])).toEqual([['s1', 'blank'], ['s2', 'train']])
         const outer = (await client.from('exercise_sets').select('id, workouts(source)').eq('id', 's3')) as any
         expect(outer.data).toEqual([{ id: 's3', workout_id: 'gone', workouts: null }])
+    })
+
+    it('joins program_sessions under the parent when the select asks for them', async () => {
+        const { client } = createFakeSupabase({
+            tables: { ...tables, program_sessions: [{ id: 'p1', workout_id: 'w2', enrolment_id: 'e1' }] },
+        })
+        expect(await ids(client.from('exercise_sets')
+            .select('id, workouts!inner(source, program_sessions!inner(enrolment_id))')
+            .eq('workouts.program_sessions.enrolment_id', 'e1'))).toEqual(['s2'])
     })
 
     it('does not join for updates, so a write never carries the parent into the table', async () => {

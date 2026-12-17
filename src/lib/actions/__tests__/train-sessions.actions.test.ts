@@ -1,0 +1,938 @@
+/* eslint-disable @typescript-eslint/no-explicit-any */
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { revalidatePath } from 'next/cache'
+import { createFakeSupabase, type FakeRpcApi, type FakeSupabase } from '@/lib/__tests__/helpers/fake-supabase'
+import { getProgram } from '@/lib/train/catalogue'
+import type { ProgramDefinition, ProgramState } from '@/lib/train/format'
+import { advance, prescribe, start } from '@/lib/train/runner'
+import { applyTimeOff } from '@/lib/train/time-off'
+import { sameJson } from '../train-sessions.helpers'
+import type { ActionResult } from '@/lib/types/training.types'
+
+const { current } = vi.hoisted(() => ({ current: { client: null as unknown } }))
+vi.mock('next/cache', () => ({ revalidatePath: vi.fn() }))
+vi.mock('@/lib/supabase/server', () => ({ createClient: vi.fn(async () => current.client) }))
+
+import {
+    correctTrainSession,
+    discardTrainSession,
+    finishTrainSession,
+    getEnrolmentPage,
+    getTrainHome,
+    getTrainSession,
+    saveTrainSet,
+    startTrainSession,
+} from '../train-sessions.actions'
+
+const madcow = getProgram('madcow-5x5') as ProgramDefinition
+const pete = getProgram('pete-plan') as ProgramDefinition
+const MON = '2026-12-14'
+const TUE = '2026-12-15'
+const loading = { step: 2.5, min: 20 }
+const bests = { squat: 100, bench: 80, row: 70, press: 50, deadlift: 120 }
+const madcowState = () => start(madcow, { bests, rowed: [] })
+const peteState = () => start(pete, { bests: {}, rowed: [{ meters: 10000, seconds: 2400 }] })
+
+const enrolment = (over: Record<string, unknown> = {}) => ({
+    id: 'e1', user_id: 'u1', program_key: 'madcow-5x5', program_version: 1, domain: 'strength',
+    status: 'active', inputs: {}, state: madcowState(), revision: 3,
+    started_on: '2026-12-01', ended_at: null, created_at: '2026-12-01T08:00:00Z', ...over,
+})
+const rowing = (over: Record<string, unknown> = {}) =>
+    enrolment({ id: 'e2', program_key: 'pete-plan', domain: 'rower', state: peteState(), ...over })
+const settings = { user_id: 'u1', days_per_week: 4, levels: {}, weight_step_kg: 2.5 }
+
+/** Mimics train_start_session in migration 029: same checks, same writes. */
+const trainStart = (args: any, api: FakeRpcApi) => {
+    const e = api.rows('program_enrolments').find(r => r.id === args.p_enrolment_id && r.user_id === api.userId)
+    if (!e) throw new Error('enrolment not found')
+    if (e.status !== 'active') throw new Error('enrolment not active')
+    if (e.revision !== args.p_expected_revision) throw new Error('enrolment changed')
+    if (api.rows('workouts').some(w => w.user_id === api.userId && w.source === 'train' && !w.is_completed)) {
+        throw Object.assign(new Error('duplicate key value violates unique constraint'), { code: '23505' })
+    }
+    e.revision += 1
+    const id = `w-${api.rows('workouts').length + 1}`
+    api.rows('workouts').push({
+        id, user_id: api.userId, source: 'train', name: args.p_workout.name, modality: args.p_workout.modality,
+        scheduled_date: args.p_workout.scheduled_date, is_allocated: true, is_completed: false,
+        microcycle_id: null, session_inventory_id: null, completed_at: null, completed_date: null,
+        actual_duration_minutes: null,
+    })
+    args.p_sets.forEach((s: any, i: number) => api.rows('exercise_sets').push({
+        id: `${id}-s${i + 1}`, workout_id: id, user_id: api.userId, ...s,
+        actual_reps: null, actual_weight_kg: null, logged_at: null, is_pr: false,
+    }))
+    api.rows('program_sessions').push({
+        id: `ps-${id}`, user_id: api.userId, enrolment_id: e.id, workout_id: id, ...args.p_session,
+        state_after: null, outcome: null, reasons: null, finished_at: null, created_at: new Date().toISOString(),
+    })
+    return id
+}
+
+/** Mimics train_save_result in migration 029: same checks, same writes. */
+const trainSave = (args: any, api: FakeRpcApi) => {
+    const mine = (table: string) => api.rows(table).filter(r => r.user_id === api.userId)
+    const s = mine('program_sessions').find(r => r.workout_id === args.p_workout_id)
+    if (!s) throw new Error('session not found')
+    const e = mine('program_enrolments').find(r => r.id === s.enrolment_id)
+    if (!e) throw new Error('enrolment not found')
+    const w = mine('workouts').find(r => r.id === args.p_workout_id && r.source === 'train')
+    if (!w) throw new Error('session not found')
+    if (args.p_mode === 'finish') {
+        if (s.finished_at) return null
+        if (!args.p_completion?.completed_at || !args.p_completion?.completed_date) throw new Error('completion missing')
+    } else {
+        if (e.status !== 'active') throw new Error('enrolment not active')
+        if (!w.is_completed || !s.finished_at) throw new Error('session not correctable')
+        const siblings = mine('program_sessions').filter(r => r.enrolment_id === e.id)
+        if (siblings.some(r => !r.finished_at)) throw new Error('session still open')
+        if (siblings.some(r => r.finished_at > s.finished_at)) throw new Error('session not correctable')
+        if (!sameJson(e.state, s.state_after)) throw new Error('session not correctable')
+    }
+    for (const given of args.p_sets ?? []) {
+        const set = mine('exercise_sets').find(r => r.id === given.id && r.workout_id === w.id)
+        if (!set) throw new Error('set not found')
+        Object.assign(set, {
+            actual_reps: given.reps, actual_weight_kg: given.weight_kg,
+            logged_at: set.logged_at ?? new Date().toISOString(),
+        })
+    }
+    if (args.p_cardio) {
+        const log = mine('cardio_logs').find(r => r.workout_id === w.id)
+        if (log) Object.assign(log, args.p_cardio, { device_source: 'train' })
+        else api.rows('cardio_logs').push({ id: `c-${w.id}`, workout_id: w.id, user_id: api.userId, ...args.p_cardio, device_source: 'train' })
+    }
+    if (args.p_mode === 'finish') {
+        Object.assign(w, {
+            is_completed: true, completed_at: args.p_completion.completed_at,
+            completed_date: args.p_completion.completed_date,
+            actual_duration_minutes: Math.round(args.p_completion.duration_minutes),
+        })
+    }
+    Object.assign(s, {
+        outcome: args.p_outcome, state_after: args.p_state_after, reasons: args.p_reasons,
+        finished_at: s.finished_at ?? new Date().toISOString(),
+    })
+    e.state = args.p_state_after
+    e.revision += 1
+    return null
+}
+
+let fake: FakeSupabase
+type Options = {
+    userId?: string | null
+    onFrom?: (table: string) => void
+    start?: (args: any, api: FakeRpcApi) => unknown
+    save?: (args: any, api: FakeRpcApi) => unknown
+}
+function setup(tables: Record<string, any[]> = {}, o: Options = {}) {
+    fake = createFakeSupabase({
+        userId: o.userId === undefined ? 'u1' : o.userId,
+        tables: { train_settings: [settings], program_enrolments: [enrolment(), rowing()], ...structuredClone(tables) },
+        rpcs: { train_start_session: (o.start ?? trainStart) as never, train_save_result: (o.save ?? trainSave) as never },
+    })
+    current.client = o.onFrom
+        ? { ...fake.client, from: (t: string) => { o.onFrom!(t); return fake.client.from(t) } }
+        : fake.client
+    return fake
+}
+const clock = (iso: string) => vi.setSystemTime(new Date(iso))
+const find = (table: string, id: string): any => fake.rows(table).find(r => r.id === id)
+const session = (workoutId: string): any => fake.rows('program_sessions').find(r => r.workout_id === workoutId)
+const calls = (name: string) => fake.rpcCalls.filter(c => c.name === name)
+function ok<T>(r: ActionResult<T>): T {
+    if (!r.success) throw new Error(`expected success, got: ${r.error}`)
+    return r.data
+}
+const error = (message: string) => ({ success: false, error: message })
+const setId = (workoutId: string, name: string, number: number): string =>
+    fake.rows('exercise_sets').find(s => s.workout_id === workoutId && s.exercise_name === name && s.set_number === number)!.id
+
+const begin = async (over: Record<string, unknown> = {}) =>
+    ok(await startTrainSession({ enrolmentId: 'e1', sessionKey: 'a', variant: 'full', today: MON, ...over })).workoutId
+const beginRow = (over: Record<string, unknown> = {}) => begin({ enrolmentId: 'e2', sessionKey: 'w1-speed', ...over })
+const log = async (workoutId: string, name: string, number: number, reps: number, weightKg: number, today = MON) =>
+    ok(await saveTrainSet({ workoutId, setId: setId(workoutId, name, number), reps, weightKg, today }))
+const rowLog = (over: Record<string, unknown> = {}) =>
+    ({ kind: 'row', avgPace: 118, finished: true, minutes: 41, meters: null, avgHr: null, rpe: null, ...over }) as any
+
+/** A finished day A: squat made, bench missed, row not done. */
+async function finishedA() {
+    const id = await begin()
+    await log(id, 'Back Squat', 5, 5, 92.5)
+    await log(id, 'Bench Press', 5, 3, 75)
+    ok(await finishTrainSession(id, { kind: 'lifting' }, MON))
+    return id
+}
+
+beforeEach(() => {
+    vi.useFakeTimers({ toFake: ['Date'] })
+    clock('2026-12-14T18:00:00Z')
+    vi.mocked(revalidatePath).mockClear()
+})
+afterEach(() => {
+    vi.useRealTimers()
+    vi.restoreAllMocks()
+})
+const refreshed = () => vi.mocked(revalidatePath).mock.calls.map(c => c[0])
+
+describe('not signed in', () => {
+    it('every action returns an error and writes nothing', async () => {
+        setup({}, { userId: null })
+        const results = await Promise.all([
+            getTrainHome(MON),
+            startTrainSession({ enrolmentId: 'e1', sessionKey: 'a', variant: 'full', today: MON }),
+            getTrainSession('w-1'),
+            saveTrainSet({ workoutId: 'w-1', setId: 's', reps: 5, weightKg: 100, today: MON }),
+            finishTrainSession('w-1', { kind: 'lifting' }, MON),
+            correctTrainSession('w-1', { kind: 'lifting' }, []),
+            discardTrainSession('w-1'),
+            getEnrolmentPage('e1'),
+        ])
+        for (const r of results) expect(r).toEqual(error('Not authenticated'))
+        expect(fake.writes).toEqual([])
+        expect(fake.rpcCalls).toEqual([])
+    })
+})
+
+describe('startTrainSession', () => {
+    it('makes one call, with the workout, its sets and where the program stood', async () => {
+        setup()
+        const id = await begin()
+        expect(fake.rpcCalls).toHaveLength(1)
+        const args = fake.rpcCalls[0].args
+        expect(args).toMatchObject({
+            p_enrolment_id: 'e1', p_expected_revision: 3,
+            p_workout: { name: 'Madcow 5x5: A, medium', modality: 'LIFTING', scheduled_date: MON },
+            p_session: { session_key: 'a', cycle: 1, variant: 'full', optional: false, state_before: madcowState() },
+        })
+        expect(args.p_session.prescription).toEqual(prescribe(madcow, madcowState(), { variant: 'full', loading }))
+        expect(args.p_sets).toHaveLength(15)
+        expect(args.p_sets[4]).toEqual({
+            exercise_name: 'Back Squat', muscle_group: 'Quads', set_number: 5, target_reps: 5, target_weight_kg: 92.5,
+        })
+        expect(args.p_sets[5]).toMatchObject({ exercise_name: 'Bench Press', muscle_group: 'Chest', set_number: 1 })
+        expect(find('workouts', id)).toMatchObject({ source: 'train', microcycle_id: null, session_inventory_id: null })
+        expect(fake.writes).toEqual([])
+        expect(refreshed()).toEqual(['/train'])
+    })
+
+    it('names the short version and gives it only the first lift', async () => {
+        setup()
+        await begin({ variant: 'short' })
+        const args = fake.rpcCalls[0].args
+        expect(args.p_workout.name).toBe('Madcow 5x5: A, medium (short)')
+        expect(args.p_session.variant).toBe('short')
+        expect(new Set(args.p_sets.map((s: any) => s.exercise_name))).toEqual(new Set(['Back Squat']))
+    })
+
+    it('a row is CARDIO, has no sets, and starts from targets already slowed for time off', async () => {
+        const state = { ...peteState(), paces: { 'w1-speed': 110 }, lastSessionOn: '2026-11-28' }
+        setup({ program_enrolments: [rowing({ state })] })
+        await beginRow()
+        const args = fake.rpcCalls[0].args
+        const slowed = applyTimeOff(pete, state, MON).state
+        expect(slowed.paces['w1-speed']).toBe(112)
+        expect(args.p_session.state_before).toEqual(slowed)
+        expect(args.p_session.prescription.items[0].targetPace).toBe(112)
+        expect(args.p_workout.modality).toBe('CARDIO')
+        expect(args.p_sets).toEqual([])
+        expect(find('program_enrolments', 'e2').state).toEqual(state)
+    })
+
+    it('uses the saved weight step', async () => {
+        setup({ train_settings: [{ ...settings, weight_step_kg: 5 }] })
+        await begin()
+        expect(fake.rpcCalls[0].args.p_session.prescription.loading).toEqual({ step: 5, min: 20 })
+    })
+
+    it('takes only the next core session or an optional one', async () => {
+        setup()
+        const refused = error('That session is not next in this program.')
+        for (const sessionKey of ['b', 'c', 'nope', '']) {
+            expect(await startTrainSession({ enrolmentId: 'e1', sessionKey, variant: 'full', today: MON })).toEqual(refused)
+        }
+        expect(await startTrainSession({ enrolmentId: 'e2', sessionKey: 'w1-endurance', variant: 'full', today: MON })).toEqual(refused)
+        expect(fake.rpcCalls).toEqual([])
+        await beginRow({ sessionKey: 'steady' })
+        expect(fake.rpcCalls[0].args.p_session).toMatchObject({ session_key: 'steady', optional: true })
+    })
+
+    it('refuses a bad date or version', async () => {
+        setup()
+        expect(await startTrainSession({ enrolmentId: 'e1', sessionKey: 'a', variant: 'full', today: '2026-02-30' })).toEqual(error('Invalid date'))
+        expect(await startTrainSession({ enrolmentId: 'e1', sessionKey: 'a', variant: 'half' as never, today: MON }))
+            .toEqual(error('Choose the full or the short session.'))
+        expect(fake.rpcCalls).toEqual([])
+    })
+
+    it('refuses a program that is not active, not there, or someone else\'s', async () => {
+        setup({ program_enrolments: [enrolment({ status: 'paused' }), enrolment({ id: 'other', user_id: 'u2' })] })
+        const go = (enrolmentId: string) => startTrainSession({ enrolmentId, sessionKey: 'a', variant: 'full', today: MON })
+        expect(await go('e1')).toEqual(error('That program is not active.'))
+        expect(await go('gone')).toEqual(error('That program was not found.'))
+        expect(await go('other')).toEqual(error('That program was not found.'))
+        expect(fake.rpcCalls).toEqual([])
+    })
+
+    it('returns the session already open, whichever program it belongs to, with no new call', async () => {
+        setup()
+        const id = await begin()
+        expect(await begin()).toBe(id)
+        expect(await beginRow()).toBe(id)
+        expect(calls('train_start_session')).toHaveLength(1)
+    })
+
+    it('is not stopped by someone else\'s open session, a finished one or a blank one', async () => {
+        const w = { user_id: 'u1', source: 'train', is_completed: false, name: 'x', scheduled_date: MON }
+        setup({ workouts: [{ ...w, id: 'x1', user_id: 'u2' }, { ...w, id: 'x2', is_completed: true }, { ...w, id: 'x3', source: 'blank' }] })
+        expect(await begin()).toBe('w-4')
+    })
+
+    it.each([
+        ['enrolment changed', undefined],
+        ['duplicate key value violates unique constraint', '23505'],
+    ])('a start that lost the race (%s) returns the one that won', async (message, code) => {
+        // The winner commits after our first look and before our call. A raise undoes only our own writes.
+        const raced = setup({}, { start: () => { throw Object.assign(new Error(message), code ? { code } : {}) } })
+        const rpc = raced.client.rpc
+        current.client = {
+            ...raced.client,
+            rpc: (name: string, args: any) => {
+                raced.rows('workouts').push({ id: 'winner', user_id: 'u1', source: 'train', is_completed: false })
+                return rpc(name, args)
+            },
+        }
+        expect(await begin()).toBe('winner')
+    })
+
+    it('says what went wrong when no session turns out to be open', async () => {
+        vi.spyOn(console, 'error').mockImplementation(() => {})
+        setup({}, { start: () => { throw new Error('enrolment changed') } })
+        const go = () => startTrainSession({ enrolmentId: 'e1', sessionKey: 'a', variant: 'full', today: MON })
+        expect(await go()).toEqual(error('Your program changed on another screen. Reload and try again.'))
+        setup({}, { start: () => { throw Object.assign(new Error('duplicate key'), { code: '23505' }) } })
+        expect(await go()).toEqual(error('Could not save. Try again.'))
+        expect(refreshed()).toEqual([])
+    })
+})
+
+describe('saveTrainSet', () => {
+    it('saves reps, weight, the time and whether it is a best', async () => {
+        setup()
+        const id = await begin()
+        clock('2026-12-14T18:10:00Z')
+        expect(await log(id, 'Back Squat', 1, 5, 45)).toEqual({ isPr: true })
+        expect(find('exercise_sets', setId(id, 'Back Squat', 1))).toMatchObject({
+            actual_reps: 5, actual_weight_kg: 45, is_pr: true, logged_at: '2026-12-14T18:10:00.000Z', target_weight_kg: 45,
+        })
+        for (const w of fake.writes.filter(x => x.table === 'exercise_sets')) {
+            expect(Object.keys(w.payload as object).sort()).toEqual(['actual_reps', 'actual_weight_kg', 'is_pr', 'logged_at'])
+        }
+    })
+
+    it('saving again overwrites reps and weight, keeps the first time and never competes with itself', async () => {
+        setup()
+        const id = await begin()
+        await log(id, 'Back Squat', 1, 5, 45)
+        clock('2026-12-14T18:30:00Z')
+        expect(await log(id, 'Back Squat', 1, 4, 45)).toEqual({ isPr: true })
+        expect(find('exercise_sets', setId(id, 'Back Squat', 1))).toMatchObject({
+            actual_reps: 4, is_pr: true, logged_at: '2026-12-14T18:00:00.000Z',
+        })
+    })
+
+    it('0 reps is saved, is never a best, and does not stand in the way of one', async () => {
+        setup()
+        const id = await begin()
+        expect(await log(id, 'Back Squat', 5, 0, 92.5)).toEqual({ isPr: false })
+        expect(find('exercise_sets', setId(id, 'Back Squat', 5))).toMatchObject({ actual_reps: 0, is_pr: false })
+        expect(await log(id, 'Back Squat', 4, 5, 92.5)).toEqual({ isPr: true })
+    })
+
+    it('only the first logged set moves the day', async () => {
+        setup()
+        const id = await begin()
+        await log(id, 'Back Squat', 1, 5, 45, TUE)
+        expect(find('workouts', id).scheduled_date).toBe(TUE)
+        await log(id, 'Back Squat', 2, 5, 57.5, '2026-12-16')
+        await log(id, 'Back Squat', 1, 5, 47.5, '2026-12-16')
+        expect(find('workouts', id).scheduled_date).toBe(TUE)
+    })
+
+    it('refuses bad numbers and dates before touching anything', async () => {
+        setup()
+        const id = await begin()
+        const base = { workoutId: id, setId: setId(id, 'Back Squat', 1), reps: 5, weightKg: 45, today: MON }
+        expect(await saveTrainSet({ ...base, reps: 101 })).toEqual(error('Reps must be a whole number from 0 to 100.'))
+        expect(await saveTrainSet({ ...base, weightKg: 501 })).toEqual(error('Weight must be between 0 and 500 kg.'))
+        expect(await saveTrainSet({ ...base, today: '14/12/2026' })).toEqual(error('Invalid date'))
+        expect(fake.writes).toEqual([])
+    })
+
+    it('refuses a set of another workout or user, and any workout that is not an open Train session of yours', async () => {
+        setup()
+        const id = await begin()
+        const other = { exercise_name: 'Back Squat', set_number: 1, logged_at: null }
+        fake.rows('exercise_sets').push(
+            { ...other, id: 'elsewhere', workout_id: 'blank', user_id: 'u1' },
+            { ...other, id: 'theirs', workout_id: id, user_id: 'u2' },
+        )
+        fake.rows('workouts').push(
+            { id: 'blank', user_id: 'u1', source: 'blank', is_completed: false },
+            { id: 'not-mine', user_id: 'u2', source: 'train', is_completed: false },
+        )
+        const save = (workoutId: string, set: string) => saveTrainSet({ workoutId, setId: set, reps: 5, weightKg: 45, today: TUE })
+        for (const set of ['elsewhere', 'theirs', 'gone']) {
+            expect(await save(id, set)).toEqual(error('That set is not part of this session.'))
+        }
+        for (const w of ['blank', 'not-mine', 'gone']) {
+            expect(await save(w, 'elsewhere')).toEqual(error('That session was not found.'))
+        }
+        expect(fake.writes).toEqual([])
+    })
+
+    it('refuses a finished session', async () => {
+        setup()
+        const id = await finishedA()
+        fake.writes.length = 0
+        expect(await saveTrainSet({ workoutId: id, setId: setId(id, 'Back Squat', 1), reps: 5, weightKg: 45, today: MON }))
+            .toEqual(error('This session is already finished.'))
+        expect(fake.writes).toEqual([])
+    })
+
+    it('does not say a set was saved when the write failed', async () => {
+        vi.spyOn(console, 'error').mockImplementation(() => {})
+        setup()
+        const id = await begin()
+        fake.failNext('exercise_sets', 'update')
+        expect(await saveTrainSet({ workoutId: id, setId: setId(id, 'Back Squat', 1), reps: 5, weightKg: 45, today: MON }))
+            .toEqual(error('Could not save. Try again.'))
+    })
+})
+
+describe('finishTrainSession: lifting', () => {
+    it('needs at least one logged set', async () => {
+        setup()
+        const id = await begin()
+        expect(await finishTrainSession(id, { kind: 'lifting' }, MON))
+            .toEqual(error('Log at least one set, or discard this session.'))
+        expect(calls('train_save_result')).toEqual([])
+    })
+
+    it('saves exactly what advance makes of the state the session started from', async () => {
+        setup()
+        const id = await finishedA()
+        const rx = prescribe(madcow, madcowState(), { variant: 'full', loading })
+        const expected = advance(madcow, madcowState(), rx, {
+            kind: 'lifting', tops: { squat: { reps: 5, weight: 92.5 }, bench: { reps: 3, weight: 75 }, row: null },
+        }, MON)
+        expect(session(id)).toMatchObject({ state_after: expected.state, reasons: expected.reasons })
+        expect(find('program_enrolments', 'e1')).toMatchObject({ state: expected.state, revision: 5 })
+        expect(expected.state.lifts.squat).toMatchObject({ current: 92.5, next: 95 })
+        expect(expected.state.lifts.bench.misses).toBe(1)
+        expect(calls('train_save_result')[0].args).toMatchObject({ p_mode: 'finish', p_sets: [], p_cardio: null })
+        expect(refreshed()).toEqual(['/train', '/train', '/data', '/dashboard'])
+    })
+
+    it('uses the stored prescription, not one worked out again from newer settings', async () => {
+        setup()
+        const id = await begin()
+        await log(id, 'Back Squat', 5, 5, 92.5)
+        fake.rows('train_settings')[0].weight_step_kg = 10
+        const { reasons } = ok(await finishTrainSession(id, { kind: 'lifting' }, MON))
+        expect(reasons[0]).toBe('Back Squat: all 5 at 92.5 kg. Next time 95 kg.')
+    })
+
+    it('started Monday, first set Tuesday, finished Wednesday: it happened on Tuesday', async () => {
+        setup()
+        const id = await begin()
+        clock('2026-12-15T18:00:00Z')
+        await log(id, 'Back Squat', 1, 5, 45, TUE)
+        clock('2026-12-15T18:52:00Z')
+        await log(id, 'Back Squat', 5, 5, 92.5, TUE)
+        clock('2026-12-16T08:00:00Z')
+        ok(await finishTrainSession(id, { kind: 'lifting' }, '2026-12-16'))
+        expect(find('workouts', id)).toMatchObject({
+            is_completed: true, completed_date: TUE, completed_at: '2026-12-16T08:00:00.000Z', actual_duration_minutes: 52,
+        })
+        expect(find('program_enrolments', 'e1').state.lastSessionOn).toBe(TUE)
+    })
+
+    it('one set lasts a minute', async () => {
+        setup()
+        const id = await begin()
+        await log(id, 'Back Squat', 1, 5, 45)
+        ok(await finishTrainSession(id, { kind: 'lifting' }, MON))
+        expect(find('workouts', id).actual_duration_minutes).toBe(1)
+    })
+
+    it('a second tap or a retry gets the same reasons and changes nothing', async () => {
+        setup()
+        const id = await begin()
+        await log(id, 'Back Squat', 5, 5, 92.5)
+        const first = await finishTrainSession(id, { kind: 'lifting' }, MON)
+        const after = structuredClone(find('program_enrolments', 'e1'))
+        expect(await finishTrainSession(id, { kind: 'lifting' }, TUE)).toEqual(first)
+        expect(find('program_enrolments', 'e1')).toEqual(after)
+        expect(find('workouts', id).completed_date).toBe(MON)
+    })
+
+    it('a finish that another tab beat returns what that tab saved', async () => {
+        setup({}, {
+            save: (args, api) => {
+                trainSave({ ...args, p_reasons: ['saved by the other tab'] }, api)
+                return trainSave(args, api)
+            },
+        })
+        const id = await begin()
+        await log(id, 'Back Squat', 5, 5, 92.5)
+        expect(await finishTrainSession(id, { kind: 'lifting' }, MON))
+            .toEqual({ success: true, data: { reasons: ['saved by the other tab'] } })
+    })
+
+    it('refuses the wrong kind of log, a bad date and a session that is not yours', async () => {
+        setup()
+        const id = await begin()
+        await log(id, 'Back Squat', 5, 5, 92.5)
+        expect(await finishTrainSession(id, rowLog(), MON)).toEqual(error('That log does not match this session.'))
+        expect(await finishTrainSession(id, { kind: 'lifting' }, 'today')).toEqual(error('Invalid date'))
+        fake.rows('program_sessions')[0].user_id = 'u2'
+        expect(await finishTrainSession(id, { kind: 'lifting' }, MON)).toEqual(error('That session was not found.'))
+        expect(calls('train_save_result')).toEqual([])
+    })
+
+    it('turns a database error into plain words, and refreshes nothing', async () => {
+        setup({}, { save: () => { throw new Error('enrolment not found') } })
+        const id = await begin()
+        await log(id, 'Back Squat', 5, 5, 92.5)
+        vi.mocked(revalidatePath).mockClear()
+        expect(await finishTrainSession(id, { kind: 'lifting' }, MON)).toEqual(error('That program was not found.'))
+        expect(refreshed()).toEqual([])
+    })
+})
+
+describe('finishTrainSession: rowing', () => {
+    it('intervals: today\'s date, the minutes given, and the average as the next target', async () => {
+        setup()
+        const id = await beginRow()
+        const { reasons } = ok(await finishTrainSession(id, rowLog({ avgPace: 118.4, avgHr: 168, rpe: 9 }), TUE))
+        expect(reasons).toEqual(['Average 1:58.4. That is your target next time.'])
+        expect(find('workouts', id)).toMatchObject({ completed_date: TUE, actual_duration_minutes: 41 })
+        expect(fake.rows('cardio_logs')).toEqual([expect.objectContaining({
+            workout_id: id, user_id: 'u1', cardio_type: 'INTERVALS', device_source: 'train', duration_minutes: 41,
+            distance_km: 4, avg_pace_sec_per_km: 236.8, avg_heart_rate_bpm: 168, perceived_effort_rpe: 9,
+        })])
+        expect(find('program_enrolments', 'e2').state).toMatchObject({
+            cursor: 1, paces: { 'w1-speed': 118.4 }, lastSessionOn: TUE,
+        })
+        expect(find('program_enrolments', 'e1')).toMatchObject({ state: madcowState(), revision: 3 })
+    })
+
+    it('refuses a lifting log', async () => {
+        setup()
+        const id = await beginRow()
+        expect(await finishTrainSession(id, { kind: 'lifting' }, MON)).toEqual(error('That log does not match this session.'))
+    })
+
+    it('marked finished without a pace is refused; not finished keeps the target and the queue', async () => {
+        setup()
+        const id = await beginRow()
+        expect(await finishTrainSession(id, rowLog({ avgPace: null }), MON)).toEqual(error('Enter your average pace.'))
+        ok(await finishTrainSession(id, rowLog({ avgPace: 100, finished: false }), MON))
+        expect(find('program_enrolments', 'e2').state).toMatchObject({ cursor: 0, paces: {} })
+    })
+
+    it.each([
+        ['steady', 'full', { avgPace: null, meters: 10000, minutes: 45 }, 'STEADY'],
+        ['hard-distance', 'full', { avgPace: null, meters: 6000, minutes: 24 }, 'HARD_DISTANCE'],
+        ['w1-speed', 'short', { avgPace: null, minutes: 15 }, 'EASY'],
+    ])('%s (%s) does not move the queue', async (sessionKey, variant, over, type) => {
+        setup()
+        const id = await beginRow({ sessionKey, variant })
+        ok(await finishTrainSession(id, rowLog(over), MON))
+        expect(fake.rows('cardio_logs')[0].cardio_type).toBe(type)
+        expect(find('program_enrolments', 'e2').state).toMatchObject({ cursor: 0, paces: {}, lastSessionOn: MON })
+    })
+
+    it('time off is charged once: the state saved is the one it started from, advanced', async () => {
+        const state = { ...peteState(), paces: { 'w1-speed': 110, 'w1-endurance': 115 }, lastSessionOn: '2026-11-28' }
+        setup({ program_enrolments: [rowing({ state })] })
+        const id = await beginRow()
+        ok(await finishTrainSession(id, rowLog({ avgPace: 111 }), MON))
+        expect(find('program_enrolments', 'e2').state.paces).toEqual({ 'w1-speed': 111, 'w1-endurance': 117 })
+    })
+})
+
+describe('getTrainSession', () => {
+    it('opens an open session with its sets in the order of the plan', async () => {
+        setup()
+        const id = await begin()
+        fake.rows('exercise_sets').reverse()
+        const data = ok(await getTrainSession(id))
+        expect(data).toMatchObject({
+            programName: 'Madcow 5x5', enrolmentId: 'e1', finished: false, correctable: false, reasons: [],
+        })
+        expect(data.rx).toEqual(session(id).prescription)
+        expect(data.workout.id).toBe(id)
+        expect(data.workout.exercise_sets.map(s => `${s.exercise_name} ${s.set_number}`)).toEqual(
+            ['Back Squat', 'Bench Press', 'Barbell Row'].flatMap(n => [1, 2, 3, 4, 5].map(i => `${n} ${i}`)),
+        )
+    })
+
+    it('a finished session shows its reasons and can be corrected', async () => {
+        setup()
+        const id = await finishedA()
+        const data = ok(await getTrainSession(id))
+        expect(data).toMatchObject({ finished: true, correctable: true })
+        expect(data.reasons).toEqual(session(id).reasons)
+        expect(data.reasons.length).toBeGreaterThan(0)
+    })
+
+    it('compares the state ignoring key order, as the database does', async () => {
+        setup()
+        const id = await finishedA()
+        const e = find('program_enrolments', 'e1')
+        e.state = Object.fromEntries(Object.entries(e.state).reverse())
+        expect(ok(await getTrainSession(id)).correctable).toBe(true)
+    })
+
+    it.each([
+        ['the program is paused', () => { find('program_enrolments', 'e1').status = 'paused' }],
+        ['the state has moved on', () => { find('program_enrolments', 'e1').state = madcowState() }],
+        ['a later session is finished', () => {
+            fake.rows('program_sessions').push({ id: 'later', user_id: 'u1', enrolment_id: 'e1', workout_id: 'x', finished_at: '2026-12-16T10:00:00Z' })
+        }],
+        ['a session of it is open', () => {
+            fake.rows('program_sessions').push({ id: 'open', user_id: 'u1', enrolment_id: 'e1', workout_id: 'x', finished_at: null })
+        }],
+    ])('cannot be corrected once %s', async (_, change) => {
+        setup()
+        const id = await finishedA()
+        change()
+        expect(ok(await getTrainSession(id)).correctable).toBe(false)
+        expect(await correctTrainSession(id, { kind: 'lifting' }, [])).toEqual(error('This session can no longer be corrected.'))
+        expect(calls('train_save_result')).toHaveLength(1)
+    })
+
+    it('an open session of another program does not block a correction', async () => {
+        setup()
+        const id = await finishedA()
+        await beginRow()
+        expect(ok(await getTrainSession(id)).correctable).toBe(true)
+    })
+
+    it('finds only your own Train sessions', async () => {
+        setup({ workouts: [{ id: 'blank', user_id: 'u1', source: 'blank' }, { id: 'theirs', user_id: 'u2', source: 'train' }] })
+        fake.rows('program_sessions').push({ id: 'p', user_id: 'u2', enrolment_id: 'e9', workout_id: 'theirs' })
+        for (const id of ['blank', 'theirs', 'gone']) {
+            expect(await getTrainSession(id)).toEqual(error('That session was not found.'))
+        }
+    })
+})
+
+describe('correctTrainSession', () => {
+    it('recalculates from where the session started, keeping its day', async () => {
+        setup()
+        const id = await finishedA()
+        clock('2026-12-16T09:00:00Z')
+        const bench = setId(id, 'Bench Press', 5)
+        const { reasons } = ok(await correctTrainSession(id, { kind: 'lifting' }, [{ id: bench, reps: 5, weightKg: 75 }]))
+        const rx = prescribe(madcow, madcowState(), { variant: 'full', loading })
+        const expected = advance(madcow, madcowState(), rx, {
+            kind: 'lifting', tops: { squat: { reps: 5, weight: 92.5 }, bench: { reps: 5, weight: 75 }, row: null },
+        }, MON)
+        expect(reasons).toEqual(expected.reasons)
+        expect(find('program_enrolments', 'e1').state).toEqual(expected.state)
+        expect(expected.state.cursor).toBe(1)
+        expect(session(id).state_after).toEqual(expected.state)
+        expect(find('workouts', id).completed_date).toBe(MON)
+        expect(find('exercise_sets', bench).actual_reps).toBe(5)
+        expect(calls('train_save_result')[1].args).toMatchObject({
+            p_mode: 'correct', p_sets: [{ id: bench, reps: 5, weight_kg: 75 }], p_cardio: null,
+        })
+        expect(fake.writes.filter(w => w.table !== 'exercise_sets')).toEqual([])
+        expect(refreshed().slice(-3)).toEqual(['/train', '/data', '/dashboard'])
+    })
+
+    it('can be corrected twice', async () => {
+        setup()
+        const id = await finishedA()
+        const bench = setId(id, 'Bench Press', 5)
+        ok(await correctTrainSession(id, { kind: 'lifting' }, [{ id: bench, reps: 5, weightKg: 75 }]))
+        ok(await correctTrainSession(id, { kind: 'lifting' }, [{ id: bench, reps: 2, weightKg: 75 }]))
+        expect(find('program_enrolments', 'e1').state.lifts.bench).toMatchObject({ misses: 1, last: { outcome: 'missed', reps: 2 } })
+    })
+
+    it('a set left out the first time can be added', async () => {
+        setup()
+        const id = await finishedA()
+        ok(await correctTrainSession(id, { kind: 'lifting' }, [{ id: setId(id, 'Barbell Row', 5), reps: 5, weightKg: 65 }]))
+        expect(find('program_enrolments', 'e1').state.lifts.row).toMatchObject({ last: { outcome: 'made', reps: 5 } })
+    })
+
+    it('works out the bests again for the sets that changed, against what came before them', async () => {
+        setup()
+        const id = await begin()
+        for (const [n, kg, minute] of [[3, 70, '10'], [4, 80, '20'], [5, 92.5, '30']] as const) {
+            clock(`2026-12-14T18:${minute}:00Z`)
+            await log(id, 'Back Squat', n, 5, kg)
+        }
+        ok(await finishTrainSession(id, { kind: 'lifting' }, MON))
+        const ids = [3, 4, 5].map(n => setId(id, 'Back Squat', n))
+        // Nothing was lifted at 92.5. The fourth set was 82.5, still the best of its moment.
+        ok(await correctTrainSession(id, { kind: 'lifting' }, [
+            { id: ids[0], reps: 5, weightKg: 70 },
+            { id: ids[1], reps: 5, weightKg: 82.5 },
+            { id: ids[2], reps: 0, weightKg: 92.5 },
+        ]))
+        expect(ids.map(i => find('exercise_sets', i).is_pr)).toEqual([true, true, false])
+        const badges = fake.writes.filter(w => w.table === 'exercise_sets' && !('actual_reps' in (w.payload as object)))
+        expect(badges.map(w => w.payload)).toEqual([{ is_pr: true }, { is_pr: false }])
+    })
+
+    it('a best that cannot be saved is logged, not shown', async () => {
+        const logged = vi.spyOn(console, 'error').mockImplementation(() => {})
+        setup()
+        const id = await finishedA()
+        fake.failNext('exercise_sets', 'update', { message: 'badge' })
+        const r = await correctTrainSession(id, { kind: 'lifting' }, [{ id: setId(id, 'Bench Press', 5), reps: 5, weightKg: 75 }])
+        expect(r.success).toBe(true)
+        expect(logged).toHaveBeenCalled()
+    })
+
+    it('refuses a set that is not in the session, a set sent twice and bad numbers', async () => {
+        setup()
+        const id = await finishedA()
+        const bench = setId(id, 'Bench Press', 5)
+        fake.rows('exercise_sets').push({ id: 'elsewhere', workout_id: 'x', user_id: 'u1' })
+        const fix = (sets: { id: string; reps: number; weightKg: number }[]) => correctTrainSession(id, { kind: 'lifting' }, sets)
+        const notPart = error('That set is not part of this session.')
+        expect(await fix([{ id: 'elsewhere', reps: 5, weightKg: 75 }])).toEqual(notPart)
+        expect(await fix([{ id: bench, reps: 5, weightKg: 75 }, { id: bench, reps: 4, weightKg: 75 }])).toEqual(notPart)
+        expect(await fix([{ id: bench, reps: -1, weightKg: 75 }])).toEqual(error('Reps must be a whole number from 0 to 100.'))
+        expect(calls('train_save_result')).toHaveLength(1)
+    })
+
+    it('refuses an open session', async () => {
+        setup()
+        const id = await begin()
+        expect(await correctTrainSession(id, { kind: 'lifting' }, [])).toEqual(error('This session can no longer be corrected.'))
+    })
+
+    it('a row: the new pace becomes the target and the log is rewritten, not added', async () => {
+        setup()
+        const id = await beginRow()
+        ok(await finishTrainSession(id, rowLog({ avgPace: 118 }), TUE))
+        const { reasons } = ok(await correctTrainSession(id, rowLog({ avgPace: 121.5, minutes: 43 }), []))
+        expect(reasons).toEqual(['Average 2:01.5. That is your target next time.'])
+        expect(find('program_enrolments', 'e2').state).toMatchObject({
+            cursor: 1, paces: { 'w1-speed': 121.5 }, lastSessionOn: TUE,
+        })
+        expect(fake.rows('cardio_logs')).toHaveLength(1)
+        expect(fake.rows('cardio_logs')[0]).toMatchObject({ avg_pace_sec_per_km: 243, duration_minutes: 43 })
+        expect(await correctTrainSession(id, rowLog({ avgPace: null }), [])).toEqual(error('Enter your average pace.'))
+    })
+
+    it('shows the database\'s refusal in plain words', async () => {
+        let refuse = false
+        setup({}, { save: (args, api) => { if (refuse) throw new Error('session not correctable'); return trainSave(args, api) } })
+        const id = await finishedA()
+        refuse = true
+        expect(await correctTrainSession(id, { kind: 'lifting' }, [])).toEqual(error('This session can no longer be corrected.'))
+    })
+})
+
+describe('discardTrainSession', () => {
+    it('deletes only the workout, and leaves the program where it was', async () => {
+        setup()
+        const id = await begin()
+        await log(id, 'Back Squat', 5, 5, 92.5)
+        fake.rows('workouts').push({ id: 'blank', user_id: 'u1', source: 'blank', is_completed: false })
+        fake.writes.length = 0
+        expect(await discardTrainSession(id)).toEqual({ success: true, data: null })
+        expect(fake.writes).toEqual([{ table: 'workouts', op: 'delete', payload: [id] }])
+        expect(find('program_enrolments', 'e1').state).toEqual(madcowState())
+        expect(refreshed()).toEqual(['/train', '/train'])
+    })
+
+    it('refuses a finished session, a blank one and someone else\'s', async () => {
+        setup()
+        const id = await finishedA()
+        fake.rows('workouts').push(
+            { id: 'blank', user_id: 'u1', source: 'blank', is_completed: false },
+            { id: 'theirs', user_id: 'u2', source: 'train', is_completed: false },
+        )
+        for (const target of [id, 'blank', 'theirs']) {
+            expect(await discardTrainSession(target)).toEqual(error('This session is already finished.'))
+        }
+        expect(fake.rows('workouts')).toHaveLength(3)
+    })
+})
+
+describe('getTrainHome', () => {
+    it('shows every active program, strength first, with its next session both ways', async () => {
+        setup({
+            program_enrolments: [
+                rowing(), enrolment({ state: { ...madcowState(), cursor: 1, lastSessionOn: '2026-12-12' } }),
+                enrolment({ id: 'old', status: 'stopped' }), enrolment({ id: 'p1', status: 'paused' }),
+                enrolment({ id: 'theirs', user_id: 'u2' }),
+            ],
+        })
+        const home = ok(await getTrainHome(MON))
+        expect(home).toMatchObject({
+            openWorkoutId: null, settingsSaved: true, paused: [{ enrolmentId: 'p1', name: 'Madcow 5x5' }],
+        })
+        expect(home.programs.map(p => p.enrolmentId)).toEqual(['e1', 'e2'])
+        const [strength, rower] = home.programs
+        expect(strength).toMatchObject({
+            name: 'Madcow 5x5', domain: 'strength', spacing: madcow.spacing, lastSessionOn: '2026-12-12',
+            full: { sessionKey: 'b', variant: 'full' }, short: { sessionKey: 'b', variant: 'short' },
+            optional: [], timeOffNote: null, restart: null, drops: [],
+        })
+        expect(strength.full.items).toHaveLength(3)
+        expect(strength.short.items).toHaveLength(1)
+        expect(rower.optional.map(o => o.sessionKey)).toEqual(['hard-distance', 'steady'])
+        expect(fake.writes).toEqual([])
+        expect(fake.rpcCalls).toEqual([])
+    })
+
+    it('shows the open session', async () => {
+        setup()
+        const id = await begin()
+        expect(ok(await getTrainHome(MON)).openWorkoutId).toBe(id)
+    })
+
+    it('slows the rower for time off on screen only', async () => {
+        const state = { ...peteState(), paces: { 'w1-speed': 110 }, lastSessionOn: '2026-11-28' }
+        setup({ program_enrolments: [rowing({ state })] })
+        const [p] = ok(await getTrainHome(MON)).programs
+        expect(p.timeOffNote).toBe('2 full weeks away, so targets are 2.0 s per 500 m slower.')
+        expect(p.full.items[0]).toMatchObject({ targetPace: 112 })
+        expect(p.lastSessionOn).toBe('2026-11-28')
+        expect(find('program_enrolments', 'e2').state).toEqual(state)
+    })
+
+    it('offers a restart after three weeks, and a drop in weights the bar can hold', async () => {
+        const state: ProgramState = { ...madcowState(), lastSessionOn: '2026-11-20' }
+        state.lifts.bench = { current: 76.25, next: 76.25, misses: 3, last: { outcome: 'missed', reps: 3 } }
+        setup({ program_enrolments: [enrolment({ state })] })
+        const [p] = ok(await getTrainHome(MON)).programs
+        expect(p.restart).toEqual({ days: 24 })
+        expect(p.drops).toEqual([{ lift: 'bench', name: 'Bench Press', from: 75, to: 60 }])
+    })
+
+    it('says when settings were never saved', async () => {
+        setup({ train_settings: [], program_enrolments: [], profiles: [{ id: 'u1', available_days: 3 }] })
+        expect(ok(await getTrainHome(MON))).toEqual({ openWorkoutId: null, settingsSaved: false, programs: [], paused: [] })
+    })
+
+    it.each(['program_enrolments', 'workouts', 'train_settings'])('a failed read of %s is an error, not an empty page', async table => {
+        vi.spyOn(console, 'error').mockImplementation(() => {})
+        setup()
+        fake.failNext(table, 'select')
+        expect((await getTrainHome(MON)).success).toBe(false)
+    })
+
+    it('refuses a bad date', async () => {
+        setup()
+        expect(await getTrainHome('2026-13-01')).toEqual(error('Invalid date'))
+    })
+})
+
+describe('getEnrolmentPage', () => {
+    it('lifting: finished sessions newest first, and the heaviest set of each lift in this enrolment', async () => {
+        setup()
+        const first = await finishedA()
+        clock('2026-12-16T18:00:00Z')
+        const second = await begin({ sessionKey: 'b', today: '2026-12-16' })
+        await log(second, 'Back Squat', 1, 8, 92.5, '2026-12-16')
+        await log(second, 'Overhead Press', 4, 0, 60, '2026-12-16')
+        await log(second, 'Overhead Press', 3, 5, 40, '2026-12-16')
+        ok(await finishTrainSession(second, { kind: 'lifting' }, '2026-12-16'))
+        clock('2026-12-18T18:00:00Z')
+        const open = await begin({ sessionKey: 'c', today: '2026-12-18' })
+        await log(open, 'Bench Press', 1, 5, 150, '2026-12-18')
+        fake.rows('workouts').push({ id: 'blank', user_id: 'u1', source: 'blank', completed_date: MON })
+        fake.rows('exercise_sets').push({
+            id: 'x', workout_id: 'blank', user_id: 'u1', exercise_name: 'Back Squat', actual_reps: 5, actual_weight_kg: 180,
+        })
+
+        const page = ok(await getEnrolmentPage('e1'))
+        expect(page.def.key).toBe('madcow-5x5')
+        expect(page.status).toBe('active')
+        expect(page.state).toEqual(find('program_enrolments', 'e1').state)
+        expect(page.history).toEqual([
+            { workoutId: second, date: '2026-12-16', name: 'B, light', variant: 'full', reasons: session(second).reasons },
+            { workoutId: first, date: MON, name: 'A, medium', variant: 'full', reasons: session(first).reasons },
+        ])
+        expect(page.bests).toEqual([
+            { label: 'Back Squat', value: '92.5 kg × 8', date: '2026-12-16' },
+            { label: 'Bench Press', value: '75 kg × 3', date: MON },
+            { label: 'Overhead Press', value: '40 kg × 5', date: '2026-12-16' },
+        ])
+    })
+
+    it('rowing: the fastest finished average of each interval session', async () => {
+        const stored = (id: string, key: string, date: string, outcome: unknown) => ({
+            ps: {
+                id: `ps-${id}`, user_id: 'u1', enrolment_id: 'e2', workout_id: id, session_key: key, variant: 'full',
+                prescription: { name: key }, outcome, reasons: [], finished_at: `${date}T10:00:00Z`,
+            },
+            w: { id, user_id: 'u1', source: 'train', is_completed: true, completed_date: date },
+        })
+        const pace = (avgPace: number | null, finished = true) => ({ kind: 'intervals', avgPace, finished })
+        const rows = [
+            stored('r1', 'w1-speed', '2026-11-01', pace(119)),
+            stored('r2', 'w1-speed', '2026-11-22', pace(117.3)),
+            stored('r3', 'w1-speed', '2026-12-13', pace(117.3)),
+            stored('r4', 'w1-speed', '2026-12-14', pace(100, false)),
+            stored('r5', 'w1-endurance', '2026-11-04', pace(null, false)),
+            stored('r6', 'w2-speed', '2026-11-08', { kind: 'untimed' }),
+            stored('r7', 'w2-endurance', '2026-11-10', pace(121)),
+        ]
+        setup({ program_sessions: rows.map(r => r.ps), workouts: rows.map(r => r.w) })
+        expect(ok(await getEnrolmentPage('e2')).bests).toEqual([
+            { label: 'Week 1 speed: 8 x 500 m', value: '1:57.3', date: '2026-11-22' },
+            { label: 'Week 2 endurance: 4 x 2,000 m', value: '2:01.0', date: '2026-11-10' },
+        ])
+    })
+
+    it('shows at most 50 sessions', async () => {
+        const n = Array.from({ length: 60 }, (_, i) => i)
+        const day = (i: number) => new Date(Date.UTC(2026, 8, 1 + i)).toISOString()
+        setup({
+            workouts: n.map(i => ({ id: `w${i}`, user_id: 'u1', source: 'train', completed_date: day(i).slice(0, 10) })),
+            program_sessions: n.map(i => ({
+                id: `p${i}`, user_id: 'u1', enrolment_id: 'e1', workout_id: `w${i}`, variant: 'full',
+                prescription: { name: 'A, medium' }, reasons: [], finished_at: day(i),
+            })),
+        })
+        const { history } = ok(await getEnrolmentPage('e1'))
+        expect(history).toHaveLength(50)
+        expect(history[0].workoutId).toBe('w59')
+    })
+
+    it('finds only your own', async () => {
+        setup({ program_enrolments: [enrolment({ user_id: 'u2' })] })
+        expect(await getEnrolmentPage('e1')).toEqual(error('That program was not found.'))
+    })
+})
+
+describe('isolation from the old planner', () => {
+    it('a whole session writes nothing to blocks, inventory or the profile', async () => {
+        setup()
+        await finishedA()
+        const rowId = await beginRow()
+        ok(await finishTrainSession(rowId, rowLog(), MON))
+        expect(new Set(fake.writes.map(w => w.table))).toEqual(new Set(['exercise_sets']))
+    })
+
+    it('does not import the actions that complete workouts, move blocks or change maxes', () => {
+        const source = readFileSync(join(process.cwd(), 'src/lib/actions/train-sessions.actions.ts'), 'utf8')
+        expect(source).not.toMatch(/from '[^']*(workout\.actions|block-pointer|recalibrat|training-maxes|\/ai\/)/)
+    })
+})

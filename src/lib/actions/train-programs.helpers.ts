@@ -1,9 +1,13 @@
 /**
- * Pure decisions behind the Train settings, catalogue and enrolment actions:
- * the best-guess weights, input checks, settings checks, coach history and error text.
- * No Supabase and no Next in here.
+ * Behind the Train actions. First the pure decisions: the best-guess weights, input checks,
+ * settings checks, coach history and error text. Then the signed-in wrapper and the reads
+ * that the program and session actions share.
+ * Screens may import from here, so Supabase appears only as a type.
  */
 
+import type { createClient } from '@/lib/supabase/server'
+import type { ActionResult } from '@/lib/types/training.types'
+import { getProgram } from '@/lib/train/catalogue'
 import {
     domainSchema,
     levelSchema,
@@ -171,6 +175,7 @@ const FRIENDLY: [string, string][] = [
     ['session still open', 'Finish or discard your open session first.'],
     ['session not correctable', 'This session can no longer be corrected.'],
     ['session not found', 'That session was not found.'],
+    ['set not found', 'That set is not part of this session.'],
 ]
 
 export function friendlyTrainError(message: string): string {
@@ -178,4 +183,106 @@ export function friendlyTrainError(message: string): string {
     if (hit) return hit[1]
     console.error('Train database error:', message)
     return 'Could not save. Try again.'
+}
+
+type Supabase = Awaited<ReturnType<typeof createClient>>
+export type Ctx = { supabase: Supabase; userId: string }
+
+const SAVE_FAILED = 'Could not save. Try again.'
+export const UNIQUE_VIOLATION = '23505'
+
+/**
+ * Signs the user in, runs the action, and turns anything thrown into a plain sentence.
+ * The client is passed in, so that this file never pulls server code into a screen.
+ */
+export async function runSignedIn<T>(
+    connect: () => Promise<Supabase>,
+    action: (ctx: Ctx) => Promise<ActionResult<T>>,
+): Promise<ActionResult<T>> {
+    try {
+        const supabase = await connect()
+        const { data: { user }, error } = await supabase.auth.getUser()
+        if (error || !user) return { success: false, error: 'Not authenticated' }
+        return await action({ supabase, userId: user.id })
+    } catch (e) {
+        console.error('Train action failed:', e)
+        return { success: false, error: SAVE_FAILED }
+    }
+}
+
+export const fail = (error: string): { success: false; error: string } => ({ success: false, error })
+export const dbFail = (message: string) => fail(friendlyTrainError(message))
+
+export async function loadSettings(ctx: Ctx): Promise<{ settings: TrainSettings; saved: boolean }> {
+    const { data: saved, error } = await ctx.supabase
+        .from('train_settings')
+        .select('days_per_week, levels, weight_step_kg')
+        .eq('user_id', ctx.userId)
+        .maybeSingle()
+    if (error) throw new Error(error.message)
+    if (saved) return { settings: settingsFromRow(saved), saved: true }
+
+    const { data: profile, error: profileError } = await ctx.supabase
+        .from('profiles')
+        .select('available_days')
+        .eq('id', ctx.userId)
+        .maybeSingle()
+    if (profileError) throw new Error(profileError.message)
+    return { settings: defaultSettings(profile?.available_days ?? null), saved: false }
+}
+
+export type EnrolmentRow = {
+    id: string
+    program_key: string
+    program_version: number
+    domain: string
+    status: string
+    state: unknown
+    revision: number
+    created_at: string
+}
+const ENROLMENT_COLUMNS = 'id, program_key, program_version, domain, status, state, revision, created_at'
+
+export async function loadEnrolments(ctx: Ctx): Promise<EnrolmentRow[]> {
+    const { data, error } = await ctx.supabase
+        .from('program_enrolments')
+        .select(ENROLMENT_COLUMNS)
+        .eq('user_id', ctx.userId)
+    if (error) throw new Error(error.message)
+    return (data ?? []) as EnrolmentRow[]
+}
+
+/** Enrolments whose definition still exists. One that does not is reported and left out. */
+export function withDefinitions(rows: EnrolmentRow[]): { row: EnrolmentRow; def: ProgramDefinition }[] {
+    return rows.flatMap(row => {
+        const def = getProgram(row.program_key, row.program_version)
+        if (!def) {
+            console.error(`Train: enrolment ${row.id} has no program definition (${row.program_key} v${row.program_version})`)
+            return []
+        }
+        return [{ row, def }]
+    })
+}
+
+export async function hasOpenSession(ctx: Ctx, enrolmentId: string): Promise<boolean> {
+    const { data, error } = await ctx.supabase
+        .from('program_sessions')
+        .select('id')
+        .eq('enrolment_id', enrolmentId)
+        .eq('user_id', ctx.userId)
+        .is('finished_at', null)
+        .limit(1)
+    if (error) throw new Error(error.message)
+    return (data ?? []).length > 0
+}
+
+export async function loadEnrolment(ctx: Ctx, id: string): Promise<EnrolmentRow | null> {
+    const { data, error } = await ctx.supabase
+        .from('program_enrolments')
+        .select(ENROLMENT_COLUMNS)
+        .eq('id', id)
+        .eq('user_id', ctx.userId)
+        .maybeSingle()
+    if (error) throw new Error(error.message)
+    return (data as EnrolmentRow | null) ?? null
 }

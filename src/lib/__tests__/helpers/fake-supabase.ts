@@ -73,7 +73,7 @@ export function createFakeSupabase(options: FakeSupabaseOptions = {}) {
         let payload: any = null
         let onConflict: string | null = null
         let columns = '*'
-        let orderBy: { col: string; asc: boolean; nullsFirst: boolean } | null = null
+        const orderBy: { col: string; asc: boolean; nullsFirst: boolean }[] = []
         let max: number | null = null
         let head = false
         let wantCount = false
@@ -122,11 +122,17 @@ export function createFakeSupabase(options: FakeSupabaseOptions = {}) {
             // on workout_id before filtering, so a filter on `workouts.source` is judged against
             // the real parent and a select that never asks for it gets nothing. A parent already
             // seeded on the row is kept as is. `!inner` drops a row whose parent is missing.
+            // Asking for `program_sessions` inside it joins those to the parent as well.
             const joinsParent = op === 'select' && /\bworkouts\b/.test(columns) && table !== 'workouts'
             const inner = columns.includes('workouts!inner')
+            const parentOf = (r: Row) => {
+                const parent = rowsOf('workouts').find(w => w.id === r.workout_id)
+                if (!parent) return null
+                if (!/\bprogram_sessions\b/.test(columns)) return parent
+                return { ...parent, program_sessions: rowsOf('program_sessions').filter(p => p.workout_id === parent.id) }
+            }
             const candidates = joinsParent
-                ? rowsOf(table).map(r =>
-                    'workouts' in r ? r : { ...r, workouts: rowsOf('workouts').find(w => w.id === r.workout_id) ?? null })
+                ? rowsOf(table).map(r => ('workouts' in r ? r : { ...r, workouts: parentOf(r) }))
                 : rowsOf(table)
             const matched = candidates.filter(r => preds.every(p => p(r)) && !(inner && r.workouts == null))
 
@@ -142,17 +148,17 @@ export function createFakeSupabase(options: FakeSupabaseOptions = {}) {
             }
 
             let result = matched
-            if (orderBy) {
-                const { col, asc, nullsFirst } = orderBy
+            if (orderBy.length > 0) {
                 result = [...result].sort((a, b) => {
-                    const aNull = a[col] == null
-                    const bNull = b[col] == null
-                    if (aNull || bNull) {
-                        if (aNull && bNull) return 0
-                        return aNull === nullsFirst ? -1 : 1
+                    for (const { col, asc, nullsFirst } of orderBy) {
+                        const aNull = a[col] == null
+                        const bNull = b[col] == null
+                        if (aNull && bNull) continue
+                        if (aNull || bNull) return aNull === nullsFirst ? -1 : 1
+                        if (a[col] === b[col]) continue
+                        return (a[col] < b[col] ? -1 : 1) * (asc ? 1 : -1)
                     }
-                    if (a[col] === b[col]) return 0
-                    return (a[col] < b[col] ? -1 : 1) * (asc ? 1 : -1)
+                    return 0
                 })
             }
             const count = result.length
@@ -210,7 +216,8 @@ export function createFakeSupabase(options: FakeSupabaseOptions = {}) {
                 if (!o?.referencedTable) {
                     const asc = o?.ascending ?? true
                     // Postgres default: NULLS LAST when ascending, NULLS FIRST when descending.
-                    orderBy = { col, asc, nullsFirst: o?.nullsFirst ?? !asc }
+                    // Each further call breaks the ties left by the ones before it.
+                    orderBy.push({ col, asc, nullsFirst: o?.nullsFirst ?? !asc })
                 }
                 return chain
             },

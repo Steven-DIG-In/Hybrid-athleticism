@@ -53,6 +53,8 @@ export const sessionDefSchema = z.object({
 export const liftDefSchema = z.object({
   name: z.string().min(1),
   aliases: z.array(z.string()),
+  /** Saved with every set, so history groups Train work like any other. */
+  muscleGroup: z.string().min(1),
   step: z.number().positive(),
 })
 

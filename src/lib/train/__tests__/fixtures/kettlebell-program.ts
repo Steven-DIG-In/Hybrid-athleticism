@@ -27,8 +27,8 @@ export const kettlebellProgram: ProgramDefinition = {
   rules: ['Make the top set and the lift goes up one step next time.'],
   gaps: [],
   lifts: {
-    press: { name: 'Kettlebell Press', aliases: [], step: 4 },
-    squat: { name: 'Goblet Squat', aliases: [], step: 4 },
+    press: { name: 'Kettlebell Press', aliases: [], muscleGroup: 'Shoulders', step: 4 },
+    squat: { name: 'Goblet Squat', aliases: [], muscleGroup: 'Quads', step: 4 },
   },
   startStepsBelowBest: 1,
   dropOffer: null,

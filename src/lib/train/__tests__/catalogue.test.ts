@@ -22,6 +22,16 @@ describe('catalogue', () => {
     rejects(without)
   })
 
+  it('names a muscle group for every lift and rejects an empty one', () => {
+    const groups = Object.entries(getProgram('madcow-5x5')!.lifts).map(([k, l]) => [k, l.muscleGroup])
+    expect(Object.fromEntries(groups)).toEqual({
+      squat: 'Quads', bench: 'Chest', row: 'Back', press: 'Shoulders', deadlift: 'Hamstrings',
+    })
+    const p = clone()
+    p.lifts.squat.muscleGroup = ''
+    rejects(p)
+  })
+
   it('looks programs up by key and version', () => {
     expect(getProgram('madcow-5x5')!.sessions.map((s) => s.key)).toEqual(['a', 'b', 'c'])
     expect(getProgram('pete-plan')!.sessions.map((s) => s.key)).toEqual([
