@@ -372,9 +372,24 @@ describe('lifting runner: why', () => {
   })
 
   it('a slot with no progressing set explains itself', () => {
-    expect(why(stateWith(def, { squat: ls(77.5, 80) }), 'c')).toBe("A heavier try than your last top weight.")
-    expect(why(stateWith(def, { squat: ls(80, 80) }), 'c')).toBe('Same target as last time.')
+    const made = { last: { outcome: 'made' as const, reps: 5 } }
+    const missed = { misses: 1, last: { outcome: 'missed' as const, reps: 3 } }
+    expect(why(stateWith(def, { squat: ls(77.5, 80, made) }), 'c')).toBe("A heavier try than your last top weight.")
+    expect(why(stateWith(def, { squat: ls(80, 80, missed) }), 'c')).toBe('Same target as last time.')
     expect(why(stateWith(def, { squat: ls(80, 82.5) }), 'b')).toBe('Lighter work today.')
+  })
+
+  it('day C after a first-ever rough day: the lifts he skipped have no last time', () => {
+    let st = stateWith(def, {})
+    for (const [key, variant] of [['a', 'short'], ['b', 'full']] as const) {
+      const rx = prescribe(def, st, { sessionKey: key, variant, loading: KG })
+      const squat = key === 'a' ? { reps: 5, weight: lift(rx, 'squat').sets.at(-1)!.weight } : null
+      st = advance(def, st, rx, { kind: 'lifting', tops: { squat } }, '2026-12-20').state
+    }
+    expect(nextSessionKey(def, st)).toBe('c')
+    expect(why(st, 'c', 'squat')).toBe('A heavier try than your last top weight.')
+    expect(why(st, 'c', 'bench')).toBe('Starting weight.')
+    expect(why(st, 'c', 'row')).toBe('Starting weight.')
   })
 })
 

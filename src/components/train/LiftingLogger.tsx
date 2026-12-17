@@ -5,7 +5,7 @@ import { Button } from "@/components/ui/button"
 import { cn } from "@/lib/utils"
 import { RestTimer, suggestRestSeconds } from "@/components/workout/RestTimer"
 import { callAction, guardUnload, localDateString, NO_CONNECTION } from "@/components/workout/blank-session.state"
-import { saveTrainSet } from "@/lib/actions/train-sessions.actions"
+import { clearTrainSet, saveTrainSet } from "@/lib/actions/train-sessions.actions"
 import type { TrainSessionView } from "@/lib/actions/train-sessions.helpers"
 import { ConfirmPanel } from "./ConfirmPanel"
 import { focusSoon } from "./focus"
@@ -13,6 +13,7 @@ import { CountsMark, LiftSections } from "./LiftSections"
 import { isSessionOver } from "./session-check"
 import { SetEditor } from "./SetEditor"
 import {
+    canClear,
     canFinish,
     dayToSend,
     failureText,
@@ -32,6 +33,7 @@ import type { useFinish } from "./use-finish"
 
 const TAP_HINT = { save: "Log", open: "Change", wait: "Saving" }
 const FINISH_ID = "train-finish"
+const said = (error: string) => (error === NO_CONNECTION ? "No connection." : error)
 
 /** Logs a lifting session one set at a time: a tap saves the set as shown. */
 export function LiftingLogger({ view, finishing, recheck }: {
@@ -74,8 +76,24 @@ export function LiftingLogger({ view, finishing, recheck }: {
         if (!mounted.current) return
         dispatch(result.success
             ? { type: "saved", id: set.id, no, isPr: result.data.isPr }
-            : { type: "failed", id: set.id, no, error: result.error === NO_CONNECTION ? "No connection." : result.error })
+            : { type: "failed", id: set.id, no, error: said(result.error) })
+        if (result.success && result.data.badges) dispatch({ type: "badges", badges: result.data.badges })
         if (!result.success && isSessionOver(result.error)) await recheck()
+    }
+
+    const clear = async (set: TrainSet) => {
+        finishing.setError(null)
+        const no = ++saves.current
+        dispatch({ type: "clear", id: set.id, no })
+        focusSoon(`${set.id}-button`)
+        const result = await callAction(() => clearTrainSet({ workoutId: workout.id, setId: set.id }))
+        if (!mounted.current) return
+        if (result.success) {
+            dispatch({ type: "cleared", id: set.id, no })
+            return dispatch({ type: "badges", badges: result.data.badges })
+        }
+        dispatch({ type: "clearFailed", id: set.id, no, error: said(result.error) })
+        if (isSessionOver(result.error)) await recheck()
     }
 
     const open = (set: TrainSet) => {
@@ -125,6 +143,7 @@ export function LiftingLogger({ view, finishing, recheck }: {
                                         focusSoon(`${set.id}-button`)
                                     },
                                 }}
+                                onNotDone={canClear(set) ? () => void clear(set) : undefined}
                                 disabled={finishing.busy}
                             />
                         ) : (
@@ -159,9 +178,9 @@ export function LiftingLogger({ view, finishing, recheck }: {
                         )}
                         {/* Always there, because a live region added together with its text is not read out. */}
                         <p role="status" className="text-xs font-inter text-neutral-300">
-                            {set.status === "saving" && "Saving..."}
-                            {set.status === "saved" && "Saved"}
-                            {set.status === "saved" && set.isPr && (
+                            {(set.status === "saving" || set.clearing) && "Saving..."}
+                            {set.status === "saved" && !set.clearing && "Saved"}
+                            {set.status === "saved" && !set.clearing && set.isPr && (
                                 <span className="ml-2 font-semibold text-amber-300">Personal best</span>
                             )}
                             {set.status === "failed" && <span className="text-amber-300">{failureText(set)}</span>}

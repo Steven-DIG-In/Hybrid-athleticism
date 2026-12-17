@@ -1,9 +1,17 @@
 import { describe, it, expect } from 'vitest'
-import { CATALOGUE, getProgram } from '../catalogue'
+import { CATALOGUE, getProgram, liftNames } from '../catalogue'
 import { programSchema, type ProgramDefinition } from '../format'
 
 const clone = (): ProgramDefinition => structuredClone(getProgram('madcow-5x5')!)
 const rejects = (p: unknown) => expect(programSchema.safeParse(p).success).toBe(false)
+
+describe('liftNames', () => {
+  it('gives a lift its other names, and any other movement only its own', () => {
+    expect(liftNames('Barbell Row')).toEqual(['Barbell Row', 'Bent-Over Barbell Row'])
+    expect(liftNames('Back Squat')).toEqual(['Back Squat'])
+    expect(liftNames('Sled Drag')).toEqual(['Sled Drag'])
+  })
+})
 
 describe('catalogue', () => {
   it('validates every program', () => {

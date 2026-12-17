@@ -8,7 +8,8 @@ import type { ActionResult, WorkoutWithSets } from '@/lib/types/training.types'
 import type { Prescription, ProgramDefinition } from '@/lib/train/format'
 import { formatPace } from '@/lib/train/runner-rower'
 import { hasOpenSession, loadEnrolment, type Ctx, type EnrolmentRow } from './train-db.helpers'
-import { isLifting, rowInputFrom, sameJson, type EnrolmentPage, type RowInput } from './train-sessions.helpers'
+import { dbFail, fail } from './train-programs.helpers'
+import { SESSION_FINISHED, isLifting, rowInputFrom, sameJson, type EnrolmentPage, type RowInput } from './train-sessions.helpers'
 
 /** The one Train session this user has open, and the program it belongs to. */
 export async function loadOpenSession(ctx: Ctx): Promise<{ workoutId: string; enrolmentId: string | null } | null> {
@@ -25,6 +26,37 @@ export async function loadOpenSession(ctx: Ctx): Promise<{ workoutId: string; en
     // A workout has one program session, so it arrives as one object; the untyped client calls it a list.
     const [session] = [data.program_sessions].flat()
     return { workoutId: data.id, enrolmentId: session?.enrolment_id ?? null }
+}
+
+type OpenSet = { id: string; exercise_name: string; logged_at: string | null; is_pr: boolean | null }
+
+/** One set of an open Train session, with the session's other sets, or why it cannot be changed. */
+export async function loadOpenSet(
+    ctx: Ctx,
+    workoutId: string,
+    setId: string,
+): Promise<ActionResult<{ workout: { scheduled_date: string }; sets: OpenSet[]; set: OpenSet }>> {
+    const [{ data: workout, error: workoutError }, { data: sets, error: setsError }] = await Promise.all([
+        ctx.supabase
+            .from('workouts')
+            .select('is_completed, scheduled_date')
+            .eq('id', workoutId)
+            .eq('user_id', ctx.userId)
+            .eq('source', 'train')
+            .maybeSingle(),
+        ctx.supabase
+            .from('exercise_sets')
+            .select('id, exercise_name, logged_at, is_pr')
+            .eq('workout_id', workoutId)
+            .eq('user_id', ctx.userId),
+    ])
+    if (workoutError) throw new Error(workoutError.message)
+    if (!workout) return dbFail('session not found')
+    if (workout.is_completed) return fail(SESSION_FINISHED)
+    if (setsError) throw new Error(setsError.message)
+    const set = sets?.find(s => s.id === setId)
+    if (!sets || !set) return dbFail('set not found')
+    return { success: true, data: { workout, sets, set } }
 }
 
 export type LoadedSession = {

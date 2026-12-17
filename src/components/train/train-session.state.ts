@@ -25,8 +25,12 @@ export type TrainSet = {
     /** What cancelling a change goes back to: the plan, then whatever was last sent. */
     base: Texts
     status: SetStatus
+    /** The server has this set as logged, with these numbers or earlier ones. */
+    logged: boolean
+    /** Being marked as not done. */
+    clearing: boolean
     editing: boolean
-    /** Number of the newest save. The answer to an older one is ignored. */
+    /** Number of the newest save or clearing. The answer to an older one is ignored. */
     saveNo: number
     isPr: boolean
     /** The day of the tap that first sent these numbers, or null before any. */
@@ -46,6 +50,10 @@ export type SetAction =
     | { type: 'save'; id: string; no: number; reps: number; weight: number; day: string }
     | { type: 'saved'; id: string; no: number; isPr: boolean }
     | { type: 'failed'; id: string; no: number; error: string }
+    | { type: 'clear' | 'cleared'; id: string; no: number }
+    | { type: 'clearFailed'; id: string; no: number; error: string }
+/** Badges of sets already saved, judged again after another one changed. */
+type BadgesAction = { type: 'badges'; badges: Record<string, boolean> }
 
 export const textsOf = (weight: number, reps: number): Texts => ({ weight: num(weight), reps: String(reps) })
 
@@ -79,6 +87,8 @@ export function setsFromSession(
             repsText: base.reps,
             base,
             status: logged ? 'saved' as const : 'planned' as const,
+            logged,
+            clearing: false,
             editing: false,
             saveNo: 0,
             isPr: logged && row.is_pr === true,
@@ -106,31 +116,55 @@ function change(set: TrainSet, action: SetAction): TrainSet {
             const base = textsOf(action.weight, action.reps)
             return {
                 ...set, base, weightText: base.weight, repsText: base.reps,
-                status: 'saving', editing: false, saveNo: action.no, isPr: false,
+                status: 'saving', clearing: false, editing: false, saveNo: action.no, isPr: false,
                 day: action.day, error: null, failure: null,
             }
         }
         // He may have opened the set again meanwhile, so an answer touches neither the texts nor `error`.
         case 'saved':
-            return action.no === set.saveNo ? { ...set, status: 'saved', isPr: action.isPr, failure: null } : set
+            return action.no === set.saveNo ? { ...set, status: 'saved', logged: true, isPr: action.isPr, failure: null } : set
         case 'failed':
             return action.no === set.saveNo ? { ...set, status: 'failed', failure: action.error } : set
+        case 'clear':
+            return {
+                ...set, clearing: true, editing: false, saveNo: action.no, error: null,
+                weightText: set.base.weight, repsText: set.base.reps,
+            }
+        case 'cleared': {
+            if (action.no !== set.saveNo) return set
+            const base = textsOf(set.target.weight, set.target.reps)
+            return {
+                ...set, base, status: 'planned', logged: false, clearing: false, isPr: false,
+                day: null, failure: null, savedAs: null,
+                ...(set.editing ? {} : { weightText: base.weight, repsText: base.reps }),
+            }
+        }
+        case 'clearFailed':
+            return action.no === set.saveNo
+                ? { ...set, clearing: false, editing: true, error: `Still logged. ${action.error}` }
+                : set
     }
 }
 
-export function trainSetsReducer(state: TrainSet[], action: SetAction): TrainSet[] {
+export function trainSetsReducer(state: TrainSet[], action: SetAction | BadgesAction): TrainSet[] {
+    if (action.type === 'badges') {
+        return state.map(set => (set.status === 'saved' ? { ...set, isPr: action.badges[set.id] ?? set.isPr } : set))
+    }
     return state.map(set => (set.id === action.id ? change(set, action) : set))
 }
 
 /** What one tap on a set does. A set being saved waits, so a double tap does not open it. */
 export function tapAction(set: TrainSet): 'save' | 'open' | 'wait' {
-    if (set.status === 'saving') return 'wait'
+    if (set.status === 'saving' || set.clearing) return 'wait'
     return set.status === 'saved' ? 'open' : 'save'
 }
 
+/** Whether a set can be marked as not done: it is logged, and no answer about it is on its way. */
+export const canClear = (set: TrainSet) => set.logged && set.status !== 'saving' && !set.clearing
+
 /** The sentence under a set that is not saved. Closed, the set itself is the button that saves it. */
 export function failureText(set: TrainSet): string | null {
-    if (set.status !== 'failed') return null
+    if (set.status !== 'failed' || set.clearing) return null
     const [what, todo] =
         set.failure !== null ? [`Not saved. ${set.failure}`, 'Tap the set to try again.']
         : set.savedAs ? [`Not saved yet. The saved set is ${textLabel(set.savedAs)}.`, 'Tap the set to replace it.']
@@ -172,17 +206,18 @@ export function setLabel(set: TrainSet): string {
 
 const isChanged = (set: TrainSet) => set.weightText !== set.base.weight || set.repsText !== set.base.reps
 
-/** The server has not confirmed these numbers. */
-export const isUnsaved = (set: TrainSet) => set.status === 'saving' || set.status === 'failed'
+/** The server has not confirmed these numbers, and he still wants them. */
+export const isUnsaved = (set: TrainSet) => !set.clearing && (set.status === 'saving' || set.status === 'failed')
 export const hasUnsavedSets = (sets: TrainSet[]) => sets.some(isUnsaved)
 
 export function canFinish(sets: TrainSet[]): { ok: true; unlogged: number } | { ok: false; reason: string } {
     const refuse = (reason: string) => ({ ok: false as const, reason })
-    if (sets.some(s => s.status === 'failed')) {
+    if (sets.some(s => s.status === 'failed' && !s.clearing)) {
         return refuse('A set is not saved. Tap it to try again before you finish.')
     }
-    if (sets.some(s => s.status === 'saving')) return refuse('A set is still being saved. Wait a moment.')
-    if (sets.some(isChanged)) return refuse('You have changed a set. Save it or cancel the change first.')
+    if (sets.some(s => s.status === 'saving' || s.clearing)) return refuse('A set is still being saved. Wait a moment.')
+    // An error in the editor is a change too: one that cannot be read, or a set that could not be cleared.
+    if (sets.some(s => isChanged(s) || s.error !== null)) return refuse('You have changed a set. Save it or cancel the change first.')
     const unlogged = sets.filter(s => s.status === 'planned').length
     return unlogged === sets.length ? refuse(NOTHING_LOGGED) : { ok: true, unlogged }
 }

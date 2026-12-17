@@ -28,6 +28,14 @@ describe('isWeightPR', () => {
         expect(await check(rows, 60).result).toBe(true)
     })
 
+    it('compares with every name it is given', async () => {
+        const fake = createFakeSupabase({ tables: { exercise_sets: [prior(100, { exercise_name: 'Bent-Over Barbell Row' })] } })
+        const judge = (name: string | string[], kg: number) => judgeWeightPR(fake.client as never, 'u1', name, kg)
+        expect(await judge('Barbell Row', 60)).toBe(true)
+        expect(await judge(['Barbell Row', 'Bent-Over Barbell Row'], 60)).toBe(false)
+        expect(await judge(['Barbell Row', 'Bent-Over Barbell Row'], 102.5)).toBe(true)
+    })
+
     it.each([[null], [0]])('never counts a bodyweight set (%s) as a PR, even with no history', async weight => {
         expect(await check([], weight).result).toBe(false)
     })

@@ -207,7 +207,7 @@ BEGIN
         END IF;
 
         UPDATE public.program_enrolments
-        SET status = 'stopped', ended_at = now()
+        SET status = 'stopped', ended_at = now(), revision = revision + 1
         WHERE id = p_replace AND user_id = v_user_id;
     END IF;
 

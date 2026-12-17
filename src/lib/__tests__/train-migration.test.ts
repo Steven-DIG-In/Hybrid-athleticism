@@ -80,6 +80,12 @@ describe('migration 029: functions', () => {
         )
     })
 
+    it('raises the revision of a program it replaces, so a change read before that cannot land', () => {
+        expect(functionText('train_enrol')).toMatch(
+            /SET status = 'stopped', ended_at = now\(\), revision = revision \+ 1\s+WHERE id = p_replace AND user_id = v_user_id;/,
+        )
+    })
+
     it('calls a finish a repeat only when the session itself was saved', () => {
         const text = functionText('train_save_result')
         expect(text).toMatch(/IF v_session\.finished_at IS NOT NULL THEN\s+RETURN;/)

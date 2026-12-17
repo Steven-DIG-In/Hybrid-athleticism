@@ -98,6 +98,7 @@ export function SettingsForm({ initial, onSaved }: { initial: TrainSettings; onS
                     value={stepText}
                     onChange={e => setStepText(e.target.value)}
                     aria-describedby={error ? "train-settings-error" : undefined}
+                    className="text-base"
                 />
             </fieldset>
 

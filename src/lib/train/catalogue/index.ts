@@ -12,6 +12,12 @@ export const CATALOGUE: ProgramDefinition[] = Object.values(
   }, {})
 )
 
+/** Every name this movement is logged under: its own, and its aliases when it is a program's lift. */
+export function liftNames(name: string): string[] {
+  const lifts = ALL_VERSIONS.flatMap((p) => Object.values(p.lifts)).filter((lift) => lift.name === name)
+  return [...new Set([name, ...lifts.flatMap((lift) => lift.aliases)])]
+}
+
 export function getProgram(key: string, version?: number): ProgramDefinition | null {
   if (version === undefined) return CATALOGUE.find((p) => p.key === key) ?? null
   return ALL_VERSIONS.find((p) => p.key === key && p.version === version) ?? null

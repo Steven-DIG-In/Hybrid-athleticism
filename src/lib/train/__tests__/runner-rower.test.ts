@@ -2,8 +2,9 @@ import { describe, it, expect } from 'vitest'
 import { getProgram } from '../catalogue'
 import { start, nextSessionKey, prescribe, advance } from '../runner'
 import { firstPace, formatPace } from '../runner-rower'
+import { applyTimeOff } from '../time-off'
 import type { Loading } from '../loading'
-import type { ProgramState, RowedPiece, SessionResult } from '../format'
+import { programStateSchema, type ProgramState, type RowedPiece, type SessionResult } from '../format'
 
 const pete = () => getProgram('pete-plan')!
 const LOADING: Loading = { step: 2.5, min: 20 }
@@ -279,6 +280,52 @@ describe('rower runner: nothing is mutated', () => {
     expect(() => advance(def, st, opt, deepFreeze({ kind: 'untimed' as const }), '2026-12-17')).not.toThrow()
     const short = deepFreeze(prescribe(def, st, { variant: 'short', loading: LOADING }))
     expect(() => advance(def, st, short, deepFreeze({ kind: 'untimed' as const }), '2026-12-17')).not.toThrow()
+  })
+})
+
+describe('rower runner: after time off', () => {
+  const SLOWER = 'Hold 2:05.2. That is slower than last time, because you were away.'
+  const item = (st: ProgramState, key?: string) => {
+    const found = rx(st, key).items[0]
+    if (found.kind !== 'intervals') throw new Error('expected intervals')
+    return found
+  }
+  /** Rowed at 2:02.2 on 1 November, then three full weeks off. */
+  const back = () =>
+    applyTimeOff(
+      pete(),
+      { ...withPaces({ 'w1-speed': 122.2, 'w1-endurance': 130 }), lastSessionOn: '2026-11-01' },
+      '2026-11-23'
+    ).state
+
+  it('does not call a slowed target his last average', () => {
+    expect(item(back())).toMatchObject({ targetPace: 125.2, why: SLOWER })
+  })
+  it('is the same sentence as ever without time off', () => {
+    const st = { ...withPaces({ 'w1-speed': 122.2 }), lastSessionOn: '2026-11-01' }
+    const { state } = applyTimeOff(pete(), st, '2026-11-05')
+    expect(state).toEqual(st)
+    expect(item(state).why).toBe('Hold your last average, 2:02.2, then row the last one as fast as you can.')
+  })
+  it('still says so after an easy row or an unfinished session, because the pace was still not rowed', () => {
+    const st = back()
+    const easy = advance(pete(), st, rx(st, undefined, 'short'), { kind: 'untimed' }, '2026-11-23').state
+    expect(item(easy).why).toBe(SLOWER)
+    const stopped = advance(pete(), st, rx(st), done(null, false), '2026-11-23').state
+    expect(item(stopped).why).toBe(SLOWER)
+  })
+  it('stops saying so for the session he has rowed, and only for that one', () => {
+    const st = back()
+    const { state } = advance(pete(), st, rx(st), done(124), '2026-11-23')
+    expect(item(state, 'w1-speed').why).toBe('Hold your last average, 2:04.0, then row the last one as fast as you can.')
+    expect(item(state, 'w1-endurance').why).toBe('Hold 2:13.0. That is slower than last time, because you were away.')
+  })
+  it('keeps its first-time sentence when there was no pace to slow', () => {
+    expect(item(back(), 'w2-speed').why).toBe('First time: a pace you know you can hold, from your 5,000 m.')
+  })
+  it('survives being stored and read back', () => {
+    const st = back()
+    expect(programStateSchema.parse(JSON.parse(JSON.stringify(st)))).toEqual(st)
   })
 })
 

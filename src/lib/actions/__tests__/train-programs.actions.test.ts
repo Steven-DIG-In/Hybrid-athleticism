@@ -49,6 +49,7 @@ const trainEnrol = (args: Record<string, any>, api: { userId: string | null; row
             throw new Error('session still open')
         }
         old.status = 'stopped'
+        old.revision += 1
     } else if (rows.some(r => r.domain === args.p_domain && r.status === 'active')) {
         throw new Error('program already active')
     }
@@ -266,6 +267,16 @@ describe('getProgramStart', () => {
         const r = await getProgramStart('pete-plan', TODAY)
         expect(r.success && r.data.oldBlock).toEqual({ id: 'm1', name: 'Block 3', unlogged: 2 })
     })
+    it.each([
+        ['never enrolled', [], true],
+        ['someone else enrolled', [enrolment({ user_id: 'u2' })], true],
+        ['one he stopped', [enrolment({ status: 'stopped' })], false],
+        ['one of the other kind', [enrolment({ program_key: 'pete-plan', domain: 'rower', state: peteState() })], false],
+    ])('says whether this is his first program: %s', async (_, program_enrolments, first) => {
+        setup({ program_enrolments })
+        const r = await getProgramStart('madcow-5x5', TODAY)
+        expect(r.success && r.data.firstProgram).toBe(first)
+    })
     it('an unknown program is not found', async () => {
         setup()
         expect(await getProgramStart('nope', TODAY)).toEqual({ success: false, error: 'That program was not found.' })
@@ -328,7 +339,7 @@ describe('enrol', () => {
         const r = await enrol(input({ replaceEnrolmentId: 'old' }))
         expect(r.success).toBe(true)
         expect(fake.rpcCalls[0].args.p_replace).toBe('old')
-        expect(row('old').status).toBe('stopped')
+        expect(row('old')).toMatchObject({ status: 'stopped', revision: 4 })
     })
     it('shows the plain text when the database refuses the replacement', async () => {
         setup({ program_enrolments: [enrolment({ id: 'old' })], program_sessions: [{ ...openSession, enrolment_id: 'old' }] })

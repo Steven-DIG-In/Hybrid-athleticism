@@ -1,12 +1,12 @@
 /**
  * Saving what a Train session did: its result through the train_save_result database function,
- * then the bests of corrected sets. Server code: no component may import it.
+ * and the bests of sets that changed. Server code: no component may import it.
  */
 
 import { revalidatePath } from 'next/cache'
 import type { ActionResult } from '@/lib/types/training.types'
 import type { ExerciseSet, Json } from '@/lib/types/database.types'
-import { getProgram } from '@/lib/train/catalogue'
+import { getProgram, liftNames } from '@/lib/train/catalogue'
 import { programStateSchema } from '@/lib/train/format'
 import { advance } from '@/lib/train/runner'
 import { judgeWeightPR } from './pr-detection.helpers'
@@ -67,31 +67,61 @@ export async function saveResult(
 }
 
 /**
- * Judges corrected sets again, against what had been lifted by then. Sets first logged in the
- * correction all got the same time, so each leaves out the new ones after it in the session.
- * `changed` is in plan order and carries `logged_at` as it was before the correction.
- * The badge is not worth an error: a failure is logged and the badge stays as it was.
+ * Judges every logged set of these exercises in the session again, in set order: each against the
+ * sets before it here and what had been lifted elsewhere by then. A changed set can give a badge to
+ * another one or take it away. Reads the sets itself, so call it once the change is saved.
+ *
+ * Returns the badges it could judge, by set id. A badge is not worth an error: a failure is logged
+ * and the badge stays as it was.
  */
-export async function rejudgeBests(ctx: Ctx, workoutId: string, changed: ExerciseSet[]): Promise<void> {
-    for (const [i, set] of changed.entries()) {
-        try {
-            const notYet = changed.slice(i + 1).filter(s => s.logged_at === null).map(s => s.id)
-            const isPr =
-                (set.actual_reps ?? 0) > 0 &&
-                (await judgeWeightPR(
-                    ctx.supabase, ctx.userId, set.exercise_name, set.actual_weight_kg,
-                    [set.id, ...notYet], set.logged_at ?? undefined,
-                ))
-            if (isPr === null) continue // the read failed, and was logged
-            const { error } = await ctx.supabase
+export async function rejudgeBests(ctx: Ctx, workoutId: string, exercises: string[]): Promise<Record<string, boolean>> {
+    const judged = await Promise.all([...new Set(exercises)].map(name =>
+        rejudgeExercise(ctx, workoutId, name).catch(e => {
+            console.error(`Train: could not judge the bests of ${name}:`, e)
+            return {}
+        }),
+    ))
+    return Object.assign({}, ...judged)
+}
+
+async function rejudgeExercise(ctx: Ctx, workoutId: string, exercise: string): Promise<Record<string, boolean>> {
+    const { data, error } = await ctx.supabase
+        .from('exercise_sets')
+        .select('id, actual_reps, actual_weight_kg, logged_at, is_pr')
+        .eq('workout_id', workoutId)
+        .eq('user_id', ctx.userId)
+        .eq('exercise_name', exercise)
+        .not('logged_at', 'is', null)
+        .order('set_number', { ascending: true })
+    if (error) {
+        console.error(`Train: could not read the sets of ${exercise} to judge the bests:`, error)
+        return {}
+    }
+
+    const sets = data ?? []
+    const ids = sets.map(s => s.id)
+    let heaviest = 0
+    const judged = await Promise.all(sets.map(async (set): Promise<[string, boolean][]> => {
+        const weight = (set.actual_reps ?? 0) > 0 ? set.actual_weight_kg ?? 0 : 0
+        const beatsSession = weight > heaviest
+        heaviest = Math.max(heaviest, weight)
+        const isPr =
+            beatsSession &&
+            (await judgeWeightPR(ctx.supabase, ctx.userId, liftNames(exercise), weight, ids, set.logged_at ?? undefined))
+        if (isPr === null) return [] // the read failed, and was logged
+        if (isPr !== (set.is_pr === true)) {
+            const { error: writeError } = await ctx.supabase
                 .from('exercise_sets')
                 .update({ is_pr: isPr })
                 .eq('id', set.id)
                 .eq('workout_id', workoutId)
                 .eq('user_id', ctx.userId)
-            if (error) throw new Error(error.message)
-        } catch (e) {
-            console.error(`Train: could not update the best on set ${set.id}:`, e)
+            if (writeError) {
+                console.error(`Train: could not update the best on set ${set.id}:`, writeError)
+                return []
+            }
         }
-    }
+        return [[set.id, isPr]]
+    }))
+    return Object.fromEntries(judged.flat())
 }

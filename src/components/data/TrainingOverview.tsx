@@ -6,7 +6,7 @@ import { motion } from 'framer-motion'
 import { CheckCircle2, Target, Calendar, TrendingUp, Dumbbell, Timer, Footprints, Zap, Activity } from 'lucide-react'
 import { format } from 'date-fns'
 import type { TrainingOverviewData } from '@/lib/types/data.types'
-import { recentSessionHref } from './recent-session'
+import { recentSessionDate, recentSessionHref } from './recent-session'
 import { WeeklyLoadChart } from './WeeklyLoadChart'
 import { ModalityRing } from './ModalityRing'
 import { BlockAdherenceHeatmap } from './overview/BlockAdherenceHeatmap'
@@ -156,7 +156,7 @@ export function TrainingOverview({ data, adherence, healthTile }: TrainingOvervi
                                     <div className="flex-1 min-w-0">
                                         <p className="text-xs font-inter text-neutral-200 truncate">{session.name}</p>
                                         <p className="text-[9px] font-mono text-neutral-600">
-                                            {format(new Date(session.completedAt), 'MMM d')}
+                                            {format(recentSessionDate(session), 'MMM d')}
                                             {session.keyMetric && ` \u00B7 ${session.keyMetric}`}
                                         </p>
                                     </div>

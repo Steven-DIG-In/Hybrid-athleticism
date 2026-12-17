@@ -58,7 +58,10 @@ function intervalsItem(
       kind: 'intervals',
       reps: slot.reps.map((r) => ({ ...r })),
       targetPace: stored,
-      why: `Hold your last average, ${formatPace(stored)}, then row the last one as fast as you can.`,
+      // A pace slowed for time off is not one he has rowed.
+      why: state.slowed?.includes(session.key)
+        ? `Hold ${formatPace(stored)}. That is slower than last time, because you were away.`
+        : `Hold your last average, ${formatPace(stored)}, then row the last one as fast as you can.`,
     }
   }
   const total = workMeters(session)
@@ -153,6 +156,7 @@ export function advanceRower(
   const avg = round1(result.avgPace)
   const hadTarget = state.paces[rx.sessionKey] !== undefined
   next.paces[rx.sessionKey] = avg
+  if (next.slowed) next.slowed = next.slowed.filter((key) => key !== rx.sessionKey)
   next.cursor += 1
 
   const shown = formatPace(avg)

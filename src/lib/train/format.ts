@@ -149,6 +149,8 @@ export const programStateSchema = z.object({
   cursor: z.number().int().min(0),
   lifts: z.record(z.string(), liftStateSchema),
   paces: z.record(z.string(), z.number()),
+  /** Sessions whose pace was slowed for time off and has not been rowed since. */
+  slowed: z.array(z.string()).optional(),
   rowed: z.array(rowedPieceSchema),
   lastSessionOn: z.string().nullable(),
 })

@@ -162,6 +162,8 @@ export type ProgramStart = {
     bests: Record<string, BestGuess>
     replaces: { enrolmentId: string; name: string } | null
     oldBlock: { id: string; name: string; unlogged: number } | null
+    /** He has never enrolled in any program, ended ones included. */
+    firstProgram: boolean
     /** To preview the first session as the bar will load it. */
     loading: Loading
 }
@@ -225,6 +227,7 @@ export async function getProgramStart(key: string, today: string): Promise<Actio
                 bests,
                 replaces: target ? { enrolmentId: target.row.id, name: target.def.name } : null,
                 oldBlock,
+                firstProgram: enrolments.length === 0,
                 loading: loadingFrom(settings),
             },
         }

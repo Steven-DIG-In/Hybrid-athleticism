@@ -36,10 +36,11 @@ const HINT = "text-xs font-inter text-neutral-400"
 const ERROR = "text-sm font-inter text-red-400"
 
 export function StartForm({ start }: { start: ProgramStart }) {
-    const { def, bests, replaces, oldBlock, loading } = start
+    const { def, bests, replaces, oldBlock, firstProgram, loading } = start
     const router = useRouter()
     const [fields, setFields] = useState<StartFields>(() => initialFields(def, bests))
-    const [closeBlock, setCloseBlock] = useState(true)
+    // Closing a block cannot be undone here, so after his first program he has to choose it.
+    const [closeBlock, setCloseBlock] = useState(firstProgram)
     const [tried, setTried] = useState(false)
     const [saving, setSaving] = useState(false)
     const [error, setError] = useState<string | null>(null)
@@ -145,6 +146,7 @@ export function StartForm({ start }: { start: ProgramStart }) {
                             onChange={e => setLift(key, e.target.value)}
                             aria-invalid={shown[field] ? true : undefined}
                             aria-describedby={describedBy(field, `${id}-hint`)}
+                            className="text-base"
                         />
                         <p id={`${id}-hint`} className={HINT}>{bestHint(bests[key])}</p>
                         {shown[field] && <p id={`${field}-error`} className={ERROR}>{shown[field]}</p>}
@@ -173,6 +175,7 @@ export function StartForm({ start }: { start: ProgramStart }) {
                                             onChange={e => setRow(i, part, e.target.value)}
                                             aria-invalid={shown[field] ? true : undefined}
                                             aria-describedby={describedBy(field)}
+                                            className="text-base"
                                         />
                                         {shown[field] && <p id={`${field}-error`} className={ERROR}>{shown[field]}</p>}
                                     </div>

@@ -40,28 +40,38 @@ interface RecentWorkoutRow {
     modality: string
     scheduled_date: string
     completed_at: string
+    completed_date: string | null
     actual_duration_minutes: number | null
-    exercise_sets: Array<{ id: string }> | null
+    exercise_sets: Array<{ actual_reps: number | null; logged_at: string | null }> | null
 }
 
 /** The last 7 completed workouts of any source (programmed, blank or Train). Rows are shaped by RecentWorkoutRow. */
 function recentCompletedWorkouts(supabase: Awaited<ReturnType<typeof createClient>>, userId: string) {
     return supabase
         .from('workouts')
-        .select('id, name, source, modality, scheduled_date, completed_at, actual_duration_minutes, exercise_sets(id)')
+        .select('id, name, source, modality, scheduled_date, completed_at, completed_date, actual_duration_minutes, exercise_sets(actual_reps, logged_at)')
         .eq('user_id', userId)
         .eq('is_completed', true)
         .order('completed_at', { ascending: false })
         .limit(7)
 }
 
+/**
+ * How many sets were done. Unticking a programmed set empties its numbers but stamps logged_at,
+ * so both are needed. Where no set has a logged_at there is nothing to go by, and all count.
+ */
+function countLoggedSets(sets: NonNullable<RecentWorkoutRow['exercise_sets']>): number {
+    const stamped = sets.filter(s => s.logged_at !== null)
+    return stamped.length === 0 ? sets.length : stamped.filter(s => s.actual_reps !== null).length
+}
+
 function toRecentSessions(rows: RecentWorkoutRow[]): RecentSession[] {
     return rows.map(w => {
-        const setCount = Array.isArray(w.exercise_sets) ? w.exercise_sets.length : 0
+        const setCount = Array.isArray(w.exercise_sets) ? countLoggedSets(w.exercise_sets) : 0
         let keyMetric: string | null = null
 
         if (w.modality === 'LIFTING' && setCount > 0) {
-            keyMetric = `${setCount} sets logged`
+            keyMetric = `${setCount} ${setCount === 1 ? 'set' : 'sets'} logged`
         } else if (w.actual_duration_minutes) {
             keyMetric = `${w.actual_duration_minutes} min`
         }
@@ -72,6 +82,7 @@ function toRecentSessions(rows: RecentWorkoutRow[]): RecentSession[] {
             source: w.source,
             modality: w.modality,
             completedAt: w.completed_at,
+            completedDate: w.completed_date ?? null,
             scheduledDate: w.scheduled_date,
             durationMinutes: w.actual_duration_minutes,
             keyMetric,

@@ -1,8 +1,12 @@
 "use client"
 
-import { useState, useEffect, useCallback, useRef } from "react"
+import { useState, useEffect, useCallback } from "react"
 import { motion } from "framer-motion"
 import { X, Play, Pause, RotateCcw } from "lucide-react"
+import { readRest, secondsLeft, startRest, toggleRest } from "./rest-timer.state"
+
+/** Shorter than a second, so that no second is skipped when a tick comes late. */
+const TICK_MS = 250
 
 // ─── Rest Period Suggestions ────────────────────────────────────────────────
 // Based on exercise science:
@@ -32,37 +36,33 @@ interface RestTimerProps {
 }
 
 export function RestTimer({ suggestedSeconds, onDismiss, compact = false }: RestTimerProps) {
-    const [remaining, setRemaining] = useState(suggestedSeconds)
-    const [isRunning, setIsRunning] = useState(true)
-    const intervalRef = useRef<ReturnType<typeof setInterval> | null>(null)
+    const [clock, setClock] = useState(() => startRest(suggestedSeconds, Date.now()))
+    const remaining = secondsLeft(clock)
+    const isRunning = clock.running
+    const ticking = isRunning && remaining > 0
 
     const progress = remaining / suggestedSeconds
 
-    // Countdown
+    // Nothing ticks while the phone is locked, so read the time again as soon as he is back.
     useEffect(() => {
-        if (!isRunning || remaining <= 0) {
-            if (intervalRef.current) clearInterval(intervalRef.current)
-            return
+        if (!ticking) return
+        const read = () => {
+            const now = Date.now()
+            setClock(c => readRest(c, now))
         }
-        intervalRef.current = setInterval(() => {
-            setRemaining(r => {
-                if (r <= 1) {
-                    setIsRunning(false)
-                    return 0
-                }
-                return r - 1
-            })
-        }, 1000)
+        const interval = setInterval(read, TICK_MS)
+        document.addEventListener("visibilitychange", read)
         return () => {
-            if (intervalRef.current) clearInterval(intervalRef.current)
+            clearInterval(interval)
+            document.removeEventListener("visibilitychange", read)
         }
-    }, [isRunning, remaining])
+    }, [ticking])
 
-    const togglePause = useCallback(() => setIsRunning(r => !r), [])
-    const reset = useCallback(() => {
-        setRemaining(suggestedSeconds)
-        setIsRunning(true)
-    }, [suggestedSeconds])
+    const togglePause = useCallback(() => {
+        const now = Date.now()
+        setClock(c => toggleRest(c, now))
+    }, [])
+    const reset = useCallback(() => setClock(startRest(suggestedSeconds, Date.now())), [suggestedSeconds])
 
     const minutes = Math.floor(remaining / 60)
     const seconds = remaining % 60

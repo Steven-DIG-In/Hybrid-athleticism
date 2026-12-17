@@ -16,14 +16,14 @@
 import { revalidatePath } from 'next/cache'
 import type { ActionResult } from '@/lib/types/training.types'
 import type { Json } from '@/lib/types/database.types'
-import { getProgram } from '@/lib/train/catalogue'
+import { getProgram, liftNames } from '@/lib/train/catalogue'
 import { isRealDate } from '@/lib/train/dates'
 import { programStateSchema, type Prescription } from '@/lib/train/format'
 import { roundToLoadable } from '@/lib/train/loading'
 import { nextSessionKey, prescribe } from '@/lib/train/runner'
 import { applyTimeOff, dropOffers, restartOffer } from '@/lib/train/time-off'
 import { computeBlankCompletion } from './blank-session.helpers'
-import { judgeWeightPR } from './pr-detection.helpers'
+import { isWeightPR } from './pr-detection.helpers'
 import {
     UNIQUE_VIOLATION,
     loadEnrolment,
@@ -39,6 +39,7 @@ import {
     isCorrectable,
     liftBests,
     loadOpenSession,
+    loadOpenSet,
     loadRowInput,
     loadSession,
     rowBests,
@@ -219,39 +220,25 @@ export async function getTrainSession(workoutId: string): Promise<ActionResult<T
     })
 }
 
+/** `badges` comes with a set saved again: those of every logged set of its exercise here, by set id. */
+type SavedSet = { isPr: boolean; badges?: Record<string, boolean> }
+
 export async function saveTrainSet(input: {
     workoutId: string
     setId: string
     reps: number
     weightKg: number
     today: string
-}): Promise<ActionResult<{ isPr: boolean }>> {
-    return runSignedIn(SAVE_FAILED, async ctx => {
+}): Promise<ActionResult<SavedSet>> {
+    return runSignedIn<SavedSet>(SAVE_FAILED, async ctx => {
         const { workoutId, setId, reps, weightKg, today } = input
         if (!isRealDate(today)) return fail(BAD_DATE)
         const problem = validateSet(reps, weightKg)
         if (problem) return fail(problem)
 
-        const [{ data: workout, error: workoutError }, { data: sets, error: setsError }] = await Promise.all([
-            ctx.supabase
-                .from('workouts')
-                .select('is_completed, scheduled_date')
-                .eq('id', workoutId)
-                .eq('user_id', ctx.userId)
-                .eq('source', 'train')
-                .maybeSingle(),
-            ctx.supabase
-                .from('exercise_sets')
-                .select('id, exercise_name, logged_at, is_pr')
-                .eq('workout_id', workoutId)
-                .eq('user_id', ctx.userId),
-        ])
-        if (workoutError) throw new Error(workoutError.message)
-        if (!workout) return dbFail('session not found')
-        if (workout.is_completed) return fail(SESSION_FINISHED)
-        if (setsError) throw new Error(setsError.message)
-        const set = sets?.find(s => s.id === setId)
-        if (!set) return dbFail('set not found')
+        const open = await loadOpenSet(ctx, workoutId, setId)
+        if (!open.success) return open
+        const { workout, sets, set } = open.data
 
         // A session can sit open for days, so its day is the day of its first set. Dated before
         // the set is saved: if that fails, a retry still finds nothing logged and dates it again.
@@ -266,14 +253,11 @@ export async function saveTrainSet(input: {
             if (error) return dbFail(error.message)
         }
 
-        // A set saved again is judged as of the moment it was first logged. When the history cannot
-        // be read the badge stays as it was: the set matters more.
-        const judged =
-            reps > 0 &&
-            (await judgeWeightPR(
-                ctx.supabase, ctx.userId, set.exercise_name, weightKg, setId, set.logged_at ?? undefined,
-            ))
-        const isPr = judged ?? set.is_pr === true
+        // When the history cannot be read the badge stays as it was: the set matters more.
+        const first = set.logged_at === null
+        const isPr = first
+            ? reps > 0 && (await isWeightPR(ctx.supabase, ctx.userId, liftNames(set.exercise_name), weightKg, setId))
+            : set.is_pr === true
         const { data: saved, error } = await ctx.supabase
             .from('exercise_sets')
             .update({
@@ -288,7 +272,32 @@ export async function saveTrainSet(input: {
             .select('id')
         if (error) return dbFail(error.message)
         if (!saved || saved.length === 0) return dbFail('set not found')
-        return { success: true, data: { isPr } }
+        if (first) return { success: true, data: { isPr } }
+        const badges = await rejudgeBests(ctx, workoutId, [set.exercise_name])
+        return { success: true, data: { isPr: badges[setId] ?? isPr, badges } }
+    })
+}
+
+/** Takes back a set logged by mistake: it is planned again. One that is not logged stays as it is. */
+export async function clearTrainSet(input: {
+    workoutId: string
+    setId: string
+}): Promise<ActionResult<{ badges: Record<string, boolean> }>> {
+    return runSignedIn(SAVE_FAILED, async ctx => {
+        const { workoutId, setId } = input
+        const open = await loadOpenSet(ctx, workoutId, setId)
+        if (!open.success) return open
+
+        const { data: cleared, error } = await ctx.supabase
+            .from('exercise_sets')
+            .update({ actual_reps: null, actual_weight_kg: null, is_pr: false, logged_at: null })
+            .eq('id', setId)
+            .eq('workout_id', workoutId)
+            .eq('user_id', ctx.userId)
+            .select('id')
+        if (error) return dbFail(error.message)
+        if (!cleared || cleared.length === 0) return dbFail('set not found')
+        return { success: true, data: { badges: await rejudgeBests(ctx, workoutId, [open.data.set.exercise_name]) } }
     })
 }
 
@@ -371,7 +380,7 @@ export async function correctTrainSession(
         })
         if (!saved.success) return saved
         // Before anything else can fail: a retry would find nothing changed and skip this.
-        await rejudgeBests(ctx, workoutId, changed)
+        await rejudgeBests(ctx, workoutId, changed.map(s => s.exercise_name))
         return storedReasons(ctx, session)
     })
 }

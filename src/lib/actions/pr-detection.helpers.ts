@@ -4,6 +4,7 @@ import type { SupabaseClient } from '@supabase/supabase-js'
  * True when `weightKg` beats every previously logged weight for this exact
  * exercise_name. First logged weight counts as a PR. Bodyweight sets (null or 0)
  * never do: there is no load to compare, and `is_pr` readers filter on weight.
+ * Train passes a lift's name with its aliases, and the weight must beat them all.
  *
  * A failed read is logged and returns null, so that a caller can leave a badge alone.
  *
@@ -15,7 +16,7 @@ import type { SupabaseClient } from '@supabase/supabase-js'
 export async function judgeWeightPR(
     supabase: SupabaseClient,
     userId: string,
-    exerciseName: string,
+    exerciseName: string | string[],
     weightKg: number | null,
     exceptSetIds?: string | string[],
     loggedUpTo?: string,
@@ -26,8 +27,10 @@ export async function judgeWeightPR(
         .from('exercise_sets')
         .select('actual_weight_kg')
         .eq('user_id', userId)
-        .eq('exercise_name', exerciseName)
         .not('actual_weight_kg', 'is', null)
+    history = Array.isArray(exerciseName)
+        ? history.in('exercise_name', exerciseName)
+        : history.eq('exercise_name', exerciseName)
     if (exceptSetIds !== undefined) {
         history = history.gte('actual_reps', 1)
         for (const id of [exceptSetIds].flat()) history = history.neq('id', id)

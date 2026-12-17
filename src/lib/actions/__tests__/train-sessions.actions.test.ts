@@ -16,6 +16,7 @@ vi.mock('next/cache', () => ({ revalidatePath: vi.fn() }))
 vi.mock('@/lib/supabase/server', () => ({ createClient: vi.fn(async () => current.client) }))
 
 import {
+    clearTrainSet,
     correctTrainSession,
     discardTrainSession,
     finishTrainSession,
@@ -159,6 +160,11 @@ const begin = async (over: Record<string, unknown> = {}) =>
 const beginRow = (over: Record<string, unknown> = {}) => begin({ enrolmentId: 'e2', sessionKey: 'w1-speed', ...over })
 const log = async (workoutId: string, name: string, number: number, reps: number, weightKg: number, today = MON) =>
     ok(await saveTrainSet({ workoutId, setId: setId(workoutId, name, number), reps, weightKg, today }))
+/** A set of another, older workout. */
+const before = (kg: number, exercise_name = 'Back Squat') => ({
+    id: `old-${kg}`, workout_id: 'old', user_id: 'u1', exercise_name, set_number: 1,
+    actual_reps: 5, actual_weight_kg: kg, logged_at: '2026-11-01T10:00:00.000Z', is_pr: true,
+})
 const rowLog = (over: Record<string, unknown> = {}) =>
     ({ kind: 'row', avgPace: 118, finished: true, minutes: 41, meters: null, avgHr: null, rpe: null, ...over }) as any
 
@@ -190,6 +196,7 @@ describe('not signed in', () => {
             startTrainSession({ enrolmentId: 'e1', sessionKey: 'a', variant: 'full', today: MON }),
             getTrainSession('w-1'),
             saveTrainSet({ workoutId: 'w-1', setId: 's', reps: 5, weightKg: 100, today: MON }),
+            clearTrainSet({ workoutId: 'w-1', setId: 's' }),
             finishTrainSession('w-1', { kind: 'lifting' }, MON),
             correctTrainSession('w-1', { kind: 'lifting' }, []),
             discardTrainSession('w-1'),
@@ -240,7 +247,9 @@ describe('startTrainSession', () => {
         const slowed = applyTimeOff(pete, state, MON).state
         expect(slowed.paces['w1-speed']).toBe(112)
         expect(args.p_session.state_before).toEqual(slowed)
-        expect(args.p_session.prescription.items[0].targetPace).toBe(112)
+        expect(args.p_session.prescription.items[0]).toMatchObject({
+            targetPace: 112, why: 'Hold 1:52.0. That is slower than last time, because you were away.',
+        })
         expect(args.p_workout.modality).toBe('CARDIO')
         expect(args.p_sets).toEqual([])
         expect(find('program_enrolments', 'e2').state).toEqual(state)
@@ -349,7 +358,7 @@ describe('saveTrainSet', () => {
         const id = await begin()
         await log(id, 'Back Squat', 1, 5, 45)
         clock('2026-12-14T18:30:00Z')
-        expect(await log(id, 'Back Squat', 1, 4, 45)).toEqual({ isPr: true })
+        expect(await log(id, 'Back Squat', 1, 4, 45)).toMatchObject({ isPr: true })
         expect(find('exercise_sets', setId(id, 'Back Squat', 1))).toMatchObject({
             actual_reps: 4, is_pr: true, logged_at: '2026-12-14T18:00:00.000Z',
         })
@@ -370,8 +379,61 @@ describe('saveTrainSet', () => {
         clock('2026-12-14T18:10:00Z')
         expect(await log(id, 'Back Squat', 5, 5, 92.5)).toEqual({ isPr: false })
         clock('2026-12-14T18:20:00Z')
-        expect(await log(id, 'Back Squat', 4, 6, 92.5)).toEqual({ isPr: true })
-        expect(await log(id, 'Back Squat', 5, 6, 92.5)).toEqual({ isPr: false })
+        expect(await log(id, 'Back Squat', 4, 6, 92.5)).toMatchObject({ isPr: true })
+        expect(await log(id, 'Back Squat', 5, 6, 92.5)).toMatchObject({ isPr: false })
+    })
+
+    it('a typo fixed gives the badge to the set that earned it', async () => {
+        setup({ exercise_sets: [before(90)] })
+        const id = await begin()
+        const [third, fourth] = [3, 4].map(n => setId(id, 'Back Squat', n))
+        expect(await log(id, 'Back Squat', 3, 5, 150)).toEqual({ isPr: true }) // he meant 80
+        clock('2026-12-14T18:10:00Z')
+        expect(await log(id, 'Back Squat', 4, 5, 95)).toEqual({ isPr: false })
+        clock('2026-12-14T18:20:00Z')
+        expect(await log(id, 'Back Squat', 3, 5, 80)).toEqual({ isPr: false, badges: { [third]: false, [fourth]: true } })
+        expect([third, fourth].map(i => find('exercise_sets', i).is_pr)).toEqual([false, true])
+    })
+
+    it('a set made heavier takes the badge from an equal one after it, and from no other lift', async () => {
+        setup()
+        const id = await begin()
+        await log(id, 'Back Squat', 3, 5, 80)
+        await log(id, 'Back Squat', 4, 5, 90)
+        await log(id, 'Bench Press', 1, 5, 40)
+        await log(id, 'Back Squat', 3, 5, 90)
+        const badge = (name: string, n: number) => find('exercise_sets', setId(id, name, n)).is_pr
+        expect([badge('Back Squat', 3), badge('Back Squat', 4), badge('Bench Press', 1)]).toEqual([true, false, true])
+    })
+
+    it('a set judged again is compared only with what had been lifted elsewhere by then', async () => {
+        setup()
+        const id = await begin()
+        await log(id, 'Back Squat', 3, 5, 80)
+        clock('2026-12-15T18:00:00Z')
+        fake.rows('exercise_sets').push({ ...before(100), logged_at: '2026-12-15T10:00:00Z' })
+        expect(await log(id, 'Back Squat', 3, 6, 80)).toMatchObject({ isPr: true })
+        expect(await log(id, 'Back Squat', 4, 5, 95)).toEqual({ isPr: false })
+    })
+
+    it('a first save reads the sets and the history once each, and writes one set', async () => {
+        const reads: string[] = []
+        setup({}, { onFrom: table => reads.push(table) })
+        const id = await begin()
+        await log(id, 'Back Squat', 1, 5, 45)
+        reads.length = 0
+        fake.writes.length = 0
+        await log(id, 'Back Squat', 2, 5, 57.5)
+        expect(reads).toEqual(['workouts', 'exercise_sets', 'exercise_sets', 'exercise_sets']) // the last is the save
+        expect(fake.writes).toHaveLength(1)
+    })
+
+    it('knows a lift by its other names in the history', async () => {
+        setup({ exercise_sets: [before(100, 'Bent-Over Barbell Row')] })
+        const id = await begin()
+        expect(await log(id, 'Barbell Row', 1, 5, 60)).toEqual({ isPr: false })
+        expect(await log(id, 'Barbell Row', 1, 5, 62.5)).toMatchObject({ isPr: false })
+        expect(await log(id, 'Barbell Row', 2, 5, 102.5)).toEqual({ isPr: true })
     })
 
     it('only the first logged set moves the day', async () => {
@@ -428,21 +490,25 @@ describe('saveTrainSet', () => {
     it('a failed history read leaves the badge as it was, and the set is still saved', async () => {
         const logged = vi.spyOn(console, 'error').mockImplementation(() => {})
         let reads = -1 // counts only once armed below
+        let failing = 0
         setup({}, {
             onFrom: table => {
-                // The first read is the session's sets, the second the history.
-                if (table === 'exercise_sets' && reads >= 0 && ++reads === 2) fake.failNext('exercise_sets', 'select')
+                if (table === 'exercise_sets' && reads >= 0 && ++reads === failing) fake.failNext('exercise_sets', 'select')
             },
         })
         const id = await begin()
         expect(await log(id, 'Back Squat', 4, 5, 80)).toEqual({ isPr: true })
-        reads = 0
-        expect(await log(id, 'Back Squat', 4, 6, 80)).toEqual({ isPr: true })
-        expect(find('exercise_sets', setId(id, 'Back Squat', 4))).toMatchObject({ actual_reps: 6, is_pr: true })
-        reads = 0
+        // Saved again: the session's sets, the save, the exercise's sets, the history.
+        for (const [nth, reps] of [[3, 6], [4, 7]]) {
+            ;[reads, failing] = [0, nth]
+            expect(await log(id, 'Back Squat', 4, reps, 80)).toMatchObject({ isPr: true })
+            expect(find('exercise_sets', setId(id, 'Back Squat', 4))).toMatchObject({ actual_reps: reps, is_pr: true })
+        }
+        // A first save: the session's sets, the history.
+        ;[reads, failing] = [0, 2]
         expect(await log(id, 'Back Squat', 5, 5, 92.5)).toEqual({ isPr: false })
         expect(find('exercise_sets', setId(id, 'Back Squat', 5))).toMatchObject({ actual_reps: 5, is_pr: false })
-        expect(logged).toHaveBeenCalledTimes(2)
+        expect(logged).toHaveBeenCalledTimes(3)
     })
 
     it('does not say a set was saved when the write failed', async () => {
@@ -452,6 +518,97 @@ describe('saveTrainSet', () => {
         fake.failNext('exercise_sets', 'update')
         expect(await saveTrainSet({ workoutId: id, setId: setId(id, 'Back Squat', 1), reps: 5, weightKg: 45, today: MON }))
             .toEqual(error('Could not save. Try again.'))
+    })
+})
+
+describe('clearTrainSet', () => {
+    const unlogged = { actual_reps: null, actual_weight_kg: null, logged_at: null, is_pr: false }
+    const clear = (workoutId: string, name: string, number: number) =>
+        clearTrainSet({ workoutId, setId: setId(workoutId, name, number) })
+
+    it('takes a set back to planned, with its targets, and clearing twice succeeds', async () => {
+        setup()
+        const id = await begin()
+        await log(id, 'Back Squat', 5, 5, 92.5)
+        for (let i = 0; i < 2; i++) {
+            expect((await clear(id, 'Back Squat', 5)).success).toBe(true)
+            expect(find('exercise_sets', setId(id, 'Back Squat', 5))).toMatchObject({
+                ...unlogged, target_reps: 5, target_weight_kg: 92.5,
+            })
+        }
+        for (const w of fake.writes.filter(x => x.table === 'exercise_sets')) {
+            expect(Object.keys(w.payload as object).sort()).toEqual(['actual_reps', 'actual_weight_kg', 'is_pr', 'logged_at'])
+        }
+    })
+
+    it('judges the other sets of the exercise again', async () => {
+        setup({ exercise_sets: [before(90)] })
+        const id = await begin()
+        await log(id, 'Back Squat', 3, 5, 150)
+        await log(id, 'Back Squat', 4, 5, 95)
+        const fourth = setId(id, 'Back Squat', 4)
+        expect(find('exercise_sets', fourth).is_pr).toBe(false)
+        expect(await clear(id, 'Back Squat', 3)).toEqual({ success: true, data: { badges: { [fourth]: true } } })
+        expect(find('exercise_sets', fourth).is_pr).toBe(true)
+    })
+
+    it('a cleared set counts as not done, and the only one logged leaves nothing to finish', async () => {
+        setup()
+        const id = await begin()
+        await log(id, 'Back Squat', 5, 5, 92.5)
+        ok(await clear(id, 'Back Squat', 5))
+        expect(await finishTrainSession(id, { kind: 'lifting' }, MON))
+            .toEqual(error('Log at least one set, or discard this session.'))
+        await log(id, 'Bench Press', 1, 5, 37.5)
+        const { reasons } = ok(await finishTrainSession(id, { kind: 'lifting' }, MON))
+        expect(reasons[0]).toBe('Back Squat: top set not done. The target stays at 92.5 kg.')
+    })
+
+    it('a failed read while judging still clears the set', async () => {
+        const logged = vi.spyOn(console, 'error').mockImplementation(() => {})
+        let reads = -1
+        setup({}, {
+            onFrom: table => {
+                // The session's sets, the clearing, the exercise's sets.
+                if (table === 'exercise_sets' && reads >= 0 && ++reads === 3) fake.failNext('exercise_sets', 'select')
+            },
+        })
+        const id = await begin()
+        await log(id, 'Back Squat', 3, 5, 80)
+        await log(id, 'Back Squat', 4, 5, 75)
+        reads = 0
+        expect(await clear(id, 'Back Squat', 3)).toEqual({ success: true, data: { badges: {} } })
+        expect(find('exercise_sets', setId(id, 'Back Squat', 3))).toMatchObject(unlogged)
+        expect(logged).toHaveBeenCalled()
+    })
+
+    it('refuses what saveTrainSet refuses', async () => {
+        vi.spyOn(console, 'error').mockImplementation(() => {})
+        setup()
+        const id = await finishedA()
+        const squat = setId(id, 'Back Squat', 5)
+        expect(await clearTrainSet({ workoutId: id, setId: squat })).toEqual(error('This session is already finished.'))
+        expect(find('exercise_sets', squat).actual_reps).toBe(5)
+
+        setup()
+        const open = await begin()
+        fake.rows('exercise_sets').push(
+            { id: 'elsewhere', workout_id: 'blank', user_id: 'u1', exercise_name: 'Back Squat' },
+            { id: 'theirs', workout_id: open, user_id: 'u2', exercise_name: 'Back Squat' },
+        )
+        fake.rows('workouts').push(
+            { id: 'blank', user_id: 'u1', source: 'blank', is_completed: false },
+            { id: 'not-mine', user_id: 'u2', source: 'train', is_completed: false },
+        )
+        for (const set of ['elsewhere', 'theirs', 'gone']) {
+            expect(await clearTrainSet({ workoutId: open, setId: set })).toEqual(error('That set is not part of this session.'))
+        }
+        for (const w of ['blank', 'not-mine', 'gone']) {
+            expect(await clearTrainSet({ workoutId: w, setId: 'elsewhere' })).toEqual(error('That session was not found.'))
+        }
+        expect(fake.writes).toEqual([])
+        fake.failNext('exercise_sets', 'update')
+        expect(await clear(open, 'Back Squat', 1)).toEqual(error('Could not save. Try again.'))
     })
 })
 
@@ -820,7 +977,19 @@ describe('correctTrainSession', () => {
         ]))
         expect(ids.map(i => find('exercise_sets', i).is_pr)).toEqual([true, true, false])
         const badges = fake.writes.filter(w => w.table === 'exercise_sets' && !('actual_reps' in (w.payload as object)))
-        expect(badges.map(w => w.payload)).toEqual([{ is_pr: true }, { is_pr: false }])
+        expect(badges.map(w => w.payload)).toEqual([{ is_pr: false }]) // only the badge that changed
+    })
+
+    it('a typo fixed in a correction gives the badge to the set that earned it', async () => {
+        setup({ exercise_sets: [before(90)] })
+        const id = await begin()
+        const [third, fourth] = [3, 4].map(n => setId(id, 'Back Squat', n))
+        await log(id, 'Back Squat', 3, 5, 150)
+        clock('2026-12-14T18:10:00Z')
+        await log(id, 'Back Squat', 4, 5, 95)
+        ok(await finishTrainSession(id, { kind: 'lifting' }, MON))
+        ok(await correctTrainSession(id, { kind: 'lifting' }, [{ id: third, reps: 5, weightKg: 80 }]))
+        expect([third, fourth].map(i => find('exercise_sets', i).is_pr)).toEqual([false, true])
     })
 
     it('two equal sets first logged in a correction: the first one gets the badge', async () => {
@@ -866,7 +1035,7 @@ describe('correctTrainSession', () => {
         setup()
         const id = await finishedA()
         fake.failNext('exercise_sets', 'update', { message: 'badge' })
-        const r = await correctTrainSession(id, { kind: 'lifting' }, [{ id: setId(id, 'Bench Press', 5), reps: 5, weightKg: 75 }])
+        const r = await correctTrainSession(id, { kind: 'lifting' }, [{ id: setId(id, 'Bench Press', 5), reps: 0, weightKg: 75 }])
         expect(r.success).toBe(true)
         expect(logged).toHaveBeenCalled()
     })

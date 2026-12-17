@@ -4,6 +4,7 @@ import { createFakeSupabase, type FakeSupabase } from '@/lib/__tests__/helpers/f
 const { current } = vi.hoisted(() => ({ current: { fake: null as unknown as FakeSupabase } }))
 vi.mock('@/lib/supabase/server', () => ({ createClient: vi.fn(async () => current.fake.client) }))
 
+import { recentSessionDay } from '@/components/data/recent-session'
 import { getEnduranceAnalytics, getStrengthAnalytics, getTrainingOverview } from '../data.actions'
 
 const today = new Date().toISOString().slice(0, 10)
@@ -108,5 +109,54 @@ describe('getTrainingOverview with blank sessions', () => {
         seed({ mesocycles: [], microcycles: [] })
         current.fake.failNext('workouts', 'select', { message: 'nope' })
         expect(await getTrainingOverview()).toEqual({ success: false, error: 'nope' })
+    })
+})
+
+describe('the recent list', () => {
+    const set = (workout_id: string, n: number, over: Record<string, unknown> = {}) =>
+        ({ ...blankSet, id: `${workout_id}-${n}`, workout_id, logged_at: '2026-12-14T18:00:00Z', ...over })
+    const notDone = { actual_reps: null, actual_weight_kg: null, logged_at: null }
+    const done = {
+        ...blankLift, scheduled_date: '2026-12-10', completed_date: '2026-12-14', completed_at: '2026-12-14T19:00:00Z',
+    }
+    async function only(workout: Record<string, unknown>, sets: unknown[]) {
+        seed({ workouts: [workout], exercise_sets: sets })
+        const res = await getTrainingOverview()
+        if (!res.success) throw new Error(res.error)
+        return res.data.recentSessions[0]
+    }
+
+    it('Train: counts the sets he logged, and shows the day he did them, not the day he tapped Finish', async () => {
+        const s = await only(
+            { ...done, source: 'train', completed_at: '2026-12-16T08:00:00Z' },
+            [set('b1', 1), set('b1', 2, { actual_reps: 0 }), set('b1', 3, notDone), set('b1', 4, notDone)],
+        )
+        expect(s.keyMetric).toBe('2 sets logged')
+        expect(recentSessionDay(s)).toBe('2026-12-14')
+    })
+
+    it('blank: the count and the day stay as they were', async () => {
+        const s = await only(done, [set('b1', 1), set('b1', 2)])
+        expect(s.keyMetric).toBe('2 sets logged')
+        expect(recentSessionDay(s)).toBe('2026-12-14')
+    })
+
+    it('programmed: skipped sets are left out, and so is one ticked and then unticked', async () => {
+        // Unticking in WorkoutLogger empties the numbers but stamps logged_at again.
+        const s = await only(
+            { ...done, source: 'programmed' },
+            [set('b1', 1), set('b1', 2, notDone), set('b1', 3, { ...notDone, logged_at: '2026-12-14T18:00:00Z' })],
+        )
+        expect(s.keyMetric).toBe('1 set logged')
+        expect(recentSessionDay(s)).toBe('2026-12-14')
+    })
+
+    it('programmed with no logged_at and no completed_date, as before April 2026: the count and day of today', async () => {
+        const s = await only(
+            { ...done, source: 'programmed', completed_date: null },
+            [set('b1', 1, { logged_at: null }), set('b1', 2, { logged_at: null })],
+        )
+        expect(s.keyMetric).toBe('2 sets logged')
+        expect(recentSessionDay(s)).toBe('2026-12-10')
     })
 })

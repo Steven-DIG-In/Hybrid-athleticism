@@ -30,6 +30,8 @@ export interface RecentSession {
     source: string
     modality: string
     completedAt: string
+    /** The day it was done, YYYY-MM-DD. Null on programmed rows from before April 2026. */
+    completedDate: string | null
     scheduledDate: string | null
     durationMinutes: number | null
     keyMetric: string | null // e.g. "6 exercises, 18 sets" or "5.2km @ 5:30/km"

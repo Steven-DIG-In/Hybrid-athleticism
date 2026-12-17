@@ -31,6 +31,7 @@ export function applyTimeOff(
   const seconds = weeks * def.timeOff.secondsPerWeek
   const next = structuredClone(state)
   for (const key of Object.keys(next.paces)) next.paces[key] = round1(next.paces[key] + seconds)
+  next.slowed = Object.keys(next.paces)
   next.rowed = next.rowed.map((p) => ({
     meters: p.meters,
     seconds: round6(p.seconds + (seconds * p.meters) / 500),

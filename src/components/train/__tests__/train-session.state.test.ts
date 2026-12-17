@@ -5,6 +5,7 @@ import { prescribe, start } from '@/lib/train/runner'
 import { NOTHING_LOGGED, plannedSets } from '@/lib/actions/train-sessions.helpers'
 import type { ExerciseSet } from '@/lib/types/database.types'
 import {
+    canClear,
     canFinish,
     correctionFrom,
     failureText,
@@ -152,6 +153,74 @@ describe('trainSetsReducer', () => {
     it('close keeps what was typed', () => {
         const out = run(sets(), open('s0'), type('s0', 'reps', '7'), { type: 'close', id: 's0' })
         expect(out[0]).toMatchObject({ editing: false, repsText: '7' })
+    })
+})
+
+describe('a set logged by mistake', () => {
+    const clear = (id: string, no: number): SetAction => ({ type: 'clear', id, no })
+    const cleared = (id: string, no: number): SetAction => ({ type: 'cleared', id, no })
+    const notCleared = (id: string, no: number): SetAction => ({ type: 'clearFailed', id, no, error: 'No connection.' })
+    const logged = () => sets({ 4: { reps: 3, weight: 90, isPr: true } })
+
+    it('can be taken back only once it is logged', () => {
+        expect(canClear(sets()[0])).toBe(false)
+        const saving = run(sets(), save('s0', 1))
+        expect(canClear(saving[0])).toBe(false)
+        expect(canClear(run(saving, failed('s0', 1))[0])).toBe(false)
+        const done = run(saving, saved('s0', 1))
+        expect(canClear(done[0])).toBe(true)
+        expect(canClear(logged()[4])).toBe(true)
+        // Logged, and then a change to it that failed: it is still logged.
+        const again = run(done, save('s0', 2, 4, 50))
+        expect(canClear(again[0])).toBe(false)
+        expect(canClear(run(again, failed('s0', 2))[0])).toBe(true)
+    })
+
+    it('waits for the answer, then is planned again with its targets', () => {
+        const waiting = run(logged(), open('s4'), type('s4', 'weight', '95'), clear('s4', 1))
+        expect(waiting[4]).toMatchObject({ clearing: true, editing: false, weightText: '90' })
+        expect(tapAction(waiting[4])).toBe('wait')
+        expect(canClear(waiting[4])).toBe(false)
+        expect(canFinish(waiting)).toEqual({ ok: false, reason: 'A set is still being saved. Wait a moment.' })
+        expect(run(waiting, cleared('s4', 1))[4]).toEqual({ ...sets()[4], saveNo: 1 })
+    })
+
+    it('a late answer to an earlier save does not bring it back', () => {
+        const twice = run(sets(), save('s0', 1), save('s0', 2, 4, 50), saved('s0', 2), clear('s0', 3))
+        for (const late of [saved('s0', 1, true), failed('s0', 1)]) {
+            expect(run(twice, late)).toEqual(twice)
+            const planned = run(twice, cleared('s0', 3))
+            expect(run(planned, late)).toEqual(planned)
+            expect(planned[0]).toMatchObject({ status: 'planned', isPr: false, weightText: '45' })
+        }
+    })
+
+    it('when it fails the set stays as it was, says so, and Finish waits for an answer from him', () => {
+        const out = run(logged(), open('s4'), clear('s4', 1), notCleared('s4', 1))
+        expect(out[4]).toMatchObject({
+            status: 'saved', clearing: false, editing: true, isPr: true, weightText: '90', error: 'Still logged. No connection.',
+        })
+        expect(canClear(out[4])).toBe(true)
+        expect(canFinish(out)).toEqual({ ok: false, reason: 'You have changed a set. Save it or cancel the change first.' })
+        expect(canFinish(run(out, { type: 'cancel', id: 's4' }))).toMatchObject({ ok: true })
+    })
+
+    it('logged again before the answer: the new save wins', () => {
+        const out = run(logged(), clear('s4', 1), open('s4'), save('s4', 2, 5, 92.5), cleared('s4', 1), saved('s4', 2))
+        expect(out[4]).toMatchObject({ status: 'saved', clearing: false, weightText: '92.5', repsText: '5' })
+    })
+
+    it('what he types while it is being taken back stays', () => {
+        const out = run(logged(), clear('s4', 1), open('s4'), type('s4', 'reps', '2'), cleared('s4', 1))
+        expect(out[4]).toMatchObject({ status: 'planned', editing: true, repsText: '2', base: { weight: '92.5', reps: '5' } })
+    })
+})
+
+describe('badges judged again', () => {
+    it('move between saved sets, and leave one alone that is being saved', () => {
+        const all = run(sets({ 0: { reps: 5, weight: 150, isPr: true }, 1: { reps: 5, weight: 95 } }), save('s2', 1))
+        const out = trainSetsReducer(all, { type: 'badges', badges: { s0: false, s1: true, s2: true } })
+        expect(out.slice(0, 4).map(s => s.isPr)).toEqual([false, true, false, false])
     })
 })
 
