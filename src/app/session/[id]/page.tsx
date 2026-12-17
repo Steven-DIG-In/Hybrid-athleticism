@@ -25,6 +25,7 @@ export default async function BlankSessionPage({
 
     const workout = result.data
     const view = resolveSessionPage(workout, rank)
+    if (view.kind === "train") redirect(`/train/session/${id}`)
     if (view.kind === "programmed") redirect(`/workout/${id}`)
 
     if (view.kind === "logger") {

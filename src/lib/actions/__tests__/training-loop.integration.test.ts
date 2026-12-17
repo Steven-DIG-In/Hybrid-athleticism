@@ -46,7 +46,7 @@ function seed() {
     logs.pointerUpdates.length = 0
 
     state.workouts.set('w1', {
-        id: 'w1', user_id: 'u1', modality: 'LIFTING',
+        id: 'w1', user_id: 'u1', modality: 'LIFTING', source: 'programmed',
         microcycle_id: 'mc-1', session_inventory_id: 'si1',
         scheduled_date: '2026-04-14', is_completed: false,
         exercise_sets: [

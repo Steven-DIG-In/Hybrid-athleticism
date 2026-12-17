@@ -33,7 +33,7 @@ vi.mock('@/lib/supabase/server', () => {
     const state = {
         workouts: new Map<string, any>([
             ['w-lift', {
-                id: 'w-lift', user_id: 'u1', modality: 'LIFTING',
+                id: 'w-lift', user_id: 'u1', modality: 'LIFTING', source: 'programmed',
                 microcycle_id: 'mc-1', session_inventory_id: 'si1',
                 exercise_sets: [
                     { exercise_name: 'Squat', set_number: 1,
@@ -62,13 +62,13 @@ vi.mock('@/lib/supabase/server', () => {
                 exercise_sets: []
             }],
             ['w-empty', {
-                id: 'w-empty', user_id: 'u1', modality: 'LIFTING',
+                id: 'w-empty', user_id: 'u1', modality: 'LIFTING', source: 'programmed',
                 microcycle_id: 'mc-1', session_inventory_id: null,
                 exercise_sets: []
             }],
             // Athlete logs RIR, never RPE — rpe_actual is null in production.
             ['w-rir', {
-                id: 'w-rir', user_id: 'u1', modality: 'LIFTING',
+                id: 'w-rir', user_id: 'u1', modality: 'LIFTING', source: 'programmed',
                 microcycle_id: 'mc-1', session_inventory_id: null,
                 exercise_sets: [
                     { exercise_name: 'Back Squat', set_number: 1, is_amrap: true,
@@ -78,7 +78,7 @@ vi.mock('@/lib/supabase/server', () => {
                 ]
             }],
             ['w-amrap', {
-                id: 'w-amrap', user_id: 'u1', modality: 'LIFTING',
+                id: 'w-amrap', user_id: 'u1', modality: 'LIFTING', source: 'programmed',
                 microcycle_id: 'mc-1', session_inventory_id: null,
                 exercise_sets: [
                     { exercise_name: 'Deadlift', set_number: 1, is_amrap: false,
@@ -92,7 +92,7 @@ vi.mock('@/lib/supabase/server', () => {
                 ]
             }],
             ['w-variants', {
-                id: 'w-variants', user_id: 'u1', modality: 'LIFTING',
+                id: 'w-variants', user_id: 'u1', modality: 'LIFTING', source: 'programmed',
                 microcycle_id: 'mc-1', session_inventory_id: null,
                 exercise_sets: [
                     { exercise_name: 'Back Squat (Warm-up)', set_number: 1, is_amrap: false,
@@ -110,7 +110,7 @@ vi.mock('@/lib/supabase/server', () => {
                 ]
             }],
             ['w-accessory', {
-                id: 'w-accessory', user_id: 'u1', modality: 'LIFTING',
+                id: 'w-accessory', user_id: 'u1', modality: 'LIFTING', source: 'programmed',
                 microcycle_id: 'mc-1', session_inventory_id: null,
                 exercise_sets: [
                     { exercise_name: 'Romanian Deadlift', set_number: 1, is_amrap: false,

@@ -93,8 +93,9 @@ export async function recalibrateFromTopSet(
         return summary
     }
     if (!workout || workout.modality !== 'LIFTING') return summary
-    // Blank sessions never move a training max automatically: the athlete is asked.
-    if (workout.source === 'blank') return summary
+    // Only a block's own sessions move a training max on their own. A blank session asks
+    // the athlete first; a Train session has its own weights and never touches the maxes.
+    if (workout.source !== 'programmed') return summary
 
     // Look up mesocycle_id + week_number from session_inventory (if linked)
     let mesocycleId: string | undefined

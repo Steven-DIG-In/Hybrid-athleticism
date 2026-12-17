@@ -25,6 +25,9 @@ export default async function ActiveWorkoutPage({ params }: { params: Promise<{ 
         )
     }
 
+    // A Train session is logged on its own screens, never in this logger.
+    if (result.data.source === "train") redirect(`/train/session/${id}`)
+
     // WorkoutLogger is built around pre-scaffolded sets; a blank session has its own screen.
     if (result.data.source === "blank") redirect(`/session/${id}`)
 

@@ -19,6 +19,7 @@ import { selectStaleSessions, type StaleCandidate } from '@/lib/analytics/stale-
 import type { RecalibrationSummaryEntry } from './recalibrate-from-top-set.actions'
 import { fireBlockEndInterventions } from '@/lib/interventions/block-end-trigger'
 import { evaluateAndFirePattern } from '@/lib/interventions/rolling-pattern-trigger'
+import { trainRefusal } from './train-isolation.helpers'
 import { modalityToCoachDomain } from '@/lib/analytics/shared/coach-domain'
 
 /**
@@ -46,6 +47,8 @@ export async function getTodaysWorkout(): Promise<ActionResult<TodayViewData>> {
     `)
         .eq('user_id', user.id)
         .eq('scheduled_date', today)
+        // A Train session scheduled today is not the old planner's session for today.
+        .neq('source', 'train')
         .order('set_number', { referencedTable: 'exercise_sets', ascending: true })
         .maybeSingle()
 
@@ -162,6 +165,9 @@ export async function completeWorkout(
     }
 
     const completedAtIso = completedAt?.iso ?? new Date().toISOString()
+
+    const refusal = await trainRefusal(supabase, user.id, workoutId)
+    if (refusal) return { success: false, error: refusal }
 
     const { data: workout, error } = await supabase
         .from('workouts')
@@ -374,6 +380,9 @@ export async function swapExercise(
     if (authError || !user) {
         return { success: false, error: 'Not authenticated' }
     }
+
+    const refusal = await trainRefusal(supabase, user.id, workoutId)
+    if (refusal) return { success: false, error: refusal }
 
     const updatePayload: Record<string, unknown> = { exercise_name: toExerciseName }
     if (muscleGroup) updatePayload.muscle_group = muscleGroup
@@ -811,6 +820,9 @@ export async function updateWorkoutDate(
         return { success: false, error: 'Not authenticated' }
     }
 
+    const refusal = await trainRefusal(supabase, user.id, workoutId)
+    if (refusal) return { success: false, error: refusal }
+
     const { data: workout, error } = await supabase
         .from('workouts')
         .update({ scheduled_date: newDate, is_allocated: true })
@@ -844,6 +856,9 @@ export async function startWorkout(workoutId: string): Promise<ActionResult<Work
     }
 
     const today = new Date().toISOString().slice(0, 10)
+
+    const refusal = await trainRefusal(supabase, user.id, workoutId)
+    if (refusal) return { success: false, error: refusal }
 
     const { data: workout, error: updateErr } = await supabase
         .from('workouts')

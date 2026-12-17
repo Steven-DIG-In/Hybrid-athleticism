@@ -13,6 +13,7 @@ import { loggedRows } from './blank-session.state'
 
 export type SessionPageView =
     | { kind: 'programmed' }
+    | { kind: 'train' }
     | { kind: 'logger' }
     | { kind: 'completed'; autoRank: boolean; offerMaxes: boolean }
 
@@ -20,6 +21,7 @@ export function resolveSessionPage(
     workout: { source: string; is_completed: boolean; modality: string },
     rank: string | string[] | undefined,
 ): SessionPageView {
+    if (workout.source === 'train') return { kind: 'train' }
     if (workout.source !== 'blank') return { kind: 'programmed' }
     if (!workout.is_completed) return { kind: 'logger' }
     const justFinished = rank === '1'

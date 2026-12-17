@@ -6,6 +6,7 @@ import type { ExerciseSet, CardioLog, RuckingLog, ConditioningLog } from '@/lib/
 import { revalidatePath } from 'next/cache'
 import { calculateRPVolumeLandmarks, calculateWeeklyVolumeTarget } from '@/lib/training/methodology-helpers'
 import { isWeightPR } from './pr-detection.helpers'
+import { TRAIN_REFUSAL } from './train-isolation.helpers'
 
 // ─── Update Pre-Scaffolded Set ───────────────────────────────────────────────
 
@@ -38,13 +39,19 @@ export async function updateExerciseSet(
     // Fetch the existing set to get exercise_name for PR detection
     const { data: existingSet, error: fetchError } = await supabase
         .from('exercise_sets')
-        .select('exercise_name')
+        .select('exercise_name, workouts(source)')
         .eq('id', setId)
         .eq('user_id', user.id)
         .single()
 
     if (fetchError || !existingSet) {
         return { success: false, error: fetchError?.message ?? 'Set not found' }
+    }
+
+    // The set's own workout, read with it so this costs no extra trip.
+    const owner = existingSet.workouts as { source: string } | { source: string }[] | null
+    if ((Array.isArray(owner) ? owner[0] : owner)?.source === 'train') {
+        return { success: false, error: TRAIN_REFUSAL }
     }
 
     const isPR = await isWeightPR(supabase, user.id, existingSet.exercise_name, input.actualWeightKg)
