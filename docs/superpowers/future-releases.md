@@ -20,6 +20,9 @@ Open: which service he uses, and whether he means music only or also podcasts an
 Likely needs the tracks read soon after the session, because a "recent" list is short.
 
 ## Garmin next to Train sessions (2026-12-17)
-He records his workouts on Garmin. The app does not read Garmin workouts: the old connection only fetched sleep and
-steps, and no account is connected now. Idea: match a Garmin activity to a Train session by time, and show heart rate,
-calories and duration with it.
+He records his workouts on Garmin. His Garmin Personal API key (read-only, official, in /access as
+`GARMIN_PERSONAL_API_KEY`) works: on 2026-12-17 it returned his Madcow A session as a strength activity starting
+2 minutes after the first logged set, with time, heart rate, calories, training load, and sets and reps by Garmin's count.
+The live app does not use the key yet (the old in-app connection, sleep and steps only, was never connected).
+Idea: match the Garmin activity to a Train session by time, and show heart rate, calories, duration and training load
+with it. Garmin counts sets from the watch, so its count can differ from what was logged.
