@@ -78,6 +78,11 @@ describe('bestFiveRep', () => {
         expect(r.weight).toBe(50)
     })
 
+    it('counts a set dated one day after today (UTC ahead of the athlete), not two', () => {
+        expect(bestFiveRep([set('Back Squat', 5, 100, '2026-12-17T01:00:00Z')], squat, TODAY).weight).toBe(100)
+        expect(bestFiveRep([set('Back Squat', 5, 100, '2026-12-18T01:00:00Z')], squat, TODAY).weight).toBeNull()
+    })
+
     it('takes the best of several sets', () => {
         const r = bestFiveRep(
             [set('Back Squat', 5, 100, '2026-12-10T10:00:00Z'), set('Back Squat', 3, 110, '2026-12-11T10:00:00Z')],

@@ -333,6 +333,26 @@ describe('enrol', () => {
         expect(revalidatePath).toHaveBeenCalledWith('/train')
         expect(revalidatePath).not.toHaveBeenCalledWith('/dashboard')
     })
+    it('a throw from closeMesocycle leaves the enrolment standing and gives a plain blockError', async () => {
+        setup()
+        const spy = vi.spyOn(console, 'error').mockImplementation(() => {})
+        closeMesocycle.mockRejectedValue(new Error('boom'))
+        const r = await enrol(input({ closeBlockId: 'm1' }))
+        expect(r).toEqual({
+            success: true,
+            data: { enrolmentId: 'en-1', blockError: 'The old block could not be closed. Close it from the dashboard.' },
+        })
+        expect(fake.rows('program_enrolments')).toHaveLength(1)
+        expect(revalidatePath).toHaveBeenCalledWith('/train')
+        expect(revalidatePath).not.toHaveBeenCalledWith('/dashboard')
+        expect(spy).toHaveBeenCalled()
+    })
+    it('treats a missing replaceEnrolmentId like null', async () => {
+        setup({ program_enrolments: [enrolment({ id: 'old', program_key: 'other' })] })
+        const r = await enrol(input({ replaceEnrolmentId: undefined }))
+        expect(r).toEqual({ success: false, error: 'You already have an active program for this. Reload and try again.' })
+        expect(fake.rpcCalls).toEqual([])
+    })
     it('does not close the block when enrolling fails', async () => {
         setup({ program_enrolments: [enrolment({ id: 'old' })] })
         await enrol(input({ closeBlockId: 'm1' }))
@@ -387,6 +407,14 @@ describe('setEnrolmentStatus', () => {
         for (const s of ['active', 'paused', 'stopped'] as const) {
             expect(await setEnrolmentStatus('e1', s)).toEqual({ success: false, error: 'That program has ended. Start it again from the catalogue.' })
         }
+        expect(fake.writes).toEqual([])
+    })
+    it('refuses any status but active, paused or stopped before reading a row', async () => {
+        setup({ program_enrolments: [enrolment()] })
+        for (const s of ['finished', 'bogus']) {
+            expect(await setEnrolmentStatus('e1', s as never)).toEqual({ success: false, error: 'Choose active, paused or stopped.' })
+        }
+        expect(row('e1')).toMatchObject({ status: 'active', revision: 3, ended_at: null })
         expect(fake.writes).toEqual([])
     })
     it('only touches the signed-in user\'s enrolment', async () => {

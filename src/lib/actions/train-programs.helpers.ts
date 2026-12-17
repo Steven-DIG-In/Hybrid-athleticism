@@ -53,7 +53,8 @@ const floorToStep = (weight: number, step: number) =>
 /**
  * What the athlete could lift for 5 reps. Only finished sets of 1-10 reps count; longer sets
  * overestimate. A set from the last 28 days gives `weight`; if there is none, `older` holds the
- * best of the last year. A date is the date part of `logged_at` (UTC): the server knows no timezone.
+ * best of the last year. A date is the date part of `logged_at` (UTC): the server knows no timezone,
+ * and `today` is the athlete's local date, so a set logged up to one day after `today` still counts.
  */
 export function bestFiveRep(sets: SetRow[], lift: LiftDef, today: string, step = 2.5): BestGuess {
     const names = new Set([lift.name, ...lift.aliases])
@@ -69,7 +70,7 @@ export function bestFiveRep(sets: SetRow[], lift: LiftDef, today: string, step =
         if (reps == null || kg == null || !Number.isInteger(reps) || reps < 1 || reps > 10) continue
         if (!Number.isFinite(kg) || kg <= 0) continue
         const date = s.logged_at.slice(0, 10)
-        if (date > today || date < yearFrom) continue
+        if (date > addDays(today, 1) || date < yearFrom) continue
         const estimate = floorToStep((kg * (1 + reps / 30)) / (1 + 5 / 30), step)
         if (estimate <= 0) continue
         if (date >= recentFrom && (recent === null || estimate > recent)) recent = estimate

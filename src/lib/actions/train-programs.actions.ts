@@ -320,7 +320,7 @@ export async function enrol(input: {
     programKey: string
     inputs: StartInputs
     startedOn: string
-    replaceEnrolmentId: string | null
+    replaceEnrolmentId?: string | null
     closeBlockId: string | null
 }): Promise<ActionResult<{ enrolmentId: string; blockError: string | null }>> {
     return run(async ctx => {
@@ -333,7 +333,7 @@ export async function enrol(input: {
         const inputs = cleanInputs(def, input.inputs)
         const state = start(def, inputs)
 
-        if (input.replaceEnrolmentId === null) {
+        if (input.replaceEnrolmentId == null) {
             const active = (await loadEnrolments(ctx)).some(r => r.domain === def.domain && r.status === 'active')
             if (active) return dbFail('program already active')
         }
@@ -352,9 +352,15 @@ export async function enrol(input: {
         let blockError: string | null = null
         let blockClosed = false
         if (input.closeBlockId) {
-            const closed = await closeMesocycle(input.closeBlockId)
-            blockClosed = closed.success
-            blockError = closed.success ? null : closed.error
+            // The program is already saved: nothing thrown here may turn that into a failure.
+            try {
+                const closed = await closeMesocycle(input.closeBlockId)
+                blockClosed = closed.success
+                blockError = closed.success ? null : closed.error
+            } catch (e) {
+                console.error('Train: closing the old block threw:', e)
+                blockError = 'The old block could not be closed. Close it from the dashboard.'
+            }
         }
         revalidatePath('/train')
         if (blockClosed) revalidatePath('/dashboard')
@@ -367,6 +373,9 @@ export async function setEnrolmentStatus(
     status: 'active' | 'paused' | 'stopped',
 ): Promise<ActionResult<null>> {
     return run(async ctx => {
+        if (status !== 'active' && status !== 'paused' && status !== 'stopped') {
+            return fail('Choose active, paused or stopped.')
+        }
         // 1. Read with the revision.
         const row = await loadEnrolment(ctx, id)
         if (!row) return fail(NOT_FOUND)
