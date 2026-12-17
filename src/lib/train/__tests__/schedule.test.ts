@@ -120,6 +120,14 @@ describe('planSessions', () => {
     expect(sessions[0].earliest).toBe(WED)
   })
 
+  it('a finish dated further ahead than that, by a phone with a wrong clock, is ignored', () => {
+    const input = { cursor: 1, until: FRI }
+    const normal = plan(madcow, [1, 3, 5], input)
+    expect(brief(normal)).toEqual([`${MON} b`, `${WED} c`, `${FRI} a`])
+    for (const date of [WED, '2027-12-14']) expect(plan(madcow, [1, 3, 5], { ...input, finishedOn: [date] })).toEqual(normal)
+    expect(brief(plan(madcow, [1, 3, 5], { ...input, finishedOn: [MON, '2027-12-14'] }))).toEqual([`${WED} b`, `${FRI} c`])
+  })
+
   it('crosses a year end', () => {
     const sessions = plan(madcow, [1, 3, 5], { today: '2026-12-30', until: '2027-01-06' })
     expect(brief(sessions)).toEqual(['2026-12-30 a', '2027-01-01 b', '2027-01-04 c', '2027-01-06 a'])
@@ -171,6 +179,30 @@ describe('moves', () => {
     expect(brief(plan(madcow, [1, 3, 5], { moves: [{ from: FRI, to: THU }], today: THU, cursor: 3, finishedOn: [MON, WED, THU], until: MON2 })))
       .toEqual([`${MON2} a`])
   })
+  it('one brought forward and not done goes to the next picked day, and its old day stays empty', () => {
+    const moves = [{ from: FRI, to: WED }]
+    expect(brief(plan(madcow, [1, 5], { moves, today: TUE, until: MON2 }))).toEqual([`${WED} a`, `${MON2} b`])
+    const sessions = plan(madcow, [1, 5], { moves, today: THU, until: FRI2 })
+    expect(brief(sessions)).toEqual([`${MON2} a`, `${FRI2} b`])
+    expect(sessions[0].isNext).toBe(true)
+  })
+  it('put off and then done on its own day after all, its new day is empty and the rest stay put', () => {
+    const input = { moves: [{ from: WED, to: THU }], cursor: 2, finishedOn: [MON, WED], until: MON2 }
+    for (const today of [WED, THU]) {
+      const sessions = plan(madcow, [1, 3, 5], { ...input, today })
+      expect(brief(sessions)).toEqual([`${FRI} c`, `${MON2} a`])
+      expect(sessions[0].earliest).toBe(THU)
+    }
+  })
+  it('but a session trained a day early, on a day that was not its own, still changes no date', () => {
+    const input = { moves: [{ from: WED, to: THU }], cursor: 2, finishedOn: [MON, TUE], until: FRI }
+    expect(brief(plan(madcow, [1, 3, 5], { ...input, today: TUE }))).toEqual([`${THU} c`, `${FRI} a`])
+  })
+  it('training on a day that took in another session uses up that one, not the one it sent on', () => {
+    const moves = [{ from: FRI, to: SAT }, { from: WED, to: FRI }]
+    expect(brief(plan(madcow, [1, 3, 5], { moves, today: FRI, cursor: 2, finishedOn: [MON, FRI], until: MON2 })))
+      .toEqual([`${SAT} c`, `${MON2} a`])
+  })
   it('back again is the same as never moved', () => {
     const before = plan(madcow, [1, 3, 5])
     const there = plan(madcow, [1, 3, 5], { moves: [{ from: WED, to: TUE }] })
@@ -218,12 +250,16 @@ describe('any days and any legal moves', () => {
 
       for (let step = 0; step < 8; step++) {
         const before = all()
-        for (const [i, s] of before.entries()) {
-          expect(s.earliest <= s.date && s.date <= s.latest && s.earliest >= today).toBe(true)
-          expect(finishedOn).not.toContain(s.date)
-          expect(days).toContain(isoWeekday(s.from))
-          if (i > 0) expect(s.date > before[i - 1].date).toBe(true)
-        }
+        // One assertion for the whole plan: one for each session takes seconds.
+        const wrong = before.filter((s, i) =>
+          s.date < s.earliest || s.date > s.latest || s.earliest < today ||
+          finishedOn.includes(s.date) ||
+          // Done on its own day after all, unless that day had taken in another session.
+          (finishedOn.includes(s.from) && !moves.some((m) => m.to === s.from)) ||
+          !days.includes(isoWeekday(s.from)) ||
+          (i > 0 && s.date <= before[i - 1].date),
+        )
+        expect(wrong).toEqual([])
         if (before.length < 12) break
 
         const s = before[pick(8)]

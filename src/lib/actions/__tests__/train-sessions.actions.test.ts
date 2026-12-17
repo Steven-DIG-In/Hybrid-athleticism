@@ -1378,6 +1378,17 @@ describe('moveTrainSession', () => {
         expect(await go(WED, TUE)).toEqual(done)
     })
 
+    it('a session put off and then done on its own day is gone, and its new day is free', async () => {
+        setup(tables([stored(WED, '2026-12-17')]))
+        clock(`${WED}T18:00:00Z`)
+        const id = await begin({ today: WED })
+        await log(id, 'Back Squat', 5, 5, 92.5, WED)
+        ok(await finishTrainSession(id, { kind: 'lifting' }, WED))
+        expect(ok(await getTrainHome(WED)).plan.find(s => s.enrolmentId === 'e1')).toMatchObject({ date: FRI, sessionKey: 'b' })
+        expect(await go(WED, '2026-12-17', { today: WED })).toEqual(error('That session is no longer on that day. Reload and try again.'))
+        expect(await go(FRI, '2026-12-17', { today: WED })).toEqual(done)
+    })
+
     it('the other program does not stand in the way', async () => {
         setup(tables([stored(WED, TUE, { domain: 'rower' })]))
         expect(await go(WED, TUE)).toEqual(done)

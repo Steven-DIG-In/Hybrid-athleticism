@@ -218,10 +218,18 @@ describe('saveTrainDays', () => {
     })
     it('a failed save returns the plain sentence', async () => {
         vi.spyOn(console, 'error').mockImplementation(() => {})
-        setup()
+        setup({ train_days: [daysRow('strength', [1])] })
         fake.failNext('train_days', 'upsert')
         expect(await saveTrainDays('strength', [1])).toEqual({ success: false, error: 'Could not save. Try again.' })
         expect(revalidatePath).not.toHaveBeenCalled()
+    })
+    it('a save that fails after the moves were cleared refreshes the pages, because the dates have changed', async () => {
+        vi.spyOn(console, 'error').mockImplementation(() => {})
+        setup({ train_days: [daysRow('strength', [1, 3, 5])], train_day_moves: [moveRow('strength', '2026-12-18')] })
+        fake.failNext('train_days', 'upsert')
+        expect(await saveTrainDays('strength', [1])).toEqual({ success: false, error: 'Could not save. Try again.' })
+        expect(savedMoves()).toEqual([])
+        expect(refreshed()).toEqual(['/train', '/dashboard'])
     })
 })
 

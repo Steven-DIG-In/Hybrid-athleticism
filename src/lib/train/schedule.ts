@@ -56,8 +56,12 @@ export function planSessions({ def, state, days, moves, finishedOn, today, until
   const core = coreDays(def, days)
   const movedTo = new Map(moves.map((m) => [m.from, m.to]))
 
-  // A phone that flew west can have finished a session on a date after today.
-  const lastDone = finishedOn.reduce(later, '')
+  // A phone that flew west can have finished a session on tomorrow's date. Anything later comes from
+  // a wrong clock, and must not empty the plan up to that date.
+  const done = finishedOn.filter((date) => date <= addDays(today, 1))
+  const lastDone = done.reduce(later, '')
+  // Moved, then done on its own day after all. If that day had taken in another session, it was that one.
+  const doneUnmoved = (from: string) => done.includes(from) && !moves.some((m) => m.to === from)
   const firstFree = lastDone >= today ? addDays(lastDone, 1) : today
 
   // A full week past the end and past every move, so the session after the last one shown is known.
@@ -68,7 +72,7 @@ export function planSessions({ def, state, days, moves, finishedOn, today, until
   const slots = froms
     .filter((from) => days.includes(isoWeekday(from)))
     .map((from) => ({ from, date: movedTo.get(from) ?? from }))
-    .filter((slot) => slot.date >= firstFree)
+    .filter((slot) => slot.date >= firstFree && !doneUnmoved(slot.from))
     .sort((a, b) => a.date.localeCompare(b.date) || a.from.localeCompare(b.from))
     // Two devices at once can move two sessions to one day. The day still holds only one.
     .filter((slot, i, sorted) => i === 0 || slot.date !== sorted[i - 1].date)

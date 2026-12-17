@@ -10,7 +10,7 @@ import type { Prescription } from "@/lib/train/format"
 import { ConfirmPanel } from "./ConfirmPanel"
 import { PrescriptionView } from "./PrescriptionView"
 import { DAYS_HASH } from "./train-days.state"
-import { dropKey, dropSentence, lastDoneSentence, restartKey, restartSentence } from "./train-home.state"
+import { dropKey, dropSentence, lastDoneSentence, queuedSessionLabel, restartKey, restartSentence } from "./train-home.state"
 
 const WIDE = "w-full h-auto min-h-12 px-3 py-3 whitespace-normal normal-case"
 
@@ -130,7 +130,7 @@ export function HomeCard({
                 <Button variant="outline" onClick={() => setChoice("short")} className={WIDE}>Rough day</Button>
             ) : (
                 <Button variant="outline" onClick={() => setChoice("full")} className={WIDE}>
-                    {short ? "I feel fine, give me the full one" : "Show the planned session"}
+                    {short ? "I feel fine, give me the full one" : queuedSessionLabel(opensWith)}
                 </Button>
             )}
 

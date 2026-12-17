@@ -19,6 +19,10 @@ export function lastDoneSentence(lastSessionOn: string | null, today: string): s
     return days === 1 ? 'Last done yesterday.' : `Last done ${days} days ago.`
 }
 
+/** The button back to the session the queue is at. `extra` is the optional session today is planned for, if any. */
+export const queuedSessionLabel = (extra: string | null) =>
+    extra === null ? 'Show the planned session' : 'Show the interval session'
+
 export const restartSentence = (days: number) =>
     `You have not done this for ${days} days. Start over at 90% of your last weights?`
 

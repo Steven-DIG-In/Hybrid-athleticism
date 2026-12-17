@@ -10,6 +10,7 @@ import {
     dropSentence,
     lastDoneSentence,
     pastLabel,
+    queuedSessionLabel,
     restartKey,
     restartQuestion,
     restartSentence,
@@ -37,6 +38,13 @@ describe('lastDoneSentence', () => {
         ['2026-12-17', '2026-12-16', 'Last done today.'],
     ])('%s seen on %s', (last, today, sentence) => {
         expect(lastDoneSentence(last, today)).toBe(sentence)
+    })
+})
+
+describe('queuedSessionLabel', () => {
+    it('does not call the interval session the planned one on a day planned as steady', () => {
+        expect(queuedSessionLabel(null)).toBe('Show the planned session')
+        expect(queuedSessionLabel('steady')).toBe('Show the interval session')
     })
 })
 

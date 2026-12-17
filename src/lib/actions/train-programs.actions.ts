@@ -126,13 +126,18 @@ export async function saveTrainDays(domain: Domain, days: number[]): Promise<Act
         const picked = cleanDays(days)
         if (!picked) return fail(BAD_DAYS)
         const saved = (await loadTrainDays(ctx))[known.data]
-        if (picked.join() !== saved.join()) {
+        const changed = picked.join() !== saved.join()
+        if (changed) {
             // Before the days: if this fails nothing has changed, so trying again clears them still.
             const movesProblem = await clearTrainMoves(ctx, known.data)
             if (movesProblem) return dbFail(movesProblem)
         }
         const problem = await writeTrainDays(ctx, known.data, picked)
-        if (problem) return dbFail(problem)
+        if (problem) {
+            // The moves are gone all the same, so sessions are back on their own dates.
+            if (changed) refreshTrain()
+            return dbFail(problem)
+        }
         refreshTrain()
         return { success: true, data: null }
     })
