@@ -145,15 +145,15 @@ export const replaceSentence = (replaces: NonNullable<ProgramStart['replaces']>)
 export const ROWER_EXPLANATION =
     'These set your first target pace. We need one recent row of 5 km or longer. A longer one, such as 10 km, helps set the target for the long interval sessions.'
 
-export const BLOCK_NOT_CLOSED =
-    'The program is started, but the old block could not be closed. Close it with the Close block button on the dashboard, which appears once the block has a logged session.'
+export const blockNotClosedSentence = (programName: string, blockName: string) =>
+    `${programName} is started, but "${blockName}" could not be closed.`
 
 export const MAY_HAVE_STARTED = 'It may have started all the same. Check Train before trying again.'
 
 export type StartOutcome =
     | { kind: 'ignore' }
     | { kind: 'done' }
-    | { kind: 'block'; message: string }
+    | { kind: 'block' }
     | { kind: 'error'; message: string; maybeStarted: boolean }
 
 /**
@@ -168,5 +168,14 @@ export function startOutcome(
     if (!result.success) {
         return { kind: 'error', message: loadErrorSentence(result.error), maybeStarted: result.error === NO_CONNECTION }
     }
-    return result.data.blockError ? { kind: 'block', message: BLOCK_NOT_CLOSED } : { kind: 'done' }
+    return result.data.blockError ? { kind: 'block' } : { kind: 'done' }
+}
+
+export type CloseRetryOutcome = { kind: 'ignore' } | { kind: 'done' } | { kind: 'failed' }
+
+/** Try again on a block that did not close. "Block already closed" means an earlier reply was lost. */
+export function closeRetryOutcome(result: ActionResult<unknown>, stillHere: boolean): CloseRetryOutcome {
+    if (!stillHere) return { kind: 'ignore' }
+    if (result.success || result.error === 'Block already closed') return { kind: 'done' }
+    return { kind: 'failed' }
 }

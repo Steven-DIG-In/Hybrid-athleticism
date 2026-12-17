@@ -16,7 +16,8 @@ import {
     liftField,
     rowField,
     startOutcome,
-    BLOCK_NOT_CLOSED,
+    blockNotClosedSentence,
+    closeRetryOutcome,
     MAY_HAVE_STARTED,
     type StartFields,
 } from '../start-form.state'
@@ -219,11 +220,14 @@ describe('startOutcome', () => {
         expect(startOutcome(saved, true)).toEqual({ kind: 'done' })
     })
 
-    it('shows one fixed sentence for a block that did not close, whatever the action said', () => {
+    it('reports a block that did not close, whatever the action said', () => {
         const out = startOutcome({ success: true, data: { enrolmentId: 'e', blockError: 'Block not found' } }, true)
-        expect(out).toEqual({ kind: 'block', message: BLOCK_NOT_CLOSED })
-        expect(BLOCK_NOT_CLOSED).toBe(
-            'The program is started, but the old block could not be closed. Close it with the Close block button on the dashboard, which appears once the block has a logged session.'
+        expect(out).toEqual({ kind: 'block' })
+    })
+
+    it('names the program and the block that could not be closed', () => {
+        expect(blockNotClosedSentence('Madcow 5x5', 'HYPERTROPHY Block 7')).toBe(
+            'Madcow 5x5 is started, but "HYPERTROPHY Block 7" could not be closed.'
         )
     })
 
@@ -243,5 +247,27 @@ describe('startOutcome', () => {
             message: 'That program is not active.',
             maybeStarted: false,
         })
+    })
+})
+
+describe('closeRetryOutcome', () => {
+    const closed = { success: true as const, data: { retrospectiveMesocycleId: 'm' } }
+
+    it('goes to Train when the block closes', () => {
+        expect(closeRetryOutcome(closed, true)).toEqual({ kind: 'done' })
+    })
+
+    it('counts "Block already closed" as success, a reply that was lost', () => {
+        expect(closeRetryOutcome({ success: false, error: 'Block already closed' }, true)).toEqual({ kind: 'done' })
+    })
+
+    it('stays on the same sentence after any other failure', () => {
+        expect(closeRetryOutcome({ success: false, error: 'No connection' }, true)).toEqual({ kind: 'failed' })
+        expect(closeRetryOutcome({ success: false, error: 'Block not found' }, true)).toEqual({ kind: 'failed' })
+    })
+
+    it('does nothing once he has left the screen', () => {
+        expect(closeRetryOutcome(closed, false)).toEqual({ kind: 'ignore' })
+        expect(closeRetryOutcome({ success: false, error: 'x' }, false)).toEqual({ kind: 'ignore' })
     })
 })

@@ -154,7 +154,7 @@ describe('ramps and whole sessions', () => {
         expect(programNotes(kettlebellProgram)).toEqual([NEXT_WEIGHT_EXPLANATION])
         expect(programNotes(pete())).toEqual([])
         expect(NEXT_WEIGHT_EXPLANATION).toBe(
-            'Your next weight is the one you are working towards. Get every rep in the set that counts and it goes up.'
+            'Your next weight is the one you are working towards. Get every rep in the set that counts, at the weight shown, and it goes up.'
         )
     })
 

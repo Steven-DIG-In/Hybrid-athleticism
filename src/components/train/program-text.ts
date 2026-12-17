@@ -100,7 +100,7 @@ const basisOf = (set: RampSet) => (set.of === 'next' ? 'your next weight' : 'you
 
 /** Said once on a program with lifts. True of advanceLifting: making the progressing set raises `next`. */
 export const NEXT_WEIGHT_EXPLANATION =
-    'Your next weight is the one you are working towards. Get every rep in the set that counts and it goes up.'
+    'Your next weight is the one you are working towards. Get every rep in the set that counts, at the weight shown, and it goes up.'
 
 export const programNotes = (def: ProgramDefinition): string[] =>
     Object.keys(def.lifts).length > 0 ? [NEXT_WEIGHT_EXPLANATION] : []

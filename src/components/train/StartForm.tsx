@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { callAction, localDateString } from "@/components/workout/blank-session.state"
 import { enrol, type ProgramStart } from "@/lib/actions/train-programs.actions"
+import { closeMesocycle } from "@/lib/actions/block-retrospective.actions"
 import type { Loading } from "@/lib/train/loading"
 import { PrescriptionView } from "./PrescriptionView"
 import {
@@ -22,6 +23,8 @@ import {
     ROWER_EXPLANATION,
     rowField,
     startOutcome,
+    blockNotClosedSentence,
+    closeRetryOutcome,
     MAY_HAVE_STARTED,
     type StartFields,
 } from "./start-form.state"
@@ -38,7 +41,8 @@ export function StartForm({ start, loading }: { start: ProgramStart; loading: Lo
     const [tried, setTried] = useState(false)
     const [saving, setSaving] = useState(false)
     const [error, setError] = useState<string | null>(null)
-    const [blockError, setBlockError] = useState<string | null>(null)
+    const [blockOpen, setBlockOpen] = useState(false)
+    const [closing, setClosing] = useState(false)
     const [maybeStarted, setMaybeStarted] = useState(false)
     const inFlight = useRef(false)
     // Strict mode runs effects twice, so set on mount as well as clear on cleanup.
@@ -91,16 +95,33 @@ export function StartForm({ start, loading }: { start: ProgramStart; loading: Lo
         if (outcome.kind === "block") {
             // The program is saved. Keep the button locked and let him go on.
             setSaving(false)
-            setBlockError(outcome.message)
+            setBlockOpen(true)
             return
         }
         router.push("/train")
     }
 
-    if (blockError) {
+    const retryClose = async () => {
+        if (!oldBlock || closing) return
+        setClosing(true)
+        // Only the close: the program is already saved, so enrol is never called again.
+        const result = await callAction(() => closeMesocycle(oldBlock.id))
+        const outcome = closeRetryOutcome(result, mounted.current)
+        if (outcome.kind === "ignore") return
+        if (outcome.kind === "done") {
+            router.push("/train")
+            return
+        }
+        setClosing(false)
+    }
+
+    if (blockOpen && oldBlock) {
         return (
             <div role="alert" className="space-y-4">
-                <p className="text-sm font-inter text-red-400">{blockError}</p>
+                <p className="text-sm font-inter text-red-400">{blockNotClosedSentence(def.name, oldBlock.name)}</p>
+                <Button onClick={() => void retryClose()} disabled={closing} variant="outline" className="w-full h-14">
+                    {closing ? "Trying..." : "Try again"}
+                </Button>
                 <Button onClick={() => router.push("/train")} className="w-full h-14">Go to Train</Button>
             </div>
         )
