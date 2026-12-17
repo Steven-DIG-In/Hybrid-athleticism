@@ -83,14 +83,36 @@ describe('coaches', () => {
         programKey: 'madcow-5x5',
         verdict: 'not-now',
         reasons: [
-          'Built for intermediates.',
           'Needs a barbell and rack.',
+          'Built for intermediates.',
           'Needs 3 days a week; you have 5.',
           'Fits your goals: strength.',
           'Fits your 60-minute sessions.',
         ],
       },
     ])
+  })
+
+  it('puts the reasons that failed a check first, for a program that is not a fit', () => {
+    const a = { ...steven, levels: { ...steven.levels, strength: 'beginner' as const }, daysPerWeek: 2, sessionMinutes: 30 }
+    const [r] = recommend('strength', a, [madcow])
+    expect(r.verdict).toBe('not-now')
+    expect(r.reasons).toEqual([
+      'Built for intermediates, and you are set to beginner.',
+      'Needs 3 days a week, and you have 2.',
+      'You have the kit: barbell and rack.',
+      'Fits your goals: strength.',
+      'Sessions can run past your 30 minutes.',
+    ])
+  })
+
+  it('keeps the order of a program that passes, and the ranking of the shelf', () => {
+    const shelf = [fake('a'), fake('b', { kit: ['sled_push'] }), fake('c', { goals: ['endurance'] })]
+    const recs = recommend('strength', steven, shelf)
+    expect(recs.map((r) => [r.programKey, r.verdict])).toEqual([
+      ['a', 'recommended'], ['c', 'recommended'], ['b', 'not-now'],
+    ])
+    expect(recs[0].reasons[0]).toBe('Built for intermediates.')
   })
 
   it('marks a beginner not-now for an intermediate program', () => {
@@ -113,9 +135,9 @@ describe('coaches', () => {
     const [r] = recommend('strength', a, [prog])
     expect(r.verdict).toBe('not-now')
     expect(r.reasons).toEqual([
-      'Built for intermediates.',
       'Needs kettlebells, open water, an assault bike and a pull-up bar.',
       'Needs 3 days a week, and you have 2.',
+      'Built for intermediates.',
       'Fits your goals: strength.',
       'Fits your 60-minute sessions.',
     ])

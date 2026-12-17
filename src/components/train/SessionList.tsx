@@ -1,5 +1,5 @@
 import type { ProgramDefinition } from "@/lib/train/format"
-import { describeSession } from "./program-text"
+import { describeSession, programNotes } from "./program-text"
 
 function Sessions({ def, sessions }: { def: ProgramDefinition; sessions: ProgramDefinition["sessions"] }) {
     return (
@@ -33,6 +33,9 @@ function Sessions({ def, sessions }: { def: ProgramDefinition; sessions: Program
 export function SessionList({ def }: { def: ProgramDefinition }) {
     return (
         <div className="space-y-6">
+            {programNotes(def).map(note => (
+                <p key={note} className="text-sm font-inter text-neutral-300">{note}</p>
+            ))}
             <section className="space-y-3">
                 <h2 className="text-xs font-mono uppercase tracking-wider text-neutral-400">
                     {def.sessions.length === 1 ? "The session" : `The ${def.sessions.length} sessions, in order`}

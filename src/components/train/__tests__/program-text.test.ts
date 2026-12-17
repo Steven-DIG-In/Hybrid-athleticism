@@ -15,6 +15,9 @@ import {
     DOMAIN_LABELS,
     loadErrorSentence,
     safeReturnTo,
+    backLabel,
+    programNotes,
+    NEXT_WEIGHT_EXPLANATION,
 } from '../program-text'
 
 const madcow = () => getProgram('madcow-5x5')!
@@ -82,30 +85,77 @@ describe('distance', () => {
 })
 
 describe('ramps and whole sessions', () => {
-    it('writes a ramp in words, with each set and its percentage', () => {
-        const a = describeSession(madcow(), sessionOf(madcow(), 'a'))
-        expect(a.blocks[0].title).toBe("Back Squat: 5 sets of 5, ramping up to this week's weight")
-        expect(a.blocks[0].lines).toEqual([
-            '50% × 5',
-            '62.5% × 5',
-            '75% × 5',
-            '87.5% × 5',
-            "100% × 5 (the set that moves you up)",
+    const slots = (def: ReturnType<typeof madcow>, key: string) =>
+        describeSession(def, sessionOf(def, key)).blocks.map((b) => [b.title, b.lines])
+    const FIVE_UP = [
+        '50% \u00d7 5',
+        '62.5% \u00d7 5',
+        '75% \u00d7 5',
+        '87.5% \u00d7 5',
+        '100% \u00d7 5 (the set that counts)',
+    ]
+    const FOUR_UP = ['62.5% \u00d7 5', '75% \u00d7 5', '87.5% \u00d7 5', '100% \u00d7 5 (the set that counts)']
+    const TRIPLE = [
+        '50% \u00d7 5 of your current weight',
+        '62.5% \u00d7 5 of your current weight',
+        '75% \u00d7 5 of your current weight',
+        '87.5% \u00d7 5 of your current weight',
+        '100% \u00d7 3 of your next weight',
+        '75% \u00d7 8 of your current weight',
+    ]
+
+    it('writes every slot of Madcow A', () => {
+        expect(slots(madcow(), 'a')).toEqual([
+            ['Back Squat: 5 sets of 5, building up to your next weight', FIVE_UP],
+            ['Bench Press: 5 sets of 5, building up to your next weight', FIVE_UP],
+            ['Barbell Row: 5 sets of 5, building up to your next weight', FIVE_UP],
         ])
     })
 
-    it('says which weight each set is a share of when a slot mixes them', () => {
-        const c = describeSession(madcow(), sessionOf(madcow(), 'c'))
-        const squat = c.blocks[0]
-        expect(squat.title).toBe("Back Squat: 6 sets, ramping up to this week's weight")
-        expect(squat.lines[0]).toBe("50% × 5 of last week's weight")
-        expect(squat.lines[4]).toBe("100% × 3 of this week's weight")
+    it('writes every slot of Madcow B, with a top below 100% named as a share', () => {
+        expect(slots(madcow(), 'b')).toEqual([
+            [
+                'Back Squat: 4 sets of 5, building up to 75% of your current weight',
+                ['50% \u00d7 5', '62.5% \u00d7 5', '75% \u00d7 5', '75% \u00d7 5'],
+            ],
+            ['Overhead Press: 4 sets of 5, building up to your next weight', FOUR_UP],
+            ['Deadlift: 4 sets of 5, building up to your next weight', FOUR_UP],
+        ])
     })
 
-    it('works for a program that is not in the catalogue', () => {
-        const s = describeSession(kettlebellProgram, kettlebellProgram.sessions[0])
-        expect(s.blocks.length).toBeGreaterThan(0)
-        for (const b of s.blocks) expect(b.title).toMatch(/^Kettlebell/)
+    it('writes every slot of Madcow C, naming each weight where a slot mixes them', () => {
+        expect(slots(madcow(), 'c')).toEqual([
+            ['Back Squat: 6 sets, building up to your next weight', TRIPLE],
+            ['Bench Press: 6 sets, building up to your next weight', TRIPLE],
+            ['Barbell Row: 6 sets, building up to your next weight', TRIPLE],
+        ])
+    })
+
+    it('never mentions weeks', () => {
+        for (const def of [madcow(), kettlebellProgram]) {
+            for (const s of [...def.sessions, ...def.optional]) {
+                expect(JSON.stringify(describeSession(def, s))).not.toMatch(/week/i)
+            }
+        }
+    })
+
+    it('writes every slot of the kettlebell program', () => {
+        const up = (reps: number) => ['60% \u00d7 ' + reps, '80% \u00d7 ' + reps, '100% \u00d7 ' + reps + ' (the set that counts)']
+        expect(slots(kettlebellProgram, 'press-day')).toEqual([
+            ['Kettlebell Press: 3 sets of 5, building up to your next weight', up(5)],
+        ])
+        expect(slots(kettlebellProgram, 'squat-day')).toEqual([
+            ['Goblet Squat: 3 sets of 8, building up to your next weight', up(8)],
+        ])
+    })
+
+    it('explains the next weight once, for programs with lifts only', () => {
+        expect(programNotes(madcow())).toEqual([NEXT_WEIGHT_EXPLANATION])
+        expect(programNotes(kettlebellProgram)).toEqual([NEXT_WEIGHT_EXPLANATION])
+        expect(programNotes(pete())).toEqual([])
+        expect(NEXT_WEIGHT_EXPLANATION).toBe(
+            'Your next weight is the one you are working towards. Get every rep in the set that counts and it goes up.'
+        )
     })
 
     it('tags hard days and carries the session name', () => {
@@ -173,6 +223,13 @@ describe('error sentences', () => {
     })
     it('passes a real message through', () => {
         expect(loadErrorSentence('Could not save. Try again.')).toBe('Could not save. Try again.')
+    })
+})
+
+describe('backLabel', () => {
+    it('says Train for the Train home and Back anywhere else', () => {
+        expect(backLabel('/train')).toBe('Train')
+        expect(backLabel('/train/programs/abc')).toBe('Back')
     })
 })
 

@@ -16,11 +16,14 @@ export function ProgramCard({
     rec,
     activeEnrolmentId,
     href,
+    allReasons = false,
 }: {
     def: ProgramDefinition
     rec: Recommendation
     activeEnrolmentId: string | null
     href?: string
+    /** The shelf shows three reasons; the program page shows all of them. */
+    allReasons?: boolean
 }) {
     const body = (
         <div className="p-4 space-y-3">
@@ -34,7 +37,7 @@ export function ProgramCard({
                 {daysLabel(def)} &middot; {minutesLabel(def.typicalMinutes)} &middot; {LEVEL_LABELS[def.level]}
             </p>
             <ul className="space-y-1">
-                {rec.reasons.slice(0, MAX_REASONS).map((reason, i) => (
+                {(allReasons ? rec.reasons : rec.reasons.slice(0, MAX_REASONS)).map((reason, i) => (
                     <li key={i} className="text-sm font-inter text-neutral-400">{reason}</li>
                 ))}
             </ul>

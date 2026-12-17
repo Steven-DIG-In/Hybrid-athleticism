@@ -23,7 +23,7 @@ export function ProgramScreen({ def }: { def: ProgramDefinition }) {
         <div className="space-y-6">
             <h1 className="text-xl font-space-grotesk font-bold">{def.name}</h1>
             <LoadView state={state} retry={retry}>
-                {() => (item ? <ProgramCard def={def} rec={item.rec} activeEnrolmentId={active} /> : null)}
+                {() => (item ? <ProgramCard def={def} rec={item.rec} activeEnrolmentId={active} allReasons /> : null)}
             </LoadView>
             {/* Always offered: starting does not depend on the verdict loading. */}
             <Link href={`/train/catalogue/${def.key}/start`} className={cn(buttonVariants(), "w-full h-14")}>

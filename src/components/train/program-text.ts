@@ -96,7 +96,17 @@ export function describeDistance(slot: DistanceLike & { note: string }): string[
 }
 
 const pct = (fraction: number) => `${num(fraction * 100)}%`
-const basisOf = (set: RampSet) => (set.of === 'next' ? "this week's weight" : "last week's weight")
+const basisOf = (set: RampSet) => (set.of === 'next' ? 'your next weight' : 'your current weight')
+
+/** Said once on a program with lifts. True of advanceLifting: making the progressing set raises `next`. */
+export const NEXT_WEIGHT_EXPLANATION =
+    'Your next weight is the one you are working towards. Get every rep in the set that counts and it goes up.'
+
+export const programNotes = (def: ProgramDefinition): string[] =>
+    Object.keys(def.lifts).length > 0 ? [NEXT_WEIGHT_EXPLANATION] : []
+
+/** "Train" at the home screen, "Back" anywhere else. */
+export const backLabel = (returnTo: string) => (returnTo === '/train' ? 'Train' : 'Back')
 
 export type TextBlock = { title: string | null; lines: string[] }
 export type SessionText = { key: string; name: string; hard: boolean; blocks: TextBlock[] }
@@ -108,12 +118,12 @@ function describeRamp(def: ProgramDefinition, slot: Extract<Slot, { kind: 'ramp'
     const top = sets.reduce((best, s) => (s.fraction > best.fraction ? s : best), sets[0])
     const mixed = new Set(sets.map((s) => s.of)).size > 1
     return {
-        title: `${def.lifts[slot.lift].name}: ${count}, ramping up to ${basisOf(top)}`,
+        title: `${def.lifts[slot.lift].name}: ${count}, building up to ${top.fraction < 1 ? `${pct(top.fraction)} of ` : ''}${basisOf(top)}`,
         lines: sets.map(
             (s) =>
                 `${pct(s.fraction)} × ${s.reps}` +
                 (mixed ? ` of ${basisOf(s)}` : '') +
-                (s.progresses ? ' (the set that moves you up)' : '')
+                (s.progresses ? ' (the set that counts)' : '')
         ),
     }
 }

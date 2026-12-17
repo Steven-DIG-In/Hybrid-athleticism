@@ -48,7 +48,7 @@ export const petePlan: ProgramDefinition = {
   ],
   gaps: [
     'The "intermediate" tag is ours. The author also publishes a separate beginner plan and does not label this one.',
-    "To pick the first pace you enter one to three rowed distances with times, at least one of 5 km or longer. We use the pace of the shortest one at least as long as the session's total work, or the longest one if none is. You can edit it before starting.",
+    "To pick the first pace you enter one to three rowed distances with times, at least one of 5 km or longer. We use the pace of the shortest one at least as long as the session's total work, or the longest one if none is. You can change the rows before starting.",
     'A week away means seven clear days with no session. Counting it that way is ours; the source does not define it.',
     'Optional sessions can be done any time, never move the queue, and count as training days. They also count as a session for time off, and hard distance counts as a hard day. The source does not say.',
   ],

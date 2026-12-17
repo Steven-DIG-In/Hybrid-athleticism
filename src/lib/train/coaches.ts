@@ -67,10 +67,13 @@ function reasonsFor(
   level: Level
 ): { reasons: string[]; passes: boolean; score: number } {
   const reasons: string[] = []
+  const failed: string[] = []
   let score = 0
 
   const levelOk = p.level === level
-  reasons.push(
+  const note = (ok: boolean, text: string) => (ok ? reasons : failed).push(text)
+  note(
+    levelOk,
     levelOk
       ? `Built for ${LEVEL_PLURAL[p.level]}.`
       : `Built for ${LEVEL_PLURAL[p.level]}, and you are set to ${level}.`
@@ -78,12 +81,13 @@ function reasonsFor(
 
   const missing = p.kit.filter((k) => !a.kit.includes(k))
   const kitOk = missing.length === 0
-  if (!kitOk) reasons.push(`Needs ${joinList(missing.map(withArticle))}.`)
+  if (!kitOk) failed.push(`Needs ${joinList(missing.map(withArticle))}.`)
   else if (p.kit.length > 0) reasons.push(`You have the kit: ${joinList(p.kit.map(kitLabel))}.`)
 
   const daysOk = p.coreDaysPerWeek <= a.daysPerWeek
   const need = `${p.coreDaysPerWeek} ${p.coreDaysPerWeek === 1 ? 'day' : 'days'} a week`
-  reasons.push(
+  note(
+    daysOk,
     daysOk ? `Needs ${need}; you have ${a.daysPerWeek}.` : `Needs ${need}, and you have ${a.daysPerWeek}.`
   )
 
@@ -112,7 +116,8 @@ function reasonsFor(
     score -= 2
   }
 
-  return { reasons, passes: levelOk && kitOk && daysOk, score }
+  // Checks that failed come first, so a short list on a shelf shows why it is not a fit.
+  return { reasons: [...failed, ...reasons], passes: levelOk && kitOk && daysOk, score }
 }
 
 /**

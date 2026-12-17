@@ -3,6 +3,9 @@ import type { Prescription, ProgramDefinition, RowedPiece, StartInputs } from '@
 import { prescribe, start } from '@/lib/train/runner'
 import { validateInputs, type BestGuess } from '@/lib/actions/train-programs.helpers'
 import type { ProgramStart } from '@/lib/actions/train-programs.actions'
+import type { ActionResult } from '@/lib/types/training.types'
+import { loadErrorSentence } from './program-text'
+import { NO_CONNECTION } from '@/components/workout/blank-session.state'
 
 /**
  * State and parsing for the start form, kept out of the .tsx so Vitest can run it.
@@ -115,14 +118,14 @@ function shortDate(date: string): string {
     return `${day} ${MONTHS[month - 1]}`
 }
 
-export const NOTHING_LOGGED = 'Nothing logged in the last year. Enter your best guess.'
+export const NOTHING_LOGGED = 'No sets of 1 to 10 reps logged in the last year. Enter your best guess.'
 
 export function bestHint(guess: BestGuess | undefined): string {
     if (guess?.weight != null) {
         return 'Estimated from what you logged in the last 28 days. Change it if it looks wrong.'
     }
     if (guess?.older) {
-        return `Best: ${guess.older.weight} kg on ${shortDate(guess.older.date)}. That is over 28 days ago, so check it still holds.`
+        return `Estimated best for 5 reps: ${guess.older.weight} kg, from ${shortDate(guess.older.date)}. That is over 28 days ago, so check it still holds.`
     }
     return NOTHING_LOGGED
 }
@@ -141,3 +144,29 @@ export const replaceSentence = (replaces: NonNullable<ProgramStart['replaces']>)
 
 export const ROWER_EXPLANATION =
     'These set your first target pace. We need one recent row of 5 km or longer. A longer one, such as 10 km, helps set the target for the long interval sessions.'
+
+export const BLOCK_NOT_CLOSED =
+    'The program is started, but the old block could not be closed. Close it with the Close block button on the dashboard, which appears once the block has a logged session.'
+
+export const MAY_HAVE_STARTED = 'It may have started all the same. Check Train before trying again.'
+
+export type StartOutcome =
+    | { kind: 'ignore' }
+    | { kind: 'done' }
+    | { kind: 'block'; message: string }
+    | { kind: 'error'; message: string; maybeStarted: boolean }
+
+/**
+ * What the screen does with the answer to Start. Once he has left the screen it does nothing:
+ * the program may be saved, but the answer must not pull him anywhere.
+ */
+export function startOutcome(
+    result: ActionResult<{ enrolmentId: string; blockError: string | null }>,
+    stillHere: boolean
+): StartOutcome {
+    if (!stillHere) return { kind: 'ignore' }
+    if (!result.success) {
+        return { kind: 'error', message: loadErrorSentence(result.error), maybeStarted: result.error === NO_CONNECTION }
+    }
+    return result.data.blockError ? { kind: 'block', message: BLOCK_NOT_CLOSED } : { kind: 'done' }
+}

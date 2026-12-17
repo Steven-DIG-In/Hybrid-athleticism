@@ -1,6 +1,7 @@
 "use client"
 
-import { useMemo, useRef, useState } from "react"
+import { useEffect, useMemo, useRef, useState } from "react"
+import Link from "next/link"
 import { useRouter } from "next/navigation"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
@@ -8,7 +9,6 @@ import { callAction, localDateString } from "@/components/workout/blank-session.
 import { enrol, type ProgramStart } from "@/lib/actions/train-programs.actions"
 import type { Loading } from "@/lib/train/loading"
 import { PrescriptionView } from "./PrescriptionView"
-import { loadErrorSentence } from "./program-text"
 import {
     bestHint,
     initialFields,
@@ -21,6 +21,8 @@ import {
     replaceSentence,
     ROWER_EXPLANATION,
     rowField,
+    startOutcome,
+    MAY_HAVE_STARTED,
     type StartFields,
 } from "./start-form.state"
 
@@ -37,7 +39,14 @@ export function StartForm({ start, loading }: { start: ProgramStart; loading: Lo
     const [saving, setSaving] = useState(false)
     const [error, setError] = useState<string | null>(null)
     const [blockError, setBlockError] = useState<string | null>(null)
+    const [maybeStarted, setMaybeStarted] = useState(false)
     const inFlight = useRef(false)
+    // Strict mode runs effects twice, so set on mount as well as clear on cleanup.
+    const mounted = useRef(false)
+    useEffect(() => {
+        mounted.current = true
+        return () => { mounted.current = false }
+    }, [])
 
     const read = useMemo(() => readStartForm(def, fields), [def, fields])
     const preview = useMemo(
@@ -69,17 +78,20 @@ export function StartForm({ start, loading }: { start: ProgramStart; loading: Lo
                 closeBlockId: oldBlock && closeBlock ? oldBlock.id : null,
             })
         )
-        if (!result.success) {
+        const outcome = startOutcome(result, mounted.current)
+        if (outcome.kind === "ignore") return
+        if (outcome.kind === "error") {
             // Everything typed stays; he can fix it or try again.
             inFlight.current = false
             setSaving(false)
-            setError(loadErrorSentence(result.error))
+            setError(outcome.message)
+            setMaybeStarted(outcome.maybeStarted)
             return
         }
-        if (result.data.blockError) {
+        if (outcome.kind === "block") {
             // The program is saved. Keep the button locked and let him go on.
             setSaving(false)
-            setBlockError(result.data.blockError)
+            setBlockError(outcome.message)
             return
         }
         router.push("/train")
@@ -88,7 +100,6 @@ export function StartForm({ start, loading }: { start: ProgramStart; loading: Lo
     if (blockError) {
         return (
             <div role="alert" className="space-y-4">
-                <p className="text-sm font-inter text-neutral-200">{def.name} is started.</p>
                 <p className="text-sm font-inter text-red-400">{blockError}</p>
                 <Button onClick={() => router.push("/train")} className="w-full h-14">Go to Train</Button>
             </div>
@@ -180,7 +191,22 @@ export function StartForm({ start, loading }: { start: ProgramStart; loading: Lo
             )}
 
             {tried && read.formError && <p role="alert" className={ERROR}>{read.formError}</p>}
-            {error && <p role="alert" className={ERROR}>{error}</p>}
+            {error && (
+                <div role="alert" className="space-y-2">
+                    <p className={ERROR}>{error}</p>
+                    {maybeStarted && (
+                        <>
+                            <p className="text-sm font-inter text-neutral-200">{MAY_HAVE_STARTED}</p>
+                            <Link
+                                href="/train"
+                                className="inline-flex items-center min-h-11 text-sm font-inter text-cyan-400 underline underline-offset-4"
+                            >
+                                Go to Train
+                            </Link>
+                        </>
+                    )}
+                </div>
+            )}
             <Button type="submit" disabled={saving} className="w-full h-14">
                 {saving ? "Starting..." : `Start ${def.name}`}
             </Button>

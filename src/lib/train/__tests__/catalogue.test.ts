@@ -10,6 +10,12 @@ describe('catalogue', () => {
     for (const p of CATALOGUE) expect(programSchema.safeParse(p).success).toBe(true)
   })
 
+  it('words the Pete Plan first-pace rule as changing the rows, not editing a pace', () => {
+    const gap = getProgram('pete-plan')!.gaps.find((g) => g.startsWith('To pick the first pace'))!
+    expect(gap.endsWith('or the longest one if none is. You can change the rows before starting.')).toBe(true)
+    expect(gap).not.toMatch(/edit it/)
+  })
+
   it('carries rest advice per program and rejects an empty one', () => {
     expect(getProgram('madcow-5x5')!.spacing).toBe(
       'Rest a day between sessions. A and B can run back to back if you need to.',

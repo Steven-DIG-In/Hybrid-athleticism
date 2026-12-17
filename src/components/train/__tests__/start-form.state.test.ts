@@ -15,6 +15,9 @@ import {
     parseMeters,
     liftField,
     rowField,
+    startOutcome,
+    BLOCK_NOT_CLOSED,
+    MAY_HAVE_STARTED,
     type StartFields,
 } from '../start-form.state'
 
@@ -166,16 +169,18 @@ describe('prefill and hints', () => {
     })
 
     it('hints with the older best and its date', () => {
-        expect(bestHint(bests.bench)).toMatch(/^Best: 82\.5 kg on 12 Oct\./)
+        expect(bestHint(bests.bench)).toBe(
+            'Estimated best for 5 reps: 82.5 kg, from 12 Oct. That is over 28 days ago, so check it still holds.'
+        )
     })
 
     it('says when nothing is logged', () => {
-        expect(bestHint(bests.row)).toBe('Nothing logged in the last year. Enter your best guess.')
+        expect(bestHint(bests.row)).toBe('No sets of 1 to 10 reps logged in the last year. Enter your best guess.')
     })
 
     it('tells where a filled-in number came from', () => {
         expect(bestHint(bests.squat)).toMatch(/last 28 days/)
-        expect(bestHint(undefined)).toBe('Nothing logged in the last year. Enter your best guess.')
+        expect(bestHint(undefined)).toBe('No sets of 1 to 10 reps logged in the last year. Enter your best guess.')
     })
 
     it('labels a lift as the brief words it', () => {
@@ -198,5 +203,45 @@ describe('sentences', () => {
         expect(replaceSentence({ enrolmentId: 'e', name: 'Madcow 5x5' })).toBe(
             'This stops Madcow 5x5. Its history stays.'
         )
+    })
+})
+
+describe('startOutcome', () => {
+    const saved = { success: true as const, data: { enrolmentId: 'e', blockError: null } }
+
+    it('does nothing at all once he has left the screen', () => {
+        expect(startOutcome(saved, false)).toEqual({ kind: 'ignore' })
+        expect(startOutcome({ success: false, error: 'No connection' }, false)).toEqual({ kind: 'ignore' })
+        expect(startOutcome({ success: true, data: { enrolmentId: 'e', blockError: 'x' } }, false)).toEqual({ kind: 'ignore' })
+    })
+
+    it('goes to Train on success', () => {
+        expect(startOutcome(saved, true)).toEqual({ kind: 'done' })
+    })
+
+    it('shows one fixed sentence for a block that did not close, whatever the action said', () => {
+        const out = startOutcome({ success: true, data: { enrolmentId: 'e', blockError: 'Block not found' } }, true)
+        expect(out).toEqual({ kind: 'block', message: BLOCK_NOT_CLOSED })
+        expect(BLOCK_NOT_CLOSED).toBe(
+            'The program is started, but the old block could not be closed. Close it with the Close block button on the dashboard, which appears once the block has a logged session.'
+        )
+    })
+
+    it('warns that a dropped connection may still have started it', () => {
+        const out = startOutcome({ success: false, error: 'No connection' }, true)
+        expect(out).toEqual({
+            kind: 'error',
+            message: 'Could not reach the server. Check your connection and try again.',
+            maybeStarted: true,
+        })
+        expect(MAY_HAVE_STARTED).toBe('It may have started all the same. Check Train before trying again.')
+    })
+
+    it('shows a server error as it is, without the warning', () => {
+        expect(startOutcome({ success: false, error: 'That program is not active.' }, true)).toEqual({
+            kind: 'error',
+            message: 'That program is not active.',
+            maybeStarted: false,
+        })
     })
 })

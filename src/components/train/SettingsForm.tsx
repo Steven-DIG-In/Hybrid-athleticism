@@ -1,6 +1,6 @@
 "use client"
 
-import { useRef, useState } from "react"
+import { useEffect, useRef, useState } from "react"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { cn } from "@/lib/utils"
@@ -43,6 +43,12 @@ export function SettingsForm({ initial, onSaved }: { initial: TrainSettings; onS
     const [error, setError] = useState<string | null>(null)
     const [saving, setSaving] = useState(false)
     const inFlight = useRef(false)
+    // Strict mode runs effects twice, so set on mount as well as clear on cleanup.
+    const mounted = useRef(false)
+    useEffect(() => {
+        mounted.current = true
+        return () => { mounted.current = false }
+    }, [])
 
     const save = async () => {
         if (inFlight.current) return
@@ -55,6 +61,7 @@ export function SettingsForm({ initial, onSaved }: { initial: TrainSettings; onS
         setSaving(true)
         setError(null)
         const result = await callAction(() => saveTrainSettings(built.settings))
+        if (!mounted.current) return
         inFlight.current = false
         setSaving(false)
         if (result.success) onSaved()
