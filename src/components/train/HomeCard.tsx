@@ -9,6 +9,7 @@ import type { TrainHomeProgram } from "@/lib/actions/train-sessions.helpers"
 import type { Prescription } from "@/lib/train/format"
 import { ConfirmPanel } from "./ConfirmPanel"
 import { PrescriptionView } from "./PrescriptionView"
+import { DAYS_HASH } from "./train-days.state"
 import { dropKey, dropSentence, lastDoneSentence, restartKey, restartSentence } from "./train-home.state"
 
 const WIDE = "w-full h-auto min-h-12 px-3 py-3 whitespace-normal normal-case"
@@ -21,6 +22,8 @@ export function HomeCard({
     hidden,
     busy,
     error,
+    grouped = false,
+    next,
     onStart,
     onRestart,
     onDrop,
@@ -34,6 +37,10 @@ export function HomeCard({
     hidden: string[]
     busy: boolean
     error: string | null
+    /** It sits under a heading such as Today, so its own headings go one level down. */
+    grouped?: boolean
+    /** Under Another day: the next day picked for it, or null when none is. */
+    next?: string | null
     onStart: (rx: Prescription) => void
     onRestart: () => void
     onDrop: (lift: string) => void
@@ -45,21 +52,36 @@ export function HomeCard({
     const rx = chosen ?? (short ? program.short : program.full)
 
     const { enrolmentId, restart } = program
+    const page = `/train/programs/${enrolmentId}`
+    const Title = grouped ? "h3" : "h2"
     const offerRestart = !blockedBy && restart && !hidden.includes(restartKey(enrolmentId))
     const drops = blockedBy ? [] : program.drops.filter(d => !hidden.includes(dropKey(enrolmentId, d)))
 
     return (
         <Card className="bg-[#0a0a0a] p-4 space-y-4">
-            <h2>
+            <Title>
                 <Link
-                    href={`/train/programs/${enrolmentId}`}
+                    href={page}
                     className="flex items-center justify-between min-h-11 text-lg font-space-grotesk font-bold"
                 >
                     {program.name}
                     <ChevronRight aria-hidden className="w-5 h-5 text-neutral-400" />
                 </Link>
-            </h2>
+            </Title>
             <p className="text-xs font-inter text-neutral-400">Cycle {program.full.cycle}</p>
+            {next && <p className="text-sm font-inter text-neutral-100">Next: {next}</p>}
+            {next === null && (
+                <p className="flex flex-wrap items-center gap-x-3 text-sm font-inter text-neutral-300">
+                    No days picked
+                    <Link
+                        href={page + DAYS_HASH}
+                        aria-label={`Pick days for ${program.name}`}
+                        className="inline-flex items-center min-h-11 text-cyan-400 underline underline-offset-4"
+                    >
+                        Pick days
+                    </Link>
+                </p>
+            )}
 
             {offerRestart && (
                 <ConfirmPanel
@@ -84,7 +106,7 @@ export function HomeCard({
             ))}
 
             {program.timeOffNote && <p className="text-sm font-inter text-amber-300">{program.timeOffNote}</p>}
-            <PrescriptionView rx={rx} brief />
+            <PrescriptionView rx={rx} brief heading={grouped ? "h4" : "h3"} />
             <p className="text-sm font-inter text-neutral-300">
                 {lastDoneSentence(program.lastSessionOn, today)} {program.spacing}
             </p>

@@ -1195,14 +1195,73 @@ describe('getTrainHome', () => {
 
     it('says when settings were never saved', async () => {
         setup({ train_settings: [], program_enrolments: [], profiles: [{ id: 'u1', available_days: 3 }] })
-        expect(ok(await getTrainHome(MON))).toEqual({ openWorkoutId: null, openEnrolmentId: null, settingsSaved: false, programs: [], paused: [], past: [] })
+        expect(ok(await getTrainHome(MON))).toEqual({ openWorkoutId: null, openEnrolmentId: null, settingsSaved: false, programs: [], paused: [], past: [],
+            days: { strength: [], rower: [] }, doneThisWeek: [],
+        })
     })
 
-    it.each(['program_enrolments', 'workouts', 'train_settings'])('a failed read of %s is an error, not an empty page', async table => {
+    it.each(['program_enrolments', 'workouts', 'train_settings', 'train_days', 'program_sessions'])('a failed read of %s is an error, not an empty page', async table => {
         vi.spyOn(console, 'error').mockImplementation(() => {})
         setup()
         fake.failNext(table, 'select')
         expect((await getTrainHome(MON)).success).toBe(false)
+    })
+
+    it('gives the days picked for every kind of training', async () => {
+        setup({
+            train_days: [
+                { user_id: 'u1', domain: 'strength', days: [1, 3, 5] }, { user_id: 'u2', domain: 'rower', days: [2] },
+                { user_id: 'u1', domain: 'yoga', days: [7] },
+            ],
+        })
+        expect(ok(await getTrainHome(MON)).days).toEqual({ strength: [1, 3, 5], rower: [] })
+    })
+
+    it('lists what was finished from Monday to Sunday of this week, whatever the program', async () => {
+        const stored = (id: string, enrolment_id: string, completed_date: string | null, over: Record<string, unknown> = {}) => ({
+            ps: {
+                id: `ps-${id}`, user_id: 'u1', enrolment_id, workout_id: id, variant: 'full', optional: false,
+                finished_at: completed_date && `${completed_date}T10:00:00Z`, ...over,
+            },
+            w: { id, user_id: 'u1', source: 'train', is_completed: completed_date !== null, completed_date },
+        })
+        const rows = [
+            stored('sunday-before', 'e1', '2026-12-13'),
+            stored('monday', 'old', MON),
+            stored('optional', 'e2', '2026-12-16', { optional: true }),
+            stored('short', 'e1', '2026-12-18', { variant: 'short' }),
+            stored('sunday', 'e2', '2026-12-20'),
+            stored('monday-after', 'e1', '2026-12-21'),
+            stored('open', 'e1', null),
+            stored('theirs', 'e9', MON, { user_id: 'u2' }),
+        ]
+        setup({
+            program_enrolments: [enrolment(), rowing(), enrolment({ id: 'old', status: 'stopped' })],
+            program_sessions: rows.map(r => r.ps), workouts: rows.map(r => r.w),
+        })
+        const week = [
+            { date: MON, domain: 'strength' }, { date: '2026-12-16', domain: 'rower' },
+            { date: '2026-12-18', domain: 'strength' }, { date: '2026-12-20', domain: 'rower' },
+        ]
+        for (const today of [MON, '2026-12-17', '2026-12-20']) {
+            expect(ok(await getTrainHome(today)).doneThisWeek).toEqual(week)
+        }
+    })
+
+    it('reads everything at once: no table waits for another', async () => {
+        setup()
+        const asked: string[] = []
+        const never = new Promise(() => {})
+        current.client = {
+            ...fake.client,
+            from: (table: string) => {
+                asked.push(table)
+                return Object.assign(fake.client.from(table), { then: never.then.bind(never), maybeSingle: () => never })
+            },
+        }
+        void getTrainHome(MON)
+        await new Promise(resolve => setTimeout(resolve))
+        expect(asked.sort()).toEqual(['program_enrolments', 'program_sessions', 'train_days', 'train_settings', 'workouts'])
     })
 
     it('refuses a bad date', async () => {
@@ -1268,6 +1327,12 @@ describe('getEnrolmentPage', () => {
             { label: 'Week 1 speed: 8 x 500 m', value: '1:57.3', date: '2026-11-22' },
             { label: 'Week 2 endurance: 4 x 2,000 m', value: '2:01.0', date: '2026-11-10' },
         ])
+    })
+
+    it('gives the days picked for its kind of training', async () => {
+        setup({ train_days: [{ user_id: 'u1', domain: 'rower', days: [2, 4] }] })
+        expect(ok(await getEnrolmentPage('e2')).days).toEqual([2, 4])
+        expect(ok(await getEnrolmentPage('e1')).days).toEqual([])
     })
 
     it('shows at most 50 sessions', async () => {

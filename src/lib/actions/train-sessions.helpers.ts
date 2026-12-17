@@ -58,6 +58,10 @@ export type TrainHome = {
     paused: { enrolmentId: string; name: string }[]
     /** Stopped and finished programs, newest end first. Dates are YYYY-MM-DD. */
     past: { enrolmentId: string; name: string; startedOn: string; endedOn: string | null }[]
+    /** The weekdays picked for each kind of training, 1 (Monday) to 7 (Sunday). */
+    days: Record<Domain, number[]>
+    /** Every session finished from Monday to Sunday of this week, of any program. */
+    doneThisWeek: { date: string; domain: Domain }[]
 }
 export type TrainSessionView = {
     workout: WorkoutWithSets
@@ -78,6 +82,8 @@ export type EnrolmentPage = {
     status: string
     history: { workoutId: string; date: string; name: string; variant: string; reasons: string[] }[]
     bests: { label: string; value: string; date: string }[]
+    /** The weekdays picked for its kind of training. */
+    days: number[]
 }
 
 const within = (n: number, min: number, max: number) => Number.isFinite(n) && n >= min && n <= max

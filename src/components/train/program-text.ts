@@ -29,6 +29,12 @@ export const DOMAIN_LABELS = Object.fromEntries(
     domainSchema.options.map((d) => [d, d[0].toUpperCase() + d.slice(1)]),
 ) as Record<Domain, string>
 
+/** What a session of each kind is called where there is little room, as in the week strip. */
+export const DOMAIN_SHORT: Record<Domain, string> = { strength: 'Lift', rower: 'Row' }
+
+/** The same inside a sentence: "Days for lifting", "rowing planned". */
+export const DOMAIN_ACTIVITY: Record<Domain, string> = { strength: 'lifting', rower: 'rowing' }
+
 const VERDICT_LABELS: Record<Recommendation['verdict'], string> = {
     recommended: 'Recommended',
     fits: 'Also fits',

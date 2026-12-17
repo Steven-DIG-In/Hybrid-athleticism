@@ -18,7 +18,7 @@ import type { ActionResult } from '@/lib/types/training.types'
 import type { Json } from '@/lib/types/database.types'
 import { getProgram, liftNames } from '@/lib/train/catalogue'
 import { isRealDate } from '@/lib/train/dates'
-import { programStateSchema, type Prescription } from '@/lib/train/format'
+import { domainSchema, programStateSchema, type Prescription } from '@/lib/train/format'
 import { roundToLoadable } from '@/lib/train/loading'
 import { nextSessionKey, prescribe } from '@/lib/train/runner'
 import { applyTimeOff, dropOffers, restartOffer } from '@/lib/train/time-off'
@@ -29,6 +29,7 @@ import {
     loadEnrolment,
     loadEnrolments,
     loadSettings,
+    loadTrainDays,
     runSignedIn,
     withDefinitions,
 } from './train-db.helpers'
@@ -38,6 +39,7 @@ import {
     dayOf,
     isCorrectable,
     liftBests,
+    loadDoneThisWeek,
     loadOpenSession,
     loadOpenSet,
     loadRowInput,
@@ -68,10 +70,12 @@ const PAST_LIMIT = 10
 export async function getTrainHome(today: string): Promise<ActionResult<TrainHome>> {
     return runSignedIn(LOAD_FAILED, async ctx => {
         if (!isRealDate(today)) return fail(BAD_DATE)
-        const [{ settings, saved }, rows, open] = await Promise.all([
+        const [{ settings, saved }, rows, open, days, finished] = await Promise.all([
             loadSettings(ctx),
             loadEnrolments(ctx),
             loadOpenSession(ctx),
+            loadTrainDays(ctx),
+            loadDoneThisWeek(ctx, today),
         ])
         const loading = loadingFrom(settings)
         const withStatus = (status: string) => {
@@ -114,6 +118,11 @@ export async function getTrainHome(today: string): Promise<ActionResult<TrainHom
             startedOn: row.started_on,
             endedOn: row.ended_at?.slice(0, 10) ?? null,
         }))
+        // The kind of training comes from the programs already read, so this needs no further read.
+        const doneThisWeek = finished.flatMap(({ date, enrolmentId }) => {
+            const domain = domainSchema.safeParse(rows.find(r => r.id === enrolmentId)?.domain)
+            return domain.success ? [{ date, domain: domain.data }] : []
+        })
         return {
             success: true,
             data: {
@@ -123,6 +132,8 @@ export async function getTrainHome(today: string): Promise<ActionResult<TrainHom
                 programs,
                 paused,
                 past,
+                days,
+                doneThisWeek,
             },
         }
     })
@@ -421,7 +432,7 @@ export async function getEnrolmentPage(id: string): Promise<ActionResult<Enrolme
         const def = enrolment && getProgram(enrolment.program_key, enrolment.program_version)
         if (!enrolment || !def) return dbFail('enrolment not found')
 
-        const [sessions, bests, { settings }] = await Promise.all([
+        const [sessions, bests, { settings }, days] = await Promise.all([
             ctx.supabase
                 .from('program_sessions')
                 .select('workout_id, variant, prescription, reasons, workouts!inner(completed_date)')
@@ -432,6 +443,7 @@ export async function getEnrolmentPage(id: string): Promise<ActionResult<Enrolme
                 .limit(HISTORY_LIMIT),
             def.domain === 'rower' ? rowBests(ctx, id, def) : liftBests(ctx, id, def),
             loadSettings(ctx),
+            loadTrainDays(ctx),
         ])
         if (sessions.error) throw new Error(sessions.error.message)
 
@@ -450,6 +462,7 @@ export async function getEnrolmentPage(id: string): Promise<ActionResult<Enrolme
                     reasons: asReasons(s.reasons),
                 })),
                 bests,
+                days: days[def.domain],
             },
         }
     })

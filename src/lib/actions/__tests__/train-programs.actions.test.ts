@@ -23,6 +23,7 @@ import {
     getProgramStart,
     getTrainSettings,
     restartEnrolment,
+    saveTrainDays,
     saveTrainSettings,
     setEnrolmentStatus,
 } from '../train-programs.actions'
@@ -99,6 +100,7 @@ describe('not signed in', () => {
             setEnrolmentStatus('e1', 'paused'),
             restartEnrolment('e1', TODAY),
             acceptDrop('e1', 'squat'),
+            saveTrainDays('strength', [1]),
         ])
         for (const r of results) expect(r).toEqual({ success: false, error: 'Not authenticated' })
         expect(fake.writes).toEqual([])
@@ -158,6 +160,38 @@ describe('settings', () => {
         fake.failNext('train_settings', 'upsert', { message: 'relation "train_settings" does not exist' })
         const r = await saveTrainSettings({ daysPerWeek: 3, levels: { strength: 'beginner', rower: 'advanced' }, weightStepKg: 5 })
         expect(r).toEqual({ success: false, error: 'Could not save. Try again.' })
+    })
+})
+
+const daysRow = (domain: string, days: number[], user_id = 'u1') => ({ id: `${user_id}-${domain}`, user_id, domain, days })
+const savedDays = () => fake.rows('train_days').map(r => [r.user_id, r.domain, r.days])
+
+describe('saveTrainDays', () => {
+    it('saves the days in order, and leaves the other kinds and other people alone', async () => {
+        setup({ train_days: [daysRow('rower', [2]), daysRow('strength', [6], 'u2')] })
+        expect(await saveTrainDays('strength', [5, 1, 3])).toEqual({ success: true, data: null })
+        expect(savedDays()).toEqual([['u1', 'rower', [2]], ['u2', 'strength', [6]], ['u1', 'strength', [1, 3, 5]]])
+        expect(revalidatePath).toHaveBeenCalledWith('/train')
+    })
+    it('a second save replaces the first, and none picked is kept as an empty list', async () => {
+        setup({ train_days: [daysRow('strength', [1, 3, 5])] })
+        await saveTrainDays('strength', [2])
+        expect(savedDays()).toEqual([['u1', 'strength', [2]]])
+        await saveTrainDays('strength', [])
+        expect(savedDays()).toEqual([['u1', 'strength', []]])
+    })
+    it('refuses an unknown kind of training and bad days, and writes nothing', async () => {
+        setup()
+        expect(await saveTrainDays('yoga' as never, [1])).toEqual({ success: false, error: 'That kind of training was not found.' })
+        expect(await saveTrainDays('strength', [0])).toEqual({ success: false, error: 'Choose days from Monday to Sunday.' })
+        expect(fake.writes).toEqual([])
+    })
+    it('a failed save returns the plain sentence', async () => {
+        vi.spyOn(console, 'error').mockImplementation(() => {})
+        setup()
+        fake.failNext('train_days', 'upsert')
+        expect(await saveTrainDays('strength', [1])).toEqual({ success: false, error: 'Could not save. Try again.' })
+        expect(revalidatePath).not.toHaveBeenCalled()
     })
 })
 
@@ -277,6 +311,15 @@ describe('getProgramStart', () => {
         const r = await getProgramStart('madcow-5x5', TODAY)
         expect(r.success && r.data.firstProgram).toBe(first)
     })
+    it('gives the days already picked for its kind of training', async () => {
+        setup({ train_days: [daysRow('strength', [1, 3, 5]), daysRow('rower', [2], 'u2')] })
+        const days = async (key: string) => {
+            const r = await getProgramStart(key, TODAY)
+            return r.success && r.data.days
+        }
+        expect(await days('madcow-5x5')).toEqual([1, 3, 5])
+        expect(await days('pete-plan')).toEqual([])
+    })
     it('an unknown program is not found', async () => {
         setup()
         expect(await getProgramStart('nope', TODAY)).toEqual({ success: false, error: 'That program was not found.' })
@@ -299,6 +342,50 @@ describe('enrol', () => {
         })
         expect(revalidatePath).toHaveBeenCalledWith('/train')
         expect(revalidatePath).not.toHaveBeenCalledWith('/dashboard')
+    })
+    it('saves the days it is given before the program starts', async () => {
+        const order: string[] = []
+        setup()
+        const { from, rpc } = fake.client
+        current.client = {
+            ...fake.client,
+            from: (t: string) => { order.push(t); return from(t) },
+            rpc: (name: string, args: Record<string, unknown>) => { order.push(name); return rpc(name, args) },
+        }
+        expect((await enrol(input({ days: [5, 1] }))).success).toBe(true)
+        expect(savedDays()).toEqual([['u1', 'strength', [1, 5]]])
+        expect(order.slice(-2)).toEqual(['train_days', 'train_enrol'])
+    })
+    it('without days it leaves the ones already picked', async () => {
+        setup({ train_days: [daysRow('strength', [2])] })
+        expect((await enrol(input())).success).toBe(true)
+        expect(savedDays()).toEqual([['u1', 'strength', [2]]])
+        expect(fake.wrote('train_days')).toBe(false)
+    })
+    it('if the days cannot be saved nothing is started, and the error is shown', async () => {
+        vi.spyOn(console, 'error').mockImplementation(() => {})
+        setup()
+        fake.failNext('train_days', 'upsert')
+        expect(await enrol(input({ days: [1], closeBlockId: 'm1' }))).toEqual({ success: false, error: 'Could not save. Try again.' })
+        expect(fake.rpcCalls).toEqual([])
+        expect(closeMesocycle).not.toHaveBeenCalled()
+    })
+    it('bad days are refused before anything is saved', async () => {
+        setup()
+        expect(await enrol(input({ days: [8] }))).toEqual({ success: false, error: 'Choose days from Monday to Sunday.' })
+        expect(fake.writes).toEqual([])
+        expect(fake.rpcCalls).toEqual([])
+    })
+    it('a program that is already active is refused before the days are saved', async () => {
+        setup({ program_enrolments: [enrolment()] })
+        expect((await enrol(input({ days: [1] }))).success).toBe(false)
+        expect(fake.writes).toEqual([])
+    })
+    it('if the start then fails the days stay picked', async () => {
+        setup({ program_enrolments: [enrolment()], program_sessions: [openSession] })
+        expect(await enrol(input({ days: [1], replaceEnrolmentId: 'e1' })))
+            .toEqual({ success: false, error: 'Finish or discard your open session first.' })
+        expect(savedDays()).toEqual([['u1', 'strength', [1]]])
     })
     it('saves only the inputs the program uses', async () => {
         setup()

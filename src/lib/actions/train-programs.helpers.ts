@@ -119,6 +119,17 @@ export function validateSettings(input: TrainSettings): string | null {
     return null
 }
 
+/**
+ * Picked weekdays, 1 (Monday) to 7 (Sunday): sorted, each once. Null when the input is anything
+ * but a list of them.
+ */
+export function cleanDays(input: unknown): number[] | null {
+    if (!Array.isArray(input)) return null
+    const days: unknown[] = [...new Set(input)]
+    const valid = days.every((d): d is number => ok(d) && Number.isInteger(d) && d >= 1 && d <= 7)
+    return valid ? days.sort((a, b) => a - b) : null
+}
+
 /** Settings as saved: levels missing or unknown fall back to intermediate. */
 export function settingsFromRow(row: { days_per_week: number; levels: unknown; weight_step_kg: number }): TrainSettings {
     const levels = (row.levels && typeof row.levels === 'object' ? row.levels : {}) as Record<string, unknown>

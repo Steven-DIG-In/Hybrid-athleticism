@@ -5,6 +5,7 @@
  */
 
 import type { ActionResult, WorkoutWithSets } from '@/lib/types/training.types'
+import { addDays, mondayOf } from '@/lib/train/dates'
 import type { Prescription, ProgramDefinition } from '@/lib/train/format'
 import { formatPace } from '@/lib/train/runner-rower'
 import { hasOpenSession, loadEnrolment, type Ctx, type EnrolmentRow } from './train-db.helpers'
@@ -158,6 +159,20 @@ type Best = EnrolmentPage['bests'][number]
 
 /** The day of a joined workout. It arrives as one object, though the untyped client calls it a list. */
 export const dayOf = (workout: unknown) => (workout as { completed_date: string | null }).completed_date ?? ''
+
+/** The sessions finished in the week `today` is in, by the day they were done. */
+export async function loadDoneThisWeek(ctx: Ctx, today: string): Promise<{ date: string; enrolmentId: string }[]> {
+    const monday = mondayOf(today)
+    const { data, error } = await ctx.supabase
+        .from('program_sessions')
+        .select('enrolment_id, workouts!inner(completed_date)')
+        .eq('user_id', ctx.userId)
+        .not('finished_at', 'is', null)
+        .gte('workouts.completed_date', monday)
+        .lte('workouts.completed_date', addDays(monday, 6))
+    if (error) throw new Error(error.message)
+    return (data ?? []).map(s => ({ date: dayOf(s.workouts), enrolmentId: s.enrolment_id }))
+}
 
 /** The heaviest set of each lift in this enrolment: one small read per lift, however long it runs. */
 export async function liftBests(ctx: Ctx, enrolmentId: string, def: ProgramDefinition): Promise<Best[]> {

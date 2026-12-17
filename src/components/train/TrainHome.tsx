@@ -9,18 +9,21 @@ import { cn } from "@/lib/utils"
 import { localDateString } from "@/components/workout/blank-session.state"
 import { acceptDrop, restartEnrolment } from "@/lib/actions/train-programs.actions"
 import { getTrainHome, startTrainSession } from "@/lib/actions/train-sessions.actions"
-import type { TrainHome as Home } from "@/lib/actions/train-sessions.helpers"
+import type { TrainHome as Home, TrainHomeProgram } from "@/lib/actions/train-sessions.helpers"
 import type { Prescription } from "@/lib/train/format"
 import type { ActionResult } from "@/lib/types/training.types"
 import { HomeCard } from "./HomeCard"
 import { LoadView } from "./LoadView"
 import { LoadedSettings } from "./SettingsScreen"
+import { DAYS_HASH, groupPrograms, weekStrip } from "./train-days.state"
 import { pastLabel, resumeSentence } from "./train-home.state"
 import { useAction } from "./use-action"
 import { useLoad } from "./use-load"
+import { WeekStrip } from "./WeekStrip"
 
 const RESUME_ID = "train-open-session"
 const ROW = "flex items-center min-h-11 text-sm font-space-grotesk font-semibold"
+const HEADING = "text-xs font-mono uppercase tracking-wider text-neutral-400"
 
 /** The day it was asked for comes along, so "yesterday" and the offers always speak of the same day. */
 async function loadHome(): Promise<ActionResult<{ home: Home; today: string }>> {
@@ -66,6 +69,24 @@ export function TrainHome() {
         <LoadView state={state} retry={retry}>
             {({ home, today }) => {
                 const errorHasCard = home.programs.some(p => p.enrolmentId === actedOn)
+                const groups = groupPrograms(home, today)
+                const card = (p: TrainHomeProgram, place?: { next?: string | null }) => (
+                    <HomeCard
+                        key={p.enrolmentId}
+                        program={p}
+                        today={today}
+                        blockedBy={home.openWorkoutId ? RESUME_ID : null}
+                        hidden={hidden}
+                        busy={busy}
+                        error={actedOn === p.enrolmentId ? error : null}
+                        grouped={place !== undefined}
+                        next={place?.next}
+                        onStart={rx => start(p.enrolmentId, rx)}
+                        onRestart={() => change(p.enrolmentId, () => restartEnrolment(p.enrolmentId, localDateString()))}
+                        onDrop={lift => change(p.enrolmentId, () => acceptDrop(p.enrolmentId, lift))}
+                        onHide={key => setHidden(keys => [...keys, key])}
+                    />
+                )
                 return (
                     <div className="space-y-4">
                         {refreshError && (
@@ -88,21 +109,44 @@ export function TrainHome() {
 
                         {!home.settingsSaved && <LoadedSettings onSaved={() => void refresh()} />}
 
-                        {home.programs.map(p => (
-                            <HomeCard
-                                key={p.enrolmentId}
-                                program={p}
-                                today={today}
-                                blockedBy={home.openWorkoutId ? RESUME_ID : null}
-                                hidden={hidden}
-                                busy={busy}
-                                error={actedOn === p.enrolmentId ? error : null}
-                                onStart={rx => start(p.enrolmentId, rx)}
-                                onRestart={() => change(p.enrolmentId, () => restartEnrolment(p.enrolmentId, localDateString()))}
-                                onDrop={lift => change(p.enrolmentId, () => acceptDrop(p.enrolmentId, lift))}
-                                onHide={key => setHidden(keys => [...keys, key])}
-                            />
-                        ))}
+                        {groups.mode === "days" ? (
+                            <>
+                                <section className="space-y-2">
+                                    <h2 className={HEADING}>This week</h2>
+                                    <WeekStrip days={weekStrip(home, today)} />
+                                </section>
+                                <section className="space-y-3">
+                                    <h2 className={HEADING}>Today</h2>
+                                    {groups.note && <p className="text-sm font-inter text-neutral-300">{groups.note}</p>}
+                                    {groups.today.map(p => card(p, {}))}
+                                </section>
+                                {groups.other.length > 0 && (
+                                    <section className="space-y-3">
+                                        <h2 className={HEADING}>Another day</h2>
+                                        {groups.other.map(({ program, next }) => card(program, { next }))}
+                                    </section>
+                                )}
+                            </>
+                        ) : home.programs.length > 0 && (
+                            <>
+                                {home.programs.map(p => card(p))}
+                                <div className="text-sm font-inter text-neutral-300">
+                                    <p>Want to see your week? Pick days for each program.</p>
+                                    <ul className="flex flex-wrap gap-x-4">
+                                        {home.programs.map(p => (
+                                            <li key={p.enrolmentId}>
+                                                <Link
+                                                    href={`/train/programs/${p.enrolmentId}${DAYS_HASH}`}
+                                                    className="inline-flex items-center min-h-11 text-cyan-400 underline underline-offset-4"
+                                                >
+                                                    {p.name}
+                                                </Link>
+                                            </li>
+                                        ))}
+                                    </ul>
+                                </div>
+                            </>
+                        )}
 
                         {home.settingsSaved && (
                             <Link href="/train/catalogue" className="block">
@@ -119,7 +163,7 @@ export function TrainHome() {
 
                         {home.paused.length > 0 && (
                             <section className="space-y-1">
-                                <h2 className="text-xs font-mono uppercase tracking-wider text-neutral-400">Paused</h2>
+                                <h2 className={HEADING}>Paused</h2>
                                 {home.paused.map(p => (
                                     <Link key={p.enrolmentId} href={`/train/programs/${p.enrolmentId}`} className={cn(ROW, "text-cyan-400")}>
                                         {p.name}
@@ -129,7 +173,7 @@ export function TrainHome() {
                         )}
                         {home.past.length > 0 && (
                             <section className="space-y-1">
-                                <h2 className="text-xs font-mono uppercase tracking-wider text-neutral-400">Past programs</h2>
+                                <h2 className={HEADING}>Past programs</h2>
                                 {home.past.map(p => (
                                     <Link key={p.enrolmentId} href={`/train/programs/${p.enrolmentId}`} className={cn(ROW, "text-neutral-300 hover:text-white")}>
                                         {pastLabel(p, today)}

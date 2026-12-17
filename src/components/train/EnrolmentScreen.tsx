@@ -7,8 +7,9 @@ import { getEnrolmentPage } from "@/lib/actions/train-sessions.actions"
 import type { EnrolmentPage } from "@/lib/actions/train-sessions.helpers"
 import type { ActionResult } from "@/lib/types/training.types"
 import { EnrolmentActions } from "./EnrolmentActions"
+import { EnrolmentDays } from "./EnrolmentDays"
 import { LoadView } from "./LoadView"
-import { currentNumbers, dayLabel, statusLabel } from "./train-home.state"
+import { currentNumbers, dayLabel, isLive, statusLabel } from "./train-home.state"
 import { useLoad } from "./use-load"
 
 const HEADING = "text-xs font-mono uppercase tracking-wider text-neutral-400"
@@ -32,7 +33,7 @@ function Numbers({ title, rows }: { title: string; rows: { label: string; value:
     )
 }
 
-/** One program he is on, or was: numbers, bests, past sessions, and pausing or stopping it. */
+/** One program he is on, or was: numbers, bests, past sessions, its days, and pausing or stopping it. */
 export function EnrolmentScreen({ enrolmentId }: { enrolmentId: string }) {
     const load = useCallback(async (): Promise<ActionResult<{ page: EnrolmentPage; today: string }>> => {
         const result = await getEnrolmentPage(enrolmentId)
@@ -86,6 +87,7 @@ export function EnrolmentScreen({ enrolmentId }: { enrolmentId: string }) {
                             </ul>
                         </section>
 
+                        {isLive(status) && <EnrolmentDays def={def} initial={page.days} />}
                         <EnrolmentActions enrolmentId={enrolmentId} def={def} status={status} onChanged={refresh} />
                     </div>
                 )

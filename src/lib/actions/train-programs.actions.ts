@@ -1,7 +1,7 @@
 'use server'
 
 /**
- * Train: settings, the catalogue, and starting, pausing, restarting and stopping a program.
+ * Train: settings, training days, the catalogue, and starting, pausing, restarting and stopping a program.
  *
  * Thin on purpose. The decisions (best guess, checks, coach history, error text) live in
  * train-programs.helpers.ts, the shared reads in train-db.helpers.ts and the engine in
@@ -18,6 +18,7 @@ import { recommend, COACHES, goalsFromProfile, type Athlete, type Recommendation
 import { CATALOGUE, getProgram } from '@/lib/train/catalogue'
 import { addDays, isRealDate } from '@/lib/train/dates'
 import {
+    domainSchema,
     programStateSchema,
     type Domain,
     type ProgramDefinition,
@@ -33,8 +34,10 @@ import {
     loadEnrolments,
     loadLiveEnrolment,
     loadSettings,
+    loadTrainDays,
     runSignedIn,
     withDefinitions,
+    writeTrainDays,
     type Ctx,
     type EnrolmentRow,
 } from './train-db.helpers'
@@ -45,6 +48,7 @@ import {
     RESTART_FRACTION,
     SAVE_FAILED,
     bestFiveRep,
+    cleanDays,
     dbFail,
     fail,
     friendlyTrainError,
@@ -58,6 +62,7 @@ import {
 } from './train-programs.helpers'
 
 const CHANGED = friendlyTrainError('enrolment changed')
+const BAD_DAYS = 'Choose days from Monday to Sunday.'
 const RESUME_BLOCKED = 'Pause or stop your other program first.'
 
 /** The one an athlete would replace: the active enrolment of a domain, else a paused one. */
@@ -106,6 +111,20 @@ export async function saveTrainSettings(input: TrainSettings): Promise<ActionRes
             { onConflict: 'user_id' },
         )
         if (error) return dbFail(error.message)
+        revalidatePath('/train')
+        return { success: true, data: null }
+    })
+}
+
+/** The weekdays for one kind of training. Reminders only: no program reads them. */
+export async function saveTrainDays(domain: Domain, days: number[]): Promise<ActionResult<null>> {
+    return runSignedIn(SAVE_FAILED, async ctx => {
+        const known = domainSchema.safeParse(domain)
+        if (!known.success) return fail('That kind of training was not found.')
+        const picked = cleanDays(days)
+        if (!picked) return fail(BAD_DAYS)
+        const problem = await writeTrainDays(ctx, known.data, picked)
+        if (problem) return dbFail(problem)
         revalidatePath('/train')
         return { success: true, data: null }
     })
@@ -166,6 +185,8 @@ export type ProgramStart = {
     firstProgram: boolean
     /** To preview the first session as the bar will load it. */
     loading: Loading
+    /** The weekdays already picked for this kind of training. */
+    days: number[]
 }
 
 export async function getProgramStart(key: string, today: string): Promise<ActionResult<ProgramStart>> {
@@ -188,10 +209,11 @@ export async function getProgramStart(key: string, today: string): Promise<Actio
             return data ?? []
         }
         const lifts = Object.entries(def.lifts)
-        const [{ settings }, sets, enrolments, { data: block, error: blockError }] = await Promise.all([
+        const [{ settings }, sets, enrolments, days, { data: block, error: blockError }] = await Promise.all([
             loadSettings(ctx),
             Promise.all(lifts.map(([, lift]) => loadSets(lift.name, lift.aliases))),
             loadEnrolments(ctx),
+            loadTrainDays(ctx),
             ctx.supabase
                 .from('mesocycles')
                 .select('id, name')
@@ -229,6 +251,7 @@ export async function getProgramStart(key: string, today: string): Promise<Actio
                 oldBlock,
                 firstProgram: enrolments.length === 0,
                 loading: loadingFrom(settings),
+                days: days[def.domain],
             },
         }
     })
@@ -248,6 +271,8 @@ export async function enrol(input: {
     startedOn: string
     replaceEnrolmentId?: string | null
     closeBlockId: string | null
+    /** The weekdays for this kind of training. Left out, the ones already picked stay. */
+    days?: number[]
 }): Promise<ActionResult<{ enrolmentId: string; blockError: string | null }>> {
     return runSignedIn(SAVE_FAILED, async ctx => {
         const def = getProgram(input.programKey)
@@ -256,12 +281,21 @@ export async function enrol(input: {
         const problem = validateInputs(def, input.inputs ?? { bests: {}, rowed: [] })
         if (problem) return fail(problem)
 
+        const days = input.days === undefined ? undefined : cleanDays(input.days)
+        if (days === null) return fail(BAD_DAYS)
+
         const inputs = cleanInputs(def, input.inputs)
         const state = start(def, inputs)
 
         if (input.replaceEnrolmentId == null) {
             const active = (await loadEnrolments(ctx)).some(r => r.domain === def.domain && r.status === 'active')
             if (active) return dbFail('program already active')
+        }
+
+        // Before the program: if this fails nothing has started, and if the start fails they do no harm.
+        if (days) {
+            const daysProblem = await writeTrainDays(ctx, def.domain, days)
+            if (daysProblem) return dbFail(daysProblem)
         }
 
         const { data: id, error } = await ctx.supabase.rpc('train_enrol', {

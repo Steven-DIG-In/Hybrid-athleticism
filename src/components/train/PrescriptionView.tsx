@@ -4,8 +4,14 @@ import { describePrescribed, summarisePrescribed } from "./program-text"
 /**
  * A prescribed session as sets, weights, rests and target, each with its reason. Used by the start
  * preview, the home card (`brief`: one line per lift) and the row screen (`named={false}`: its heading has the name).
+ * `heading` is the level below the heading it sits under.
  */
-export function PrescriptionView({ rx, brief = false, named = true }: { rx: Prescription; brief?: boolean; named?: boolean }) {
+export function PrescriptionView({ rx, brief = false, named = true, heading: Heading = "h3" }: {
+    rx: Prescription
+    brief?: boolean
+    named?: boolean
+    heading?: "h3" | "h4"
+}) {
     const describe = brief ? summarisePrescribed : describePrescribed
     return (
         <div className="space-y-4">
@@ -14,7 +20,7 @@ export function PrescriptionView({ rx, brief = false, named = true }: { rx: Pres
                 const text = describe(item)
                 return (
                     <section key={i} className="space-y-1">
-                        <h3 className="text-sm font-space-grotesk font-semibold">{text.title}</h3>
+                        <Heading className="text-sm font-space-grotesk font-semibold">{text.title}</Heading>
                         <ul className="space-y-0.5">
                             {text.lines.map((line, j) => (
                                 <li key={j} className="text-sm font-inter text-neutral-200">{line}</li>

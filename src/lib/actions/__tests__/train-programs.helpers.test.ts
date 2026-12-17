@@ -5,6 +5,7 @@ import type { ProgramDefinition } from '@/lib/train/format'
 import {
     BAR_KG,
     bestFiveRep,
+    cleanDays,
     defaultSettings,
     friendlyTrainError,
     historyFrom,
@@ -227,5 +228,26 @@ describe('friendlyTrainError', () => {
         expect(friendlyTrainError('relation "x" does not exist')).toBe('Could not save. Try again.')
         expect(spy).toHaveBeenCalledWith(expect.anything(), 'relation "x" does not exist')
         spy.mockRestore()
+    })
+})
+
+describe('cleanDays', () => {
+    it.each([
+        ['sorts', [5, 1, 3], [1, 3, 5]],
+        ['drops repeats', [3, 1, 3], [1, 3]],
+        ['none picked is fine', [], []],
+        ['every day', [7, 6, 5, 4, 3, 2, 1], [1, 2, 3, 4, 5, 6, 7]],
+    ])('%s', (_, input, days) => {
+        expect(cleanDays(input)).toEqual(days)
+    })
+    it.each([
+        [[0]], [[8]], [[1.5]], [[-1]], [[NaN]], [['1']], [[1, null]], [new Array(2)], ['123'], [null], [undefined], [{ 0: 1 }],
+    ])('refuses %j', input => {
+        expect(cleanDays(input)).toBeNull()
+    })
+    it('leaves the list it was given as it was', () => {
+        const input = [3, 1]
+        cleanDays(input)
+        expect(input).toEqual([3, 1])
     })
 })

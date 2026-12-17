@@ -3,7 +3,9 @@ import { getProgram } from '@/lib/train/catalogue'
 import { kettlebellProgram } from '@/lib/train/__tests__/fixtures/kettlebell-program'
 import { start, prescribe } from '@/lib/train/runner'
 import {
+    DOMAIN_ACTIVITY,
     DOMAIN_LABELS,
+    DOMAIN_SHORT,
     LEVEL_LABELS,
     NEXT_WEIGHT_EXPLANATION,
     backLabel,
@@ -215,6 +217,8 @@ describe('card labels', () => {
         expect(verdictLabel('not-now')).toBe('Not a fit right now')
         expect(LEVEL_LABELS).toEqual({ beginner: 'Beginner', intermediate: 'Intermediate', advanced: 'Advanced' })
         expect(DOMAIN_LABELS).toEqual({ strength: 'Strength', rower: 'Rower' })
+        expect(DOMAIN_SHORT).toEqual({ strength: 'Lift', rower: 'Row' })
+        expect(DOMAIN_ACTIVITY).toEqual({ strength: 'lifting', rower: 'rowing' })
     })
 })
 

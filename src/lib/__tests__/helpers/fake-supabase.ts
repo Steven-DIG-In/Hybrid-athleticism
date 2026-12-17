@@ -106,7 +106,7 @@ export function createFakeSupabase(options: FakeSupabaseOptions = {}) {
                 for (const raw of incoming) {
                     const row: Row = { id: raw.id ?? `fake-${nextId++}`, ...raw }
                     if (op === 'upsert' && onConflict) {
-                        const existing = rowsOf(table).find(r => r[onConflict!] === row[onConflict!])
+                        const existing = rowsOf(table).find(r => onConflict!.split(',').every(c => r[c] === row[c]))
                         if (existing) {
                             Object.assign(existing, raw)
                             stored.push(existing)

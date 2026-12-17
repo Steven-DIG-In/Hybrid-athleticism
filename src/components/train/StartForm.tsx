@@ -8,6 +8,7 @@ import { Input } from "@/components/ui/input"
 import { callAction, localDateString } from "@/components/workout/blank-session.state"
 import { enrol, type ProgramStart } from "@/lib/actions/train-programs.actions"
 import { closeMesocycle } from "@/lib/actions/block-retrospective.actions"
+import { DaysPicker } from "./DaysPicker"
 import { focusSoon } from "./focus"
 import { PrescriptionView } from "./PrescriptionView"
 import {
@@ -41,6 +42,7 @@ export function StartForm({ start }: { start: ProgramStart }) {
     const [fields, setFields] = useState<StartFields>(() => initialFields(def, bests))
     // Closing a block cannot be undone here, so after his first program he has to choose it.
     const [closeBlock, setCloseBlock] = useState(firstProgram)
+    const [days, setDays] = useState(start.days)
     const [tried, setTried] = useState(false)
     const [saving, setSaving] = useState(false)
     const [error, setError] = useState<string | null>(null)
@@ -82,6 +84,7 @@ export function StartForm({ start }: { start: ProgramStart }) {
                 startedOn: localDateString(),
                 replaceEnrolmentId: replaces?.enrolmentId ?? null,
                 closeBlockId: oldBlock && closeBlock ? oldBlock.id : null,
+                days,
             })
         )
         const outcome = startOutcome(result, mounted.current)
@@ -214,6 +217,8 @@ export function StartForm({ start }: { start: ProgramStart }) {
                     <PrescriptionView rx={preview} />
                 </section>
             )}
+
+            <DaysPicker def={def} days={days} onChange={setDays} />
 
             {tried && read.formError && <p role="alert" className={ERROR}>{read.formError}</p>}
             {error && (

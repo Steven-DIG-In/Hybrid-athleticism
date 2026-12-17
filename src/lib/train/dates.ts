@@ -25,6 +25,12 @@ export function utcDay(date: string): number {
 export const addDays = (date: string, days: number): string =>
   new Date(utcDay(date) + days * DAY_MS).toISOString().slice(0, 10)
 
+/** 1 (Monday) to 7 (Sunday). */
+export const isoWeekday = (date: string): number => new Date(utcDay(date)).getUTCDay() || 7
+
+/** The Monday of the week a date is in. */
+export const mondayOf = (date: string): string => addDays(date, 1 - isoWeekday(date))
+
 /** Whole days from `from` to `to`. */
 export const daysBetween = (from: string, to: string): number =>
   Math.round((utcDay(to) - utcDay(from)) / DAY_MS)

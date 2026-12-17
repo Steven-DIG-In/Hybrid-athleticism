@@ -6,10 +6,12 @@
 import { createClient } from '@/lib/supabase/server'
 import type { ActionResult } from '@/lib/types/training.types'
 import { getProgram } from '@/lib/train/catalogue'
-import type { ProgramDefinition } from '@/lib/train/format'
+import type { Domain, ProgramDefinition } from '@/lib/train/format'
 import {
+    DOMAINS,
     PROGRAM_ENDED,
     PROGRAM_NOT_FOUND,
+    cleanDays,
     defaultSettings,
     fail,
     settingsFromRow,
@@ -52,6 +54,22 @@ export async function loadSettings(ctx: Ctx): Promise<{ settings: TrainSettings;
         .maybeSingle()
     if (profileError) throw new Error(profileError.message)
     return { settings: defaultSettings(profile?.available_days ?? null), saved: false }
+}
+
+/** The weekdays picked for each kind of training. None picked is an empty list. */
+export async function loadTrainDays(ctx: Ctx): Promise<Record<Domain, number[]>> {
+    const { data, error } = await ctx.supabase.from('train_days').select('domain, days').eq('user_id', ctx.userId)
+    if (error) throw new Error(error.message)
+    const daysOf = (domain: Domain) => cleanDays(data?.find(r => r.domain === domain)?.days) ?? []
+    return Object.fromEntries(DOMAINS.map(d => [d, daysOf(d)])) as Record<Domain, number[]>
+}
+
+/** Takes days that went through cleanDays. Returns the database's error text, or null. */
+export async function writeTrainDays(ctx: Ctx, domain: Domain, days: number[]): Promise<string | null> {
+    const { error } = await ctx.supabase
+        .from('train_days')
+        .upsert({ user_id: ctx.userId, domain, days }, { onConflict: 'user_id,domain' })
+    return error?.message ?? null
 }
 
 export type EnrolmentRow = {
