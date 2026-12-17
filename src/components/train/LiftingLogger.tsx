@@ -9,21 +9,18 @@ import { clearTrainSet, saveTrainSet } from "@/lib/actions/train-sessions.action
 import type { TrainSessionView } from "@/lib/actions/train-sessions.helpers"
 import { ConfirmPanel } from "./ConfirmPanel"
 import { focusSoon } from "./focus"
-import { CountsMark, LiftSections } from "./LiftSections"
 import { isSessionOver } from "./session-check"
-import { SetEditor } from "./SetEditor"
+import { SetRow } from "./SetRow"
 import {
-    canClear,
     canFinish,
     dayToSend,
-    failureText,
+    firstOpenItem,
     finishQuestion,
     hasUnsavedSets,
     readSet,
     refusal,
-    setLabel,
     setsFromSession,
-    tapAction,
+    tickAction,
     trainSetsReducer,
     type TrainSet,
 } from "./train-session.state"
@@ -31,11 +28,11 @@ import { browserStorage, keepUnsaved, restoreUnsaved } from "./unsaved-sets"
 import { useMounted } from "./use-action"
 import type { useFinish } from "./use-finish"
 
-const TAP_HINT = { save: "Log", open: "Change", wait: "Saving" }
 const FINISH_ID = "train-finish"
+const LIFT_ID = "train-lift"
 const said = (error: string) => (error === NO_CONNECTION ? "No connection." : error)
 
-/** Logs a lifting session one set at a time: a tap saves the set as shown. */
+/** Logs a lifting session one lift at a time: the numbers of each set are typed, and its tick saves them. */
 export function LiftingLogger({ view, finishing, recheck }: {
     view: TrainSessionView
     finishing: ReturnType<typeof useFinish>
@@ -45,6 +42,10 @@ export function LiftingLogger({ view, finishing, recheck }: {
     const { rx, workout } = view
     const [sets, dispatch] = useReducer(trainSetsReducer, view, v =>
         restoreUnsaved(browserStorage(), v.workout.id, setsFromSession(v.rx, v.workout.exercise_sets)))
+    const lifts = rx.items.flatMap((item, i) => (item.kind === "lift" ? [{ ...item, i }] : []))
+    const [shown, setShown] = useState(() => firstOpenItem(sets))
+    const at = Math.max(0, lifts.findIndex(l => l.i === shown))
+    const lift = lifts[at]
     const [rest, setRest] = useState<{ key: number; seconds: number } | null>(null)
     const [asking, setAsking] = useState(false)
     const [refused, setRefused] = useState(false)
@@ -67,7 +68,6 @@ export function LiftingLogger({ view, finishing, recheck }: {
         finishing.setError(null)
         const no = ++saves.current
         dispatch({ type: "save", id: set.id, no, reps: read.reps, weight: read.weight, day })
-        if (set.editing) focusSoon(`${set.id}-button`)
         // Only the first time: changing a logged set, or trying it again, is not a new effort.
         if (set.status === "planned") setRest({ key: no, seconds: suggestRestSeconds(set.target.reps, null) })
         const result = await callAction(() => saveTrainSet({
@@ -85,7 +85,6 @@ export function LiftingLogger({ view, finishing, recheck }: {
         finishing.setError(null)
         const no = ++saves.current
         dispatch({ type: "clear", id: set.id, no })
-        focusSoon(`${set.id}-button`)
         const result = await callAction(() => clearTrainSet({ workoutId: workout.id, setId: set.id }))
         if (!mounted.current) return
         if (result.success) {
@@ -96,14 +95,15 @@ export function LiftingLogger({ view, finishing, recheck }: {
         if (isSessionOver(result.error)) await recheck()
     }
 
-    const open = (set: TrainSet) => {
-        dispatch({ type: "open", id: set.id })
-        focusSoon(`${set.id}-weight`)
-    }
-    const tap = (set: TrainSet) => {
-        const action = tapAction(set)
+    const tick = (set: TrainSet) => {
+        const action = tickAction(set)
         if (action === "save") void save(set)
-        if (action === "open") open(set)
+        if (action === "clear") void clear(set)
+    }
+
+    const show = (item: number) => {
+        setShown(item)
+        focusSoon(LIFT_ID)
     }
 
     const finish = (confirmed: boolean) => {
@@ -111,6 +111,8 @@ export function LiftingLogger({ view, finishing, recheck }: {
         finishing.setError(null)
         if (!check.ok) {
             setAsking(false)
+            // The set in the way may be under a lift that is not on screen.
+            if (check.item !== undefined && check.item !== lift.i) show(check.item)
             return setRefused(true)
         }
         if (check.unlogged > 0 && !confirmed) return setAsking(true)
@@ -122,72 +124,55 @@ export function LiftingLogger({ view, finishing, recheck }: {
     if (refused && reason === null) setRefused(false)
     const message = reason ?? finishing.error
 
+    const next = lifts[at + 1]
     const question = asking ? finishQuestion(sets) : null
     return (
         <div className={cn("space-y-6", rest && "pb-20")}>
-            <p className="text-sm font-inter text-neutral-300">Tap a set to log it as shown, or edit it first.</p>
-            <LiftSections rx={rx} sets={sets}>
-                {set => (
-                    <div className="space-y-1">
-                        <CountsMark set={set} />
-                        {set.editing ? (
-                            <SetEditor
+            <section className="space-y-4">
+                <div className="space-y-2">
+                    <p className="text-xs font-mono text-cyan-400">Lift {at + 1} of {lifts.length}</p>
+                    <h2 id={LIFT_ID} tabIndex={-1} className="scroll-mt-24 text-3xl font-space-grotesk font-bold leading-tight focus:outline-none">
+                        {lift.exerciseName}
+                    </h2>
+                    <p className="text-sm font-inter text-neutral-300">{lift.why}</p>
+                </div>
+                <p className="text-sm font-inter text-neutral-300">Type what you did, then tap the tick to save the set.</p>
+                <ol className="space-y-3">
+                    {sets.filter(s => s.item === lift.i).map(set => (
+                        <li key={set.id}>
+                            <SetRow
                                 set={set}
-                                step={rx.loading.step}
                                 onType={(field, text) => dispatch({ type: "type", id: set.id, field, text })}
-                                save={{ label: "Save set", onClick: () => void save(set) }}
-                                cancel={{
-                                    label: "Cancel",
-                                    onClick: () => {
-                                        dispatch({ type: "cancel", id: set.id })
-                                        focusSoon(`${set.id}-button`)
-                                    },
-                                }}
-                                onNotDone={canClear(set) ? () => void clear(set) : undefined}
+                                onTick={() => tick(set)}
+                                onUndo={() => dispatch({ type: "cancel", id: set.id })}
                                 disabled={finishing.busy}
                             />
-                        ) : (
-                            <div className="flex gap-2">
-                                <button
-                                    id={`${set.id}-button`}
-                                    type="button"
-                                    onClick={() => tap(set)}
-                                    disabled={finishing.busy}
-                                    aria-label={`${TAP_HINT[tapAction(set)]} set ${set.setNumber}: ${setLabel(set)}`}
-                                    className={cn(
-                                        "flex-1 min-h-14 px-3 flex items-center gap-3 border text-left text-base font-inter",
-                                        set.status === "saved" && "border-emerald-500/40 bg-emerald-950/20 text-emerald-100",
-                                        set.status === "failed" && "border-amber-500/60 text-amber-200",
-                                        (set.status === "planned" || set.status === "saving") && "border-[#333333] text-white",
-                                    )}
-                                >
-                                    <span className="w-4 text-xs font-mono text-neutral-400">{set.setNumber}</span>
-                                    {setLabel(set)}
-                                </button>
-                                <Button
-                                    type="button"
-                                    variant="outline"
-                                    onClick={() => open(set)}
-                                    disabled={finishing.busy}
-                                    aria-label={`Edit set ${set.setNumber}`}
-                                    className="h-14 px-4"
-                                >
-                                    Edit
-                                </Button>
-                            </div>
-                        )}
-                        {/* Always there, because a live region added together with its text is not read out. */}
-                        <p role="status" className="text-xs font-inter text-neutral-300">
-                            {(set.status === "saving" || set.clearing) && "Saving..."}
-                            {set.status === "saved" && !set.clearing && "Saved"}
-                            {set.status === "saved" && !set.clearing && set.isPr && (
-                                <span className="ml-2 font-semibold text-amber-300">Personal best</span>
+                        </li>
+                    ))}
+                </ol>
+            </section>
+
+            <nav aria-label="Lifts" className="grid" style={{ gridTemplateColumns: `repeat(${lifts.length}, minmax(0, 1fr))` }}>
+                {lifts.map(l => {
+                    const own = sets.filter(s => s.item === l.i)
+                    const done = own.filter(s => s.status === "saved").length
+                    return (
+                        <button
+                            key={l.i}
+                            type="button"
+                            onClick={() => show(l.i)}
+                            aria-current={l.i === lift.i ? "true" : undefined}
+                            className={cn(
+                                "min-h-14 px-1 border-t-2 text-xs font-inter",
+                                l.i === lift.i ? "border-cyan-400 text-white" : "border-[#333333] text-neutral-400",
                             )}
-                            {set.status === "failed" && <span className="text-amber-300">{failureText(set)}</span>}
-                        </p>
-                    </div>
-                )}
-            </LiftSections>
+                        >
+                            <span className="block break-words">{l.exerciseName}</span>
+                            <span className="font-mono">{done}/{own.length}</span>
+                        </button>
+                    )
+                })}
+            </nav>
 
             {question ? (
                 <ConfirmPanel
@@ -206,7 +191,16 @@ export function LiftingLogger({ view, finishing, recheck }: {
             ) : (
                 <div className="space-y-3">
                     {message && <p role="alert" className="text-sm font-inter text-red-400">{message}</p>}
-                    <Button id={FINISH_ID} onClick={() => finish(false)} disabled={finishing.busy} className="w-full h-14">
+                    {next && (
+                        <Button onClick={() => show(next.i)} disabled={finishing.busy} className="w-full h-14">Next lift</Button>
+                    )}
+                    <Button
+                        id={FINISH_ID}
+                        variant={next ? "outline" : "default"}
+                        onClick={() => finish(false)}
+                        disabled={finishing.busy}
+                        className="w-full h-14"
+                    >
                         {finishing.busy ? "Finishing..." : "Finish"}
                     </Button>
                 </div>

@@ -57,7 +57,7 @@ type BadgesAction = { type: 'badges'; badges: Record<string, boolean> }
 
 export const textsOf = (weight: number, reps: number): Texts => ({ weight: num(weight), reps: String(reps) })
 
-const textLabel = ({ weight, reps }: Texts) => `${weight} kg × ${reps}`
+export const textLabel = ({ weight, reps }: Texts) => `${weight} kg × ${reps}`
 
 /**
  * One entry per prescribed set, in order. While logging, a set not logged yet is filled in from
@@ -153,22 +153,24 @@ export function trainSetsReducer(state: TrainSet[], action: SetAction | BadgesAc
     return state.map(set => (set.id === action.id ? change(set, action) : set))
 }
 
-/** What one tap on a set does. A set being saved waits, so a double tap does not open it. */
-export function tapAction(set: TrainSet): 'save' | 'open' | 'wait' {
+const isChanged = (set: TrainSet) => set.weightText !== set.base.weight || set.repsText !== set.base.reps
+
+/** Numbers typed but not sent, or an error about them: something to undo. */
+export const canUndo = (set: TrainSet) => !set.clearing && (isChanged(set) || set.error !== null)
+
+/** What the tick of a set does. One being saved waits, so a double tap does not take it back. */
+export function tickAction(set: TrainSet): 'save' | 'clear' | 'wait' {
     if (set.status === 'saving' || set.clearing) return 'wait'
-    return set.status === 'saved' ? 'open' : 'save'
+    return set.status === 'saved' && !isChanged(set) ? 'clear' : 'save'
 }
 
-/** Whether a set can be marked as not done: it is logged, and no answer about it is on its way. */
-export const canClear = (set: TrainSet) => set.logged && set.status !== 'saving' && !set.clearing
-
-/** The sentence under a set that is not saved. Closed, the set itself is the button that saves it. */
+/** The sentence under a set that is not saved. */
 export function failureText(set: TrainSet): string | null {
     if (set.status !== 'failed' || set.clearing) return null
     const [what, todo] =
-        set.failure !== null ? [`Not saved. ${set.failure}`, 'Tap the set to try again.']
-        : set.savedAs ? [`Not saved yet. The saved set is ${textLabel(set.savedAs)}.`, 'Tap the set to replace it.']
-        : ['Not saved yet.', 'Tap the set to save it.']
+        set.failure !== null ? [`Not saved. ${set.failure}`, 'Tap the tick to try again.']
+        : set.savedAs ? [`Not saved yet. The saved set is ${textLabel(set.savedAs)}.`, 'Tap the tick to replace it.']
+        : ['Not saved yet.', 'Tap the tick to save it.']
     return set.editing ? what : `${what} ${todo}`
 }
 
@@ -204,23 +206,29 @@ export function setLabel(set: TrainSet): string {
     return textLabel({ weight: set.weightText, reps: set.repsText })
 }
 
-const isChanged = (set: TrainSet) => set.weightText !== set.base.weight || set.repsText !== set.base.reps
-
 /** The server has not confirmed these numbers, and he still wants them. */
 export const isUnsaved = (set: TrainSet) => !set.clearing && (set.status === 'saving' || set.status === 'failed')
 export const hasUnsavedSets = (sets: TrainSet[]) => sets.some(isUnsaved)
 
-export function canFinish(sets: TrainSet[]): { ok: true; unlogged: number } | { ok: false; reason: string } {
-    const refuse = (reason: string) => ({ ok: false as const, reason })
-    if (sets.some(s => s.status === 'failed' && !s.clearing)) {
-        return refuse('A set is not saved. Tap it to try again before you finish.')
+type Finish = { ok: true; unlogged: number } | { ok: false; reason: string; item?: number }
+
+/** Whether the session can be finished. `item` is the lift with the set that is in the way. */
+export function canFinish(sets: TrainSet[]): Finish {
+    const blocked = (test: (set: TrainSet) => boolean, reason: string): Finish | null => {
+        const set = sets.find(test)
+        return set ? { ok: false, reason, item: set.item } : null
     }
-    if (sets.some(s => s.status === 'saving' || s.clearing)) return refuse('A set is still being saved. Wait a moment.')
-    // An error in the editor is a change too: one that cannot be read, or a set that could not be cleared.
-    if (sets.some(s => isChanged(s) || s.error !== null)) return refuse('You have changed a set. Save it or cancel the change first.')
     const unlogged = sets.filter(s => s.status === 'planned').length
-    return unlogged === sets.length ? refuse(NOTHING_LOGGED) : { ok: true, unlogged }
+    return blocked(s => s.status === 'failed' && !s.clearing, 'A set is not saved. Tap its tick to try again before you finish.')
+        ?? blocked(s => s.status === 'saving' || s.clearing, 'A set is still being saved. Wait a moment.')
+        // An error is a change too: numbers that cannot be read, or a set that could not be cleared.
+        ?? blocked(canUndo, 'You changed a set but did not tick it. Tick it, or undo the change.')
+        ?? (unlogged === sets.length ? { ok: false, reason: NOTHING_LOGGED } : { ok: true, unlogged })
 }
+
+/** The lift to show first: the first one with a set still to do. */
+export const firstOpenItem = (sets: TrainSet[]): number =>
+    (sets.find(s => s.status !== 'saved') ?? sets[0])?.item ?? 0
 
 /** Why Finish was refused, as long as that is still true. */
 export function refusal(refused: boolean, sets: TrainSet[]): string | null {

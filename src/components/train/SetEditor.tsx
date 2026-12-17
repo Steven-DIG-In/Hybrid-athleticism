@@ -12,7 +12,6 @@ export function SetEditor({
     onType,
     save,
     cancel,
-    onNotDone,
     disabled,
 }: {
     set: TrainSet
@@ -21,8 +20,6 @@ export function SetEditor({
     onType: (field: "weight" | "reps", text: string) => void
     save: { label: string; onClick: () => void }
     cancel: { label: string; onClick: () => void }
-    /** Takes back a logged set. Left out where that is not possible. */
-    onNotDone?: () => void
     disabled: boolean
 }) {
     const errorId = `${set.id}-error`
@@ -73,9 +70,6 @@ export function SetEditor({
                 <Button type="button" onClick={save.onClick} className="px-2">{save.label}</Button>
                 <Button type="button" variant="outline" onClick={cancel.onClick} className="px-2">{cancel.label}</Button>
             </div>
-            {onNotDone && (
-                <Button type="button" variant="ghost" onClick={onNotDone} className="w-full normal-case">Not done</Button>
-            )}
         </fieldset>
     )
 }

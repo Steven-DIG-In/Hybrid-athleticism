@@ -87,7 +87,7 @@ describe('opening the session again', () => {
     it('a set the server never got comes back as failed, with what he typed', () => {
         const [set, next] = restoreUnsaved(stored({ s0: entry }), 'w1', opened())
         expect(set).toMatchObject({ status: 'failed', weightText: '47.5', repsText: '4', day: '2026-12-14' })
-        expect(failureText(set)).toBe('Not saved yet. Tap the set to save it.')
+        expect(failureText(set)).toBe('Not saved yet. Tap the tick to save it.')
         expect(next.status).toBe('planned')
     })
     it('a change the server never got comes back too', () => {
@@ -96,11 +96,11 @@ describe('opening the session again', () => {
     })
     it('and then says what is saved, until it is sent again', () => {
         const sets = restoreUnsaved(stored({ s0: entry }), 'w1', opened({ reps: 5, weight: 80 }))
-        expect(failureText(sets[0])).toBe('Not saved yet. The saved set is 80 kg × 5. Tap the set to replace it.')
+        expect(failureText(sets[0])).toBe('Not saved yet. The saved set is 80 kg × 5. Tap the tick to replace it.')
         const editing = run(sets, { type: 'open', id: 's0' })
         expect(failureText(editing[0])).toBe('Not saved yet. The saved set is 80 kg × 5.')
         const again = run(sets, save(4, 47.5), { type: 'failed', id: 's0', no: 1, error: 'No connection.' })
-        expect(failureText(again[0])).toBe('Not saved. No connection. Tap the set to try again.')
+        expect(failureText(again[0])).toBe('Not saved. No connection. Tap the tick to try again.')
     })
     it('a set that was saved after all, only its answer lost, is simply saved', () => {
         const sets = opened({ reps: 4, weight: 47.5 })

@@ -5,10 +5,11 @@ import { prescribe, start } from '@/lib/train/runner'
 import { NOTHING_LOGGED, plannedSets } from '@/lib/actions/train-sessions.helpers'
 import type { ExerciseSet } from '@/lib/types/database.types'
 import {
-    canClear,
     canFinish,
     correctionFrom,
+    canUndo,
     failureText,
+    firstOpenItem,
     finishQuestion,
     hasUnsavedSets,
     readSet,
@@ -16,7 +17,7 @@ import {
     setLabel,
     setsFromSession,
     stepText,
-    tapAction,
+    tickAction,
     trainSetsReducer,
     type SetAction,
     type TrainSet,
@@ -146,7 +147,7 @@ describe('trainSetsReducer', () => {
         const editing = run(sets(), save('s0', 1), open('s0'), failed('s0', 1))
         expect(editing[0].error).toBeNull()
         expect(failureText(editing[0])).toBe('Not saved. No luck.')
-        expect(failureText(run(editing, { type: 'cancel', id: 's0' })[0])).toBe('Not saved. No luck. Tap the set to try again.')
+        expect(failureText(run(editing, { type: 'cancel', id: 's0' })[0])).toBe('Not saved. No luck. Tap the tick to try again.')
         expect(failureText(sets()[0])).toBeNull()
     })
 
@@ -162,26 +163,11 @@ describe('a set logged by mistake', () => {
     const notCleared = (id: string, no: number): SetAction => ({ type: 'clearFailed', id, no, error: 'No connection.' })
     const logged = () => sets({ 4: { reps: 3, weight: 90, isPr: true } })
 
-    it('can be taken back only once it is logged', () => {
-        expect(canClear(sets()[0])).toBe(false)
-        const saving = run(sets(), save('s0', 1))
-        expect(canClear(saving[0])).toBe(false)
-        expect(canClear(run(saving, failed('s0', 1))[0])).toBe(false)
-        const done = run(saving, saved('s0', 1))
-        expect(canClear(done[0])).toBe(true)
-        expect(canClear(logged()[4])).toBe(true)
-        // Logged, and then a change to it that failed: it is still logged.
-        const again = run(done, save('s0', 2, 4, 50))
-        expect(canClear(again[0])).toBe(false)
-        expect(canClear(run(again, failed('s0', 2))[0])).toBe(true)
-    })
-
     it('waits for the answer, then is planned again with its targets', () => {
         const waiting = run(logged(), open('s4'), type('s4', 'weight', '95'), clear('s4', 1))
         expect(waiting[4]).toMatchObject({ clearing: true, editing: false, weightText: '90' })
-        expect(tapAction(waiting[4])).toBe('wait')
-        expect(canClear(waiting[4])).toBe(false)
-        expect(canFinish(waiting)).toEqual({ ok: false, reason: 'A set is still being saved. Wait a moment.' })
+        expect(tickAction(waiting[4])).toBe('wait')
+        expect(canFinish(waiting)).toEqual({ ok: false, reason: 'A set is still being saved. Wait a moment.', item: waiting[4].item })
         expect(run(waiting, cleared('s4', 1))[4]).toEqual({ ...sets()[4], saveNo: 1 })
     })
 
@@ -200,8 +186,9 @@ describe('a set logged by mistake', () => {
         expect(out[4]).toMatchObject({
             status: 'saved', clearing: false, editing: true, isPr: true, weightText: '90', error: 'Still logged. No connection.',
         })
-        expect(canClear(out[4])).toBe(true)
-        expect(canFinish(out)).toEqual({ ok: false, reason: 'You have changed a set. Save it or cancel the change first.' })
+        expect(tickAction(out[4])).toBe('clear')
+        expect(canUndo(out[4])).toBe(true)
+        expect(canFinish(out)).toEqual({ ok: false, reason: 'You changed a set but did not tick it. Tick it, or undo the change.', item: out[4].item })
         expect(canFinish(run(out, { type: 'cancel', id: 's4' }))).toMatchObject({ ok: true })
     })
 
@@ -224,14 +211,30 @@ describe('badges judged again', () => {
     })
 })
 
-describe('tapAction', () => {
-    it('logs a planned set, tries a failed one again, opens a saved one, and waits for one being saved', () => {
+describe('tickAction', () => {
+    it('saves a planned set, tries a failed one again, takes a saved one back, and waits for one being saved', () => {
         const planned = sets()
-        expect(tapAction(planned[0])).toBe('save')
+        expect(tickAction(planned[0])).toBe('save')
         const saving = run(planned, save('s0', 1))
-        expect(tapAction(saving[0])).toBe('wait')
-        expect(tapAction(run(saving, failed('s0', 1))[0])).toBe('save')
-        expect(tapAction(run(saving, saved('s0', 1))[0])).toBe('open')
+        expect(tickAction(saving[0])).toBe('wait')
+        expect(tickAction(run(saving, failed('s0', 1))[0])).toBe('save')
+        expect(tickAction(run(saving, saved('s0', 1))[0])).toBe('clear')
+    })
+    it('saves a saved set again once its numbers were changed', () => {
+        const changed = run(sets(), save('s0', 1), saved('s0', 1), type('s0', 'reps', '4'))
+        expect(tickAction(changed[0])).toBe('save')
+        expect(canUndo(changed[0])).toBe(true)
+        expect(tickAction(run(changed, { type: 'cancel', id: 's0' })[0])).toBe('clear')
+    })
+})
+
+describe('firstOpenItem', () => {
+    it('is the first lift with a set to do, so he comes back to where he was', () => {
+        expect(firstOpenItem(sets())).toBe(0)
+        const first = sets().filter(s => s.item === 0)
+        const done = Object.fromEntries(first.map((_, i) => [i, { reps: 5, weight: 50 }]))
+        expect(firstOpenItem(sets(done))).toBe(1)
+        expect(firstOpenItem(sets(allDone()))).toBe(0)
     })
 })
 
@@ -268,16 +271,16 @@ describe('canFinish', () => {
 
     it('refuses while a set is saving or failed', () => {
         const saving = run(done(), save('s0', 1))
-        expect(canFinish(saving)).toEqual({ ok: false, reason: 'A set is still being saved. Wait a moment.' })
+        expect(canFinish(saving)).toEqual({ ok: false, reason: 'A set is still being saved. Wait a moment.', item: 0 })
         expect(canFinish(run(saving, failed('s0', 1)))).toEqual({
-            ok: false, reason: 'A set is not saved. Tap it to try again before you finish.',
+            ok: false, reason: 'A set is not saved. Tap its tick to try again before you finish.', item: 0,
         })
     })
     it('refuses while a change is typed but not saved', () => {
         const opened = run(done(), open('s0'))
         expect(canFinish(opened)).toEqual({ ok: true, unlogged: 0 })
         expect(canFinish(run(opened, type('s0', 'reps', '4')))).toEqual({
-            ok: false, reason: 'You have changed a set. Save it or cancel the change first.',
+            ok: false, reason: 'You changed a set but did not tick it. Tick it, or undo the change.', item: 0,
         })
     })
     it('allows planned sets to be left, and counts them', () => {
@@ -302,11 +305,11 @@ describe('refusal', () => {
     })
     it('a refusal goes when the change is cancelled', () => {
         const changed = run(sets(allDone()), open('s0'), type('s0', 'reps', '4'))
-        expect(refused(changed)).toBe('You have changed a set. Save it or cancel the change first.')
+        expect(refused(changed)).toBe('You changed a set but did not tick it. Tick it, or undo the change.')
         expect(refused(run(changed, { type: 'cancel', id: 's0' }))).toBeNull()
     })
     it('follows the sets: from still saving to not saved', () => {
-        expect(refused(run(sets(), save('s0', 1), failed('s0', 1)))).toBe('A set is not saved. Tap it to try again before you finish.')
+        expect(refused(run(sets(), save('s0', 1), failed('s0', 1)))).toBe('A set is not saved. Tap its tick to try again before you finish.')
     })
 })
 
