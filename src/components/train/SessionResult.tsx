@@ -6,7 +6,12 @@ import { buttonVariants } from "@/components/ui/button"
 import { cn } from "@/lib/utils"
 
 /** What the session did to the program. `justSaved` is the answer to Finish or a correction, with the way out. */
-export function SessionResult({ reasons, justSaved = false }: { reasons: string[]; justSaved?: boolean }) {
+export function SessionResult({ reasons, note, justSaved = false }: {
+    reasons: string[]
+    /** Something to know about the save itself, said first. */
+    note?: string
+    justSaved?: boolean
+}) {
     const heading = useRef<HTMLHeadingElement>(null)
     // The button he pressed is gone, so move to the answer.
     useEffect(() => {
@@ -16,6 +21,7 @@ export function SessionResult({ reasons, justSaved = false }: { reasons: string[
     return (
         <div className="space-y-4">
             <section role={justSaved ? "status" : undefined} className="space-y-3 border border-cyan-500/40 bg-[#0a0a0a] p-4">
+                {note && <p className="text-sm font-inter text-amber-300">{note}</p>}
                 <h2 ref={heading} tabIndex={-1} className="scroll-mt-24 text-base font-space-grotesk font-bold focus:outline-none">
                     What changes next time
                 </h2>

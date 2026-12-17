@@ -10,7 +10,6 @@ import type { ProgramDefinition } from '@/lib/train/format'
 import {
     PROGRAM_ENDED,
     PROGRAM_NOT_FOUND,
-    SAVE_FAILED,
     defaultSettings,
     fail,
     settingsFromRow,
@@ -21,8 +20,11 @@ export const UNIQUE_VIOLATION = '23505'
 
 export type Ctx = { supabase: Awaited<ReturnType<typeof createClient>>; userId: string }
 
-/** Signs the user in, runs the action, and turns anything thrown into a plain sentence. */
-export async function runSignedIn<T>(action: (ctx: Ctx) => Promise<ActionResult<T>>): Promise<ActionResult<T>> {
+/** Signs the user in, runs the action, and turns anything thrown into the sentence `failed`. */
+export async function runSignedIn<T>(
+    failed: string,
+    action: (ctx: Ctx) => Promise<ActionResult<T>>,
+): Promise<ActionResult<T>> {
     try {
         const supabase = await createClient()
         const { data: { user }, error } = await supabase.auth.getUser()
@@ -30,7 +32,7 @@ export async function runSignedIn<T>(action: (ctx: Ctx) => Promise<ActionResult<
         return await action({ supabase, userId: user.id })
     } catch (e) {
         console.error('Train action failed:', e)
-        return fail(SAVE_FAILED)
+        return fail(failed)
     }
 }
 

@@ -21,12 +21,11 @@ import {
     programStateSchema,
     type Domain,
     type ProgramDefinition,
-    type ProgramState,
     type StartInputs,
 } from '@/lib/train/format'
 import type { Loading } from '@/lib/train/loading'
 import { start } from '@/lib/train/runner'
-import { applyDrop, applyTimeOff, restartInputs } from '@/lib/train/time-off'
+import { applyDrop, applyTimeOff, dropOffers, restartInputs } from '@/lib/train/time-off'
 import { closeMesocycle } from './block-retrospective.actions'
 import {
     UNIQUE_VIOLATION,
@@ -41,8 +40,10 @@ import {
 } from './train-db.helpers'
 import {
     DOMAINS,
+    LOAD_FAILED,
     PROGRAM_NOT_FOUND,
     RESTART_FRACTION,
+    SAVE_FAILED,
     bestFiveRep,
     dbFail,
     fail,
@@ -88,11 +89,11 @@ async function writeEnrolment(
 }
 
 export async function getTrainSettings(): Promise<ActionResult<{ settings: TrainSettings; saved: boolean }>> {
-    return runSignedIn(async ctx => ({ success: true, data: await loadSettings(ctx) }))
+    return runSignedIn(LOAD_FAILED, async ctx => ({ success: true, data: await loadSettings(ctx) }))
 }
 
 export async function saveTrainSettings(input: TrainSettings): Promise<ActionResult<null>> {
-    return runSignedIn(async ctx => {
+    return runSignedIn(SAVE_FAILED, async ctx => {
         const problem = validateSettings(input)
         if (problem) return fail(problem)
         const { error } = await ctx.supabase.from('train_settings').upsert(
@@ -114,7 +115,7 @@ type CatalogueItem = { def: ProgramDefinition; rec: Recommendation; active: { en
 type CatalogueSection = { domain: Domain; coach: { name: string; intro: string }; items: CatalogueItem[] }
 
 export async function getCatalogue(): Promise<ActionResult<CatalogueSection[]>> {
-    return runSignedIn(async ctx => {
+    return runSignedIn(LOAD_FAILED, async ctx => {
         const [{ settings }, { data: profile, error }, rows] = await Promise.all([
             loadSettings(ctx),
             ctx.supabase
@@ -166,7 +167,7 @@ export type ProgramStart = {
 }
 
 export async function getProgramStart(key: string, today: string): Promise<ActionResult<ProgramStart>> {
-    return runSignedIn(async ctx => {
+    return runSignedIn(LOAD_FAILED, async ctx => {
         const def = getProgram(key)
         if (!def) return fail(PROGRAM_NOT_FOUND)
         if (!isRealDate(today)) return fail('Invalid date')
@@ -245,7 +246,7 @@ export async function enrol(input: {
     replaceEnrolmentId?: string | null
     closeBlockId: string | null
 }): Promise<ActionResult<{ enrolmentId: string; blockError: string | null }>> {
-    return runSignedIn(async ctx => {
+    return runSignedIn(SAVE_FAILED, async ctx => {
         const def = getProgram(input.programKey)
         if (!def) return fail(PROGRAM_NOT_FOUND)
         if (!isRealDate(input.startedOn)) return fail('Invalid start date')
@@ -281,7 +282,7 @@ export async function enrol(input: {
                 blockError = closed.success ? null : closed.error
             } catch (e) {
                 console.error('Train: closing the old block threw:', e)
-                blockError = 'The old block could not be closed. Close it from the dashboard.'
+                blockError = 'The old block could not be closed.'
             }
         }
         revalidatePath('/train')
@@ -294,7 +295,7 @@ export async function setEnrolmentStatus(
     id: string,
     status: 'active' | 'paused' | 'stopped',
 ): Promise<ActionResult<null>> {
-    return runSignedIn(async ctx => {
+    return runSignedIn(SAVE_FAILED, async ctx => {
         if (status !== 'active' && status !== 'paused' && status !== 'stopped') {
             return fail('Choose active, paused or stopped.')
         }
@@ -328,7 +329,7 @@ export async function setEnrolmentStatus(
 }
 
 export async function restartEnrolment(id: string, today: string): Promise<ActionResult<{ enrolmentId: string }>> {
-    return runSignedIn(async ctx => {
+    return runSignedIn(SAVE_FAILED, async ctx => {
         if (!isRealDate(today)) return fail('Invalid start date')
         const live = await loadLiveEnrolment(ctx, id)
         if (!live.success) return live
@@ -362,7 +363,7 @@ export async function restartEnrolment(id: string, today: string): Promise<Actio
 }
 
 export async function acceptDrop(id: string, lift: string): Promise<ActionResult<null>> {
-    return runSignedIn(async ctx => {
+    return runSignedIn(SAVE_FAILED, async ctx => {
         const live = await loadLiveEnrolment(ctx, id)
         if (!live.success) return live
         const row = live.data
@@ -370,14 +371,13 @@ export async function acceptDrop(id: string, lift: string): Promise<ActionResult
 
         const def = getProgram(row.program_key, row.program_version)
         if (!def) return fail(PROGRAM_NOT_FOUND)
-        let next: ProgramState
-        try {
-            next = applyDrop(def, programStateSchema.parse(row.state), lift)
-        } catch {
+        // A state that cannot be read throws, which is a failure and not a missing offer.
+        const state = programStateSchema.parse(row.state)
+        if (!dropOffers(def, state).some(o => o.lift === lift)) {
             return fail('There is no weight drop on offer for that lift.')
         }
 
-        const saved = await writeEnrolment(ctx, row, { state: next })
+        const saved = await writeEnrolment(ctx, row, { state: applyDrop(def, state, lift) })
         if (!saved.ok) return saved.message === 'enrolment changed' ? fail(CHANGED) : dbFail(saved.message)
         revalidatePath('/train')
         return { success: true, data: null }

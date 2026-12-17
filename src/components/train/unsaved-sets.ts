@@ -76,6 +76,7 @@ export function restoreUnsaved(storage: KeyStore | null, workoutId: string, sets
         return {
             ...set, base, weightText: base.weight, repsText: base.reps,
             status: 'failed', isPr: false, day: entry.day, error: null, failure: null,
+            savedAs: set.status === 'saved' ? set.base : null,
         }
     })
 }

@@ -7,9 +7,9 @@ import { NO_CONNECTION } from '@/components/workout/blank-session.state'
 
 /** How a session ended, as the screen shows it. */
 export type Ended =
-    | { kind: 'saved'; reasons: string[] }
+    | { kind: 'saved'; reasons: string[]; numbersIgnored?: true }
     /** Found to be finished already: by a Finish whose answer was lost, or on another device. */
-    | { kind: 'finished'; view: TrainSessionView }
+    | { kind: 'finished'; view: TrainSessionView; numbersIgnored?: true }
     | { kind: 'gone' }
 
 type Now = Exclude<Ended, { kind: 'saved' }> | { kind: 'open' } | { kind: 'unknown'; error: string }
@@ -18,6 +18,11 @@ export function sessionNow(read: ActionResult<TrainSessionView>): Now {
     if (read.success) return read.data.finished ? { kind: 'finished', view: read.data } : { kind: 'open' }
     return read.error === SESSION_NOT_FOUND ? { kind: 'gone' } : { kind: 'unknown', error: read.error }
 }
+
+/** For a row that was already finished with other numbers (`numbersIgnored`). */
+export const ignoredNote = (canCorrect: boolean) =>
+    'This session was already saved, so the numbers you just typed were not used.' +
+    (canCorrect ? ' Use Correct to change them.' : '')
 
 /** A refusal that means the session ended somewhere else. */
 export const isSessionOver = (error: string) => error === SESSION_FINISHED || error === SESSION_NOT_FOUND
@@ -32,7 +37,7 @@ type FinishAnswer = Ended | { kind: 'failed'; error: string; lost: boolean }
 export async function finishSafely({ lost, read, finish }: {
     lost: boolean
     read: () => Promise<ActionResult<TrainSessionView>>
-    finish: () => Promise<ActionResult<{ reasons: string[] }>>
+    finish: () => Promise<ActionResult<{ reasons: string[]; numbersIgnored?: true }>>
 }): Promise<FinishAnswer> {
     if (lost) {
         const now = sessionNow(await read())
@@ -40,7 +45,13 @@ export async function finishSafely({ lost, read, finish }: {
         if (now.kind !== 'open') return now
     }
     const result = await finish()
-    if (result.success) return { kind: 'saved', reasons: result.data.reasons }
+    if (result.success) {
+        const { reasons, numbersIgnored } = result.data
+        if (!numbersIgnored) return { kind: 'saved', reasons }
+        // Shown as a finished session, because that is where the stored numbers and Correct are.
+        const now = sessionNow(await read())
+        return now.kind === 'finished' ? { ...now, numbersIgnored } : { kind: 'saved', reasons, numbersIgnored }
+    }
     if (isSessionOver(result.error)) {
         const now = sessionNow(await read())
         if (now.kind === 'finished' || now.kind === 'gone') return now

@@ -425,6 +425,26 @@ describe('saveTrainSet', () => {
         expect(fake.writes).toEqual([])
     })
 
+    it('a failed history read leaves the badge as it was, and the set is still saved', async () => {
+        const logged = vi.spyOn(console, 'error').mockImplementation(() => {})
+        let reads = -1 // counts only once armed below
+        setup({}, {
+            onFrom: table => {
+                // The first read is the session's sets, the second the history.
+                if (table === 'exercise_sets' && reads >= 0 && ++reads === 2) fake.failNext('exercise_sets', 'select')
+            },
+        })
+        const id = await begin()
+        expect(await log(id, 'Back Squat', 4, 5, 80)).toEqual({ isPr: true })
+        reads = 0
+        expect(await log(id, 'Back Squat', 4, 6, 80)).toEqual({ isPr: true })
+        expect(find('exercise_sets', setId(id, 'Back Squat', 4))).toMatchObject({ actual_reps: 6, is_pr: true })
+        reads = 0
+        expect(await log(id, 'Back Squat', 5, 5, 92.5)).toEqual({ isPr: false })
+        expect(find('exercise_sets', setId(id, 'Back Squat', 5))).toMatchObject({ actual_reps: 5, is_pr: false })
+        expect(logged).toHaveBeenCalledTimes(2)
+    })
+
     it('does not say a set was saved when the write failed', async () => {
         vi.spyOn(console, 'error').mockImplementation(() => {})
         setup()
@@ -565,6 +585,33 @@ describe('finishTrainSession: rowing', () => {
             cursor: 1, paces: { 'w1-speed': 118.4 }, lastSessionOn: TUE,
         })
         expect(find('program_enrolments', 'e1')).toMatchObject({ state: madcowState(), revision: 3 })
+    })
+
+    it('minutes are stored as the log has them, so an unchanged correction does not move them', async () => {
+        setup()
+        const id = await beginRow()
+        ok(await finishTrainSession(id, rowLog({ minutes: 41.496 }), MON))
+        expect(fake.rows('cardio_logs')[0].duration_minutes).toBe(41.5)
+        expect(find('workouts', id).actual_duration_minutes).toBe(42)
+        const { cardio } = ok(await getTrainSession(id))
+        ok(await correctTrainSession(id, { kind: 'row', ...cardio! }, []))
+        expect(find('workouts', id).actual_duration_minutes).toBe(42)
+    })
+
+    it('already finished: a plain retry is quiet, other numbers are said to be unused', async () => {
+        setup()
+        const id = await beginRow()
+        const first = await finishTrainSession(id, rowLog({ minutes: 41.496, rpe: 8 }), MON)
+        const before = structuredClone(fake.tables)
+        const retry = (over: Record<string, unknown>) => finishTrainSession(id, rowLog({ minutes: 41.496, rpe: 8, ...over }), MON)
+        expect(await retry({})).toStrictEqual(first)
+        expect(await retry({ minutes: 41.5 })).toStrictEqual(first) // the same once rounded as it is stored
+        const { reasons } = ok(first)
+        for (const over of [{ avgPace: 117 }, { minutes: 43 }, { avgHr: 160 }, { rpe: 9 }, { finished: false }, { avgPace: null }]) {
+            expect(await retry(over)).toEqual({ success: true, data: { reasons, numbersIgnored: true } })
+        }
+        expect(fake.tables).toEqual(before)
+        expect(calls('train_save_result')).toHaveLength(1)
     })
 
     it('refuses a lifting log', async () => {
@@ -1072,6 +1119,26 @@ describe('getEnrolmentPage', () => {
     it('finds only your own', async () => {
         setup({ program_enrolments: [enrolment({ user_id: 'u2' })] })
         expect(await getEnrolmentPage('e1')).toEqual(error('That program was not found.'))
+    })
+})
+
+describe('what a failed read says', () => {
+    it('screens that only read say it could not load; a save says it could not save', async () => {
+        vi.spyOn(console, 'error').mockImplementation(() => {})
+        setup()
+        const id = await begin()
+        const reads: [string, () => Promise<ActionResult<unknown>>][] = [
+            ['workouts', () => getTrainHome(MON)],
+            ['program_sessions', () => getTrainSession(id)],
+            ['program_enrolments', () => getEnrolmentPage('e1')],
+        ]
+        for (const [table, read] of reads) {
+            fake.failNext(table, 'select')
+            expect(await read()).toEqual(error('Could not load. Try again.'))
+        }
+        fake.failNext('workouts', 'select')
+        expect(await saveTrainSet({ workoutId: id, setId: 's', reps: 5, weightKg: 45, today: MON }))
+            .toEqual(error('Could not save. Try again.'))
     })
 })
 

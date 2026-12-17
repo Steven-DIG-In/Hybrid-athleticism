@@ -116,6 +116,14 @@ describe('validateInputs', () => {
         const four = [1, 2, 3, 4].map(() => piece(5000, 1200))
         expect(validateInputs(pete, { bests: {}, rowed: four })).toBe('Enter between 1 and 3 recent rows.')
     })
+    it('answers rows of the wrong type with a sentence', () => {
+        for (const rowed of ['10000', 'ab', 5, {}, true]) {
+            expect(validateInputs(pete, { bests: {}, rowed: rowed as never })).toBe('Enter between 1 and 3 recent rows.')
+        }
+        for (const rowed of [[null], [piece(10000, 2400), null], [undefined], ['10000']]) {
+            expect(validateInputs(pete, { bests: {}, rowed: rowed as never })).toBe('Each row must be between 500 and 100,000 m.')
+        }
+    })
     it('needs a piece of 5 km or longer', () => {
         expect(validateInputs(pete, { bests: {}, rowed: [piece(4000, 960), piece(2000, 480)] })).toBe(
             'Add at least one row of 5 km or longer.',

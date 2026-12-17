@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 import type { TrainSessionView } from '@/lib/actions/train-sessions.helpers'
-import { finishSafely, isSessionOver, sessionNow } from '../session-check'
+import { finishSafely, ignoredNote, isSessionOver, sessionNow } from '../session-check'
 
 const view = (finished: boolean) => ({ finished, reasons: ['Stored.'] }) as TrainSessionView
 const ok = <T,>(data: T) => ({ success: true as const, data })
@@ -31,6 +31,16 @@ describe('finishSafely', () => {
         const t = go(false, null, ok({ reasons: ['New.'] }))
         expect(await t.answer).toEqual({ kind: 'saved', reasons: ['New.'] })
         expect(t.read).not.toHaveBeenCalled()
+    })
+    it('numbers that were not used: shows the finished session, which is where Correct is', async () => {
+        const ignored = ok({ reasons: ['Stored.'], numbersIgnored: true })
+        expect(await go(false, ok(view(true)), ignored).answer).toEqual({ kind: 'finished', view: view(true), numbersIgnored: true })
+        expect(await go(false, no('No connection'), ignored).answer).toEqual({ kind: 'saved', reasons: ['Stored.'], numbersIgnored: true })
+    })
+    it('says so, and names Correct only when it is there', () => {
+        const unused = 'This session was already saved, so the numbers you just typed were not used.'
+        expect(ignoredNote(true)).toBe(`${unused} Use Correct to change them.`)
+        expect(ignoredNote(false)).toBe(unused)
     })
     it('no reply: remembers that it may have been saved', async () => {
         expect(await go(false, null, no('No connection')).answer).toEqual({ kind: 'failed', error: 'No connection', lost: true })

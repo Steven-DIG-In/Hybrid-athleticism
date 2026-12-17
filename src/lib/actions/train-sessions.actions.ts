@@ -23,7 +23,7 @@ import { roundToLoadable } from '@/lib/train/loading'
 import { nextSessionKey, prescribe } from '@/lib/train/runner'
 import { applyTimeOff, dropOffers, restartOffer } from '@/lib/train/time-off'
 import { computeBlankCompletion } from './blank-session.helpers'
-import { isWeightPR } from './pr-detection.helpers'
+import { judgeWeightPR } from './pr-detection.helpers'
 import {
     UNIQUE_VIOLATION,
     loadEnrolment,
@@ -32,7 +32,7 @@ import {
     runSignedIn,
     withDefinitions,
 } from './train-db.helpers'
-import { DOMAINS, dbFail, fail, loadingFrom } from './train-programs.helpers'
+import { DOMAINS, LOAD_FAILED, SAVE_FAILED, dbFail, fail, loadingFrom } from './train-programs.helpers'
 import {
     asReasons,
     dayOf,
@@ -52,6 +52,7 @@ import {
     isLifting,
     knownDuration,
     plannedSets,
+    sameRow,
     validateSet,
     type EnrolmentPage,
     type TrainHome,
@@ -64,7 +65,7 @@ const HISTORY_LIMIT = 50
 const PAST_LIMIT = 10
 
 export async function getTrainHome(today: string): Promise<ActionResult<TrainHome>> {
-    return runSignedIn(async ctx => {
+    return runSignedIn(LOAD_FAILED, async ctx => {
         if (!isRealDate(today)) return fail(BAD_DATE)
         const [{ settings, saved }, rows, open] = await Promise.all([
             loadSettings(ctx),
@@ -133,7 +134,7 @@ export async function startTrainSession(input: {
     variant: 'full' | 'short'
     today: string
 }): Promise<ActionResult<{ workoutId: string }>> {
-    return runSignedIn(async ctx => {
+    return runSignedIn(SAVE_FAILED, async ctx => {
         const { enrolmentId, sessionKey, variant, today } = input
         if (!isRealDate(today)) return fail(BAD_DATE)
         if (variant !== 'full' && variant !== 'short') return fail('Choose the full or the short session.')
@@ -196,7 +197,7 @@ export async function startTrainSession(input: {
 }
 
 export async function getTrainSession(workoutId: string): Promise<ActionResult<TrainSessionView>> {
-    return runSignedIn(async ctx => {
+    return runSignedIn(LOAD_FAILED, async ctx => {
         const session = await loadSession(ctx, workoutId)
         if (!session) return dbFail('session not found')
         const { row, rx, workout, enrolment } = session
@@ -225,7 +226,7 @@ export async function saveTrainSet(input: {
     weightKg: number
     today: string
 }): Promise<ActionResult<{ isPr: boolean }>> {
-    return runSignedIn(async ctx => {
+    return runSignedIn(SAVE_FAILED, async ctx => {
         const { workoutId, setId, reps, weightKg, today } = input
         if (!isRealDate(today)) return fail(BAD_DATE)
         const problem = validateSet(reps, weightKg)
@@ -241,7 +242,7 @@ export async function saveTrainSet(input: {
                 .maybeSingle(),
             ctx.supabase
                 .from('exercise_sets')
-                .select('id, exercise_name, logged_at')
+                .select('id, exercise_name, logged_at, is_pr')
                 .eq('workout_id', workoutId)
                 .eq('user_id', ctx.userId),
         ])
@@ -265,12 +266,14 @@ export async function saveTrainSet(input: {
             if (error) return dbFail(error.message)
         }
 
-        // A set saved again is judged as of the moment it was first logged.
-        const isPr =
+        // A set saved again is judged as of the moment it was first logged. When the history cannot
+        // be read the badge stays as it was: the set matters more.
+        const judged =
             reps > 0 &&
-            (await isWeightPR(
+            (await judgeWeightPR(
                 ctx.supabase, ctx.userId, set.exercise_name, weightKg, setId, set.logged_at ?? undefined,
             ))
+        const isPr = judged ?? set.is_pr === true
         const { data: saved, error } = await ctx.supabase
             .from('exercise_sets')
             .update({
@@ -293,23 +296,27 @@ export async function finishTrainSession(
     workoutId: string,
     input: TrainSessionInput,
     today: string,
-): Promise<ActionResult<{ reasons: string[] }>> {
-    return runSignedIn(async ctx => {
+): Promise<ActionResult<{ reasons: string[]; numbersIgnored?: true }>> {
+    return runSignedIn(SAVE_FAILED, async ctx => {
         if (!isRealDate(today)) return fail(BAD_DATE)
         const session = await loadSession(ctx, workoutId)
         if (!session) return dbFail('session not found')
-        // A second tap, or a retry after a lost reply.
+        const { workout, rx } = session
+        // A second tap, or a retry after a lost reply. Nothing is saved, so a row with other numbers
+        // than the stored one (finished on another device, say) has to be told.
         if (session.row.finished_at) {
             refreshAfterResult()
-            return { success: true, data: { reasons: asReasons(session.row.reasons) } }
+            const reasons = asReasons(session.row.reasons)
+            if (input.kind !== 'row' || isLifting(rx)) return { success: true, data: { reasons } }
+            const stored = await loadRowInput(ctx, session)
+            const same = stored !== null && sameRow(rx, input, stored)
+            return { success: true, data: same ? { reasons } : { reasons, numbersIgnored: true } }
         }
 
-        const { workout, rx } = session
         const completed_at = new Date().toISOString()
         let completion: Completion
         if (!isLifting(rx)) {
-            const duration_minutes = input.kind === 'row' ? input.minutes : 0 // the wrong kind is refused below
-            completion = { completed_at, completed_date: today, duration_minutes }
+            completion = { completed_at, completed_date: today, duration_minutes: null }
         } else {
             const setLoggedAts = workout.exercise_sets.flatMap(s => (s.logged_at ? [s.logged_at] : []))
             if (setLoggedAts.length === 0) return fail(NOTHING_LOGGED)
@@ -332,7 +339,7 @@ export async function correctTrainSession(
     input: TrainSessionInput,
     sets: { id: string; reps: number; weightKg: number }[],
 ): Promise<ActionResult<{ reasons: string[] }>> {
-    return runSignedIn(async ctx => {
+    return runSignedIn(SAVE_FAILED, async ctx => {
         const session = await loadSession(ctx, workoutId)
         if (!session) return dbFail('session not found')
         const { workout } = session
@@ -374,7 +381,7 @@ export async function correctTrainSession(
  * One that is already gone was discarded by an earlier tap, so that succeeds too.
  */
 export async function discardTrainSession(workoutId: string): Promise<ActionResult<null>> {
-    return runSignedIn(async ctx => {
+    return runSignedIn(SAVE_FAILED, async ctx => {
         const { data, error } = await ctx.supabase
             .from('workouts')
             .delete()
@@ -400,7 +407,7 @@ export async function discardTrainSession(workoutId: string): Promise<ActionResu
 }
 
 export async function getEnrolmentPage(id: string): Promise<ActionResult<EnrolmentPage>> {
-    return runSignedIn(async ctx => {
+    return runSignedIn(LOAD_FAILED, async ctx => {
         const enrolment = await loadEnrolment(ctx, id)
         const def = enrolment && getProgram(enrolment.program_key, enrolment.program_version)
         if (!enrolment || !def) return dbFail('enrolment not found')

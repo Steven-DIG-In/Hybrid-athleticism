@@ -81,6 +81,14 @@ describe('opening the session again', () => {
         const [set] = restoreUnsaved(stored({ s0: entry }), 'w1', opened({ reps: 5, weight: 47.5 }))
         expect(set).toMatchObject({ status: 'failed', repsText: '4', isPr: false })
     })
+    it('and then says what is saved, until it is sent again', () => {
+        const sets = restoreUnsaved(stored({ s0: entry }), 'w1', opened({ reps: 5, weight: 80 }))
+        expect(failureText(sets[0])).toBe('Not saved yet. The saved set is 80 kg × 5. Tap the set to replace it.')
+        const editing = run(sets, { type: 'open', id: 's0' })
+        expect(failureText(editing[0])).toBe('Not saved yet. The saved set is 80 kg × 5.')
+        const again = run(sets, save(4, 47.5), { type: 'failed', id: 's0', no: 1, error: 'No connection.' })
+        expect(failureText(again[0])).toBe('Not saved. No connection. Tap the set to try again.')
+    })
     it('a set that was saved after all, only its answer lost, is simply saved', () => {
         const sets = opened({ reps: 4, weight: 47.5 })
         expect(restoreUnsaved(stored({ s0: entry }), 'w1', sets)).toEqual(sets)

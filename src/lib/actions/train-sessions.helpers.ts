@@ -271,6 +271,12 @@ export function rowInputFrom(
     }
 }
 
+/** Whether two logs of a row would be stored the same. One that would be refused is like no other. */
+export function sameRow(rx: Prescription, a: RowInput, b: RowInput): boolean {
+    const [one, other] = [rowOutcome(rx, a), rowOutcome(rx, b)]
+    return one.ok && other.ok && sameJson(one, other)
+}
+
 /** Equal as jsonb compares it: key order does not count. */
 export function sameJson(a: unknown, b: unknown): boolean {
     if (a === b) return true

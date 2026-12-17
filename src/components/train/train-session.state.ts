@@ -35,6 +35,8 @@ export type TrainSet = {
     error: string | null
     /** Why the newest save failed. Null with status 'failed': it comes from an earlier visit. */
     failure: string | null
+    /** What the server has, when the set came back from an earlier visit with other numbers. */
+    savedAs: Texts | null
 }
 
 export type SetAction =
@@ -46,6 +48,8 @@ export type SetAction =
     | { type: 'failed'; id: string; no: number; error: string }
 
 export const textsOf = (weight: number, reps: number): Texts => ({ weight: num(weight), reps: String(reps) })
+
+const textLabel = ({ weight, reps }: Texts) => `${weight} kg × ${reps}`
 
 /**
  * One entry per prescribed set, in order. While logging, a set not logged yet is filled in from
@@ -81,6 +85,7 @@ export function setsFromSession(
             day: null,
             error: null,
             failure: null,
+            savedAs: null,
         }]
     })
 }
@@ -126,9 +131,11 @@ export function tapAction(set: TrainSet): 'save' | 'open' | 'wait' {
 /** The sentence under a set that is not saved. Closed, the set itself is the button that saves it. */
 export function failureText(set: TrainSet): string | null {
     if (set.status !== 'failed') return null
-    const what = set.failure === null ? 'Not saved yet.' : `Not saved. ${set.failure}`
-    if (set.editing) return what
-    return `${what} ${set.failure === null ? 'Tap the set to save it.' : 'Tap the set to try again.'}`
+    const [what, todo] =
+        set.failure !== null ? [`Not saved. ${set.failure}`, 'Tap the set to try again.']
+        : set.savedAs ? [`Not saved yet. The saved set is ${textLabel(set.savedAs)}.`, 'Tap the set to replace it.']
+        : ['Not saved yet.', 'Tap the set to save it.']
+    return set.editing ? what : `${what} ${todo}`
 }
 
 /**
@@ -160,7 +167,7 @@ export function stepText(text: string, by: number, planned: number): string {
 
 export function setLabel(set: TrainSet): string {
     if (set.weightText.trim() === '' && set.repsText.trim() === '') return 'Not logged'
-    return `${set.weightText} kg × ${set.repsText}`
+    return textLabel({ weight: set.weightText, reps: set.repsText })
 }
 
 const isChanged = (set: TrainSet) => set.weightText !== set.base.weight || set.repsText !== set.base.reps

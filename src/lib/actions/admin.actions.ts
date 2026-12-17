@@ -178,6 +178,14 @@ export async function resetTrainingData(): Promise<ActionResult<ResetResult>> {
         .select('id')
     deletedCounts.mesocycles = d7?.length ?? 0
 
+    // 8. program_enrolments (takes any program_sessions left with it)
+    const { data: d8 } = await supabase
+        .from('program_enrolments')
+        .delete()
+        .eq('user_id', user.id)
+        .select('id')
+    deletedCounts.program_enrolments = d8?.length ?? 0
+
     const totalDeleted = Object.values(deletedCounts).reduce((a, b) => a + b, 0)
 
     return {
@@ -210,7 +218,7 @@ export async function resetOnboarding(): Promise<ActionResult<ResetResult>> {
 
     const deletedCounts = { ...trainingResult.data.deletedCounts }
 
-    // 8. athlete_injuries
+    // 9. athlete_injuries
     const { data: d8 } = await supabase
         .from('athlete_injuries')
         .delete()
@@ -218,7 +226,7 @@ export async function resetOnboarding(): Promise<ActionResult<ResetResult>> {
         .select('id')
     deletedCounts.athlete_injuries = d8?.length ?? 0
 
-    // 9. athlete_benchmarks
+    // 10. athlete_benchmarks
     const { data: d9 } = await supabase
         .from('athlete_benchmarks')
         .delete()
@@ -226,7 +234,7 @@ export async function resetOnboarding(): Promise<ActionResult<ResetResult>> {
         .select('id')
     deletedCounts.athlete_benchmarks = d9?.length ?? 0
 
-    // 10. recent_training_activity
+    // 11. recent_training_activity
     const { data: d10 } = await supabase
         .from('recent_training_activity')
         .delete()
@@ -234,7 +242,7 @@ export async function resetOnboarding(): Promise<ActionResult<ResetResult>> {
         .select('id')
     deletedCounts.recent_training_activity = d10?.length ?? 0
 
-    // 11. Reset profile fields to defaults (not delete — profile row stays)
+    // 12. Reset profile fields to defaults (not delete — profile row stays)
     const { error: profileError } = await supabase
         .from('profiles')
         .update({

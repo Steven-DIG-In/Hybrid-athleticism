@@ -21,6 +21,7 @@ export function refreshAfterResult() {
     revalidatePath('/dashboard')
 }
 
+/** `duration_minutes` is for lifting only: a row takes its minutes from the log saved with it. */
 export type Completion = { completed_at: string; completed_date: string; duration_minutes: number | null }
 
 /**
@@ -55,7 +56,10 @@ export async function saveResult(
         p_outcome: outcome.result as unknown as Json,
         p_state_after: after.state as unknown as Json,
         p_reasons: after.reasons,
-        p_completion: args.completion,
+        p_completion: args.completion && {
+            ...args.completion,
+            duration_minutes: outcome.cardio?.duration_minutes ?? args.completion.duration_minutes,
+        },
     })
     if (error) return dbFail(error.message)
     refreshAfterResult()

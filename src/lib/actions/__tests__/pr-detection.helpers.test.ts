@@ -48,7 +48,7 @@ describe('isWeightPR', () => {
         expect([await judge(90), await judge(110)]).toEqual([false, true])
         fake.failNext('exercise_sets', 'select')
         expect(await judge(110)).toBeNull()
-        expect(logged).toHaveBeenCalledOnce()
+        expect(logged).toHaveBeenCalledExactlyOnceWith('[judgeWeightPR] read failed', expect.anything())
         logged.mockRestore()
     })
 

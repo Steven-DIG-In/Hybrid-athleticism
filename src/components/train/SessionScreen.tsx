@@ -12,7 +12,7 @@ import { FinishedSession } from "./FinishedSession"
 import { LiftingLogger } from "./LiftingLogger"
 import { LoadView } from "./LoadView"
 import { RowLogger } from "./RowLogger"
-import { sessionNow, type Ended } from "./session-check"
+import { ignoredNote, sessionNow, type Ended } from "./session-check"
 import { SessionResult } from "./SessionResult"
 import { browserStorage, forgetUnsaved } from "./unsaved-sets"
 import { useFinish } from "./use-finish"
@@ -77,10 +77,14 @@ export function SessionScreen({ workoutId }: { workoutId: string }) {
                         </p>
                         <h1 className="text-xl font-space-grotesk font-bold">{view.rx.name}</h1>
                     </div>
-                    {ended?.kind === "saved" && <SessionResult reasons={ended.reasons} justSaved />}
+                    {ended?.kind === "saved" && (
+                        <SessionResult reasons={ended.reasons} note={ended.numbersIgnored && ignoredNote(true)} justSaved />
+                    )}
                     {ended?.kind === "finished" && (
                         <>
-                            <EndedNote>This session was saved.</EndedNote>
+                            <EndedNote>
+                                {ended.numbersIgnored ? ignoredNote(ended.view.correctable) : "This session was saved."}
+                            </EndedNote>
                             <FinishedSession view={ended.view} onCorrected={corrected} />
                         </>
                     )}

@@ -77,9 +77,10 @@ export function validateInputs(def: ProgramDefinition, inputs: StartInputs): str
     }
     if (def.domain !== 'rower') return null
 
+    // Anything can arrive from the client, whatever the type says.
     const rowed = inputs.rowed ?? []
-    if (rowed.length < 1 || rowed.length > 3) return 'Enter between 1 and 3 recent rows.'
-    if (rowed.some(p => !ok(p.meters) || p.meters < 500 || p.meters > 100_000)) {
+    if (!Array.isArray(rowed) || rowed.length < 1 || rowed.length > 3) return 'Enter between 1 and 3 recent rows.'
+    if (rowed.some(p => !ok(p?.meters) || p.meters < 500 || p.meters > 100_000)) {
         return 'Each row must be between 500 and 100,000 m.'
     }
     if (!rowed.some(p => p.meters >= 5000)) return 'Add at least one row of 5 km or longer.'
@@ -152,6 +153,7 @@ export function historyFrom(
 export const SESSION_NOT_FOUND = 'That session was not found.'
 export const PROGRAM_NOT_FOUND = 'That program was not found.'
 export const PROGRAM_ENDED = 'That program has ended. Start it again from the catalogue.'
+export const LOAD_FAILED = 'Could not load. Try again.'
 export const SAVE_FAILED = 'Could not save. Try again.'
 
 const FRIENDLY: [string, string][] = [

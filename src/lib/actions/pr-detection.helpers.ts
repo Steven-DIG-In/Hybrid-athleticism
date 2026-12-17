@@ -40,7 +40,7 @@ export async function judgeWeightPR(
         .maybeSingle()
 
     if (error) {
-        console.error('[isWeightPR] read failed', error)
+        console.error('[judgeWeightPR] read failed', error)
         return null
     }
     return data ? weightKg > (data.actual_weight_kg ?? 0) : true

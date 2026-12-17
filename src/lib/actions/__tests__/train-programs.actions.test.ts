@@ -160,6 +160,24 @@ describe('settings', () => {
     })
 })
 
+describe('what a failed read says', () => {
+    it('screens that only read say it could not load; a save says it could not save', async () => {
+        vi.spyOn(console, 'error').mockImplementation(() => {})
+        setup({ program_enrolments: [enrolment()] })
+        const reads = [
+            ['train_settings', () => getTrainSettings()],
+            ['program_enrolments', () => getCatalogue()],
+            ['mesocycles', () => getProgramStart('madcow-5x5', TODAY)],
+        ] as const
+        for (const [table, read] of reads) {
+            fake.failNext(table, 'select')
+            expect(await read()).toEqual({ success: false, error: 'Could not load. Try again.' })
+        }
+        fake.failNext('program_enrolments', 'select')
+        expect(await setEnrolmentStatus('e1', 'paused')).toEqual({ success: false, error: 'Could not save. Try again.' })
+    })
+})
+
 describe('getCatalogue', () => {
     const profile = { id: 'u1', available_days: 4, equipment_list: ['barbell_rack', 'rower'], session_duration_minutes: 60, goal_archetype: 'strength_focus' }
     it('returns both coaches with every program and a recommendation', async () => {
@@ -292,6 +310,13 @@ describe('enrol', () => {
         })
         expect(fake.rpcCalls).toEqual([])
     })
+    it('refuses rows of the wrong type with a sentence', async () => {
+        setup()
+        expect(await enrol(input({ programKey: 'pete-plan', inputs: { bests: {}, rowed: 'ab' } }))).toEqual({
+            success: false, error: 'Enter between 1 and 3 recent rows.',
+        })
+        expect(fake.rpcCalls).toEqual([])
+    })
     it('refuses when a program is active in the domain and no replacement was named', async () => {
         setup({ program_enrolments: [enrolment({ id: 'old', program_key: 'other', status: 'active' })] })
         const r = await enrol(input())
@@ -341,7 +366,7 @@ describe('enrol', () => {
         const r = await enrol(input({ closeBlockId: 'm1' }))
         expect(r).toEqual({
             success: true,
-            data: { enrolmentId: 'en-1', blockError: 'The old block could not be closed. Close it from the dashboard.' },
+            data: { enrolmentId: 'en-1', blockError: 'The old block could not be closed.' },
         })
         expect(fake.rows('program_enrolments')).toHaveLength(1)
         expect(revalidatePath).toHaveBeenCalledWith('/train')
@@ -510,7 +535,14 @@ describe('acceptDrop', () => {
     it('refuses a lift with no drop on offer', async () => {
         setup({ program_enrolments: [enrolment()] })
         const r = await acceptDrop('e1', 'squat')
-        expect(r.success).toBe(false)
+        expect(r).toEqual({ success: false, error: 'There is no weight drop on offer for that lift.' })
+        expect(fake.writes).toEqual([])
+    })
+    it('a stored state that cannot be read is an error, not a missing offer', async () => {
+        const logged = vi.spyOn(console, 'error').mockImplementation(() => {})
+        setup({ program_enrolments: [enrolment({ state: { lifts: 'broken' } })] })
+        expect(await acceptDrop('e1', 'squat')).toEqual({ success: false, error: 'Could not save. Try again.' })
+        expect(logged).toHaveBeenCalled()
         expect(fake.writes).toEqual([])
     })
     it('refuses while a session is open', async () => {
