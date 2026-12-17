@@ -29,9 +29,9 @@ export const restartSentence = (days: number) =>
 const COUNTS = ['Zero', 'One', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven', 'Eight', 'Nine']
 
 /** The offer stays open after the third miss, so the count is the real one. */
-export const dropSentence = (d: Drop) =>
-    `${COUNTS[d.misses] ?? d.misses} ${d.misses === 1 ? 'miss' : 'misses'} in a row on ${d.name.toLowerCase()}. ` +
-    `Drop from ${num(d.from)} to ${num(d.to)} kg?`
+export const missesSentence = (d: Drop) =>
+    `${COUNTS[d.misses] ?? d.misses} ${d.misses === 1 ? 'miss' : 'misses'} in a row on ${d.name.toLowerCase()}.`
+export const dropSentence = (d: Drop) => `${missesSentence(d)} Drop from ${num(d.from)} to ${num(d.to)} kg?`
 
 /** Names of hidden offers. They are kept in memory only, so loading the page shows them again. */
 export const restartKey = (enrolmentId: string) => `restart:${enrolmentId}`

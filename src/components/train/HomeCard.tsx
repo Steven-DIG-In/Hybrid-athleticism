@@ -8,6 +8,7 @@ import { Card } from "@/components/ui/card"
 import type { TrainHomeProgram } from "@/lib/actions/train-sessions.helpers"
 import type { Prescription } from "@/lib/train/format"
 import { ConfirmPanel } from "./ConfirmPanel"
+import { OptionalSessions } from "./OptionalSessions"
 import { PrescriptionView } from "./PrescriptionView"
 import { DAYS_HASH } from "./train-days.state"
 import { dropKey, dropSentence, lastDoneSentence, queuedSessionLabel, restartKey, restartSentence } from "./train-home.state"
@@ -134,22 +135,11 @@ export function HomeCard({
                 </Button>
             )}
 
-            {program.optional.length > 0 && (
-                <div className="flex flex-wrap items-center gap-2">
-                    <span className="text-sm font-inter text-neutral-400">or</span>
-                    {program.optional.map(o => (
-                        <Button
-                            key={o.sessionKey}
-                            variant={chosen === o ? "secondary" : "ghost"}
-                            aria-pressed={chosen === o}
-                            onClick={() => setChoice({ optional: o.sessionKey })}
-                            className="px-3 normal-case"
-                        >
-                            {o.name}
-                        </Button>
-                    ))}
-                </div>
-            )}
+            <OptionalSessions
+                options={program.optional}
+                chosen={chosen?.sessionKey}
+                onChoose={optional => setChoice({ optional })}
+            />
         </Card>
     )
 }

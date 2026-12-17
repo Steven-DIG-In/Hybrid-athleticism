@@ -104,7 +104,7 @@ export function StartForm({ start }: { start: ProgramStart }) {
             setBlockOpen(true)
             return
         }
-        router.push("/train")
+        router.push("/dashboard")
     }
 
     const retryClose = async () => {
@@ -115,7 +115,7 @@ export function StartForm({ start }: { start: ProgramStart }) {
         const outcome = closeRetryOutcome(result, mounted.current)
         if (outcome.kind === "ignore") return
         if (outcome.kind === "done") {
-            router.push("/train")
+            router.push("/dashboard")
             return
         }
         setClosing(false)
@@ -128,7 +128,7 @@ export function StartForm({ start }: { start: ProgramStart }) {
                 <Button onClick={() => void retryClose()} disabled={closing} variant="outline" className="w-full h-14">
                     {closing ? "Trying..." : "Try again"}
                 </Button>
-                <Button onClick={() => router.push("/train")} className="w-full h-14">Go to Train</Button>
+                <Button onClick={() => router.push("/dashboard")} className="w-full h-14">Go to dashboard</Button>
             </div>
         )
     }
@@ -229,10 +229,10 @@ export function StartForm({ start }: { start: ProgramStart }) {
                         <>
                             <p className="text-sm font-inter text-neutral-200">{MAY_HAVE_STARTED}</p>
                             <Link
-                                href="/train"
+                                href="/dashboard"
                                 className="inline-flex items-center min-h-11 text-sm font-inter text-cyan-400 underline underline-offset-4"
                             >
-                                Go to Train
+                                Go to dashboard
                             </Link>
                         </>
                     )}

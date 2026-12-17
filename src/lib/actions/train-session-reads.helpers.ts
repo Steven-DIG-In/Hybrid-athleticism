@@ -13,6 +13,7 @@ import { planSessions } from '@/lib/train/schedule'
 import { hasOpenSession, loadEnrolment, type Ctx, type EnrolmentRow, type StoredMove } from './train-db.helpers'
 import { dbFail, fail } from './train-programs.helpers'
 import {
+    PLAN_DAYS,
     SESSION_FINISHED,
     isLifting,
     rowInputFrom,
@@ -170,9 +171,6 @@ type Best = EnrolmentPage['bests'][number]
 
 /** The day of a joined workout. It arrives as one object, though the untyped client calls it a list. */
 export const dayOf = (workout: unknown) => (workout as { completed_date: string | null }).completed_date ?? ''
-
-/** How far on sessions are planned, and how far back finished ones are listed. */
-const PLAN_DAYS = 8 * 7
 
 type FinishedRow = { date: string; enrolmentId: string; sessionKey: string; workoutId: string }
 

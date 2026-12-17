@@ -59,6 +59,10 @@ type ProgramGroups =
         note: string | null
     }
 
+/** Said when there is no session left for today. */
+export const nothingLeft = (home: Pick<TrainHome, 'finished'>, today: string) =>
+    home.finished.some(s => s.date === today) ? 'Today\'s training is done.' : 'Nothing planned for today.'
+
 export function groupPrograms(home: Home, today: string): ProgramGroups {
     if (home.plan.length === 0) return { mode: 'plain', offerDays: home.daysKnown && home.programs.length > 0 }
 
@@ -70,9 +74,7 @@ export function groupPrograms(home: Home, today: string): ProgramGroups {
         if (next?.date === today) forToday.push({ program, extra: next.extra ? next.sessionKey : null })
         else other.push({ program, next: next ? nextLabel(next.date, today) : null })
     }
-    const doneToday = home.finished.some(s => s.date === today)
-    const nothingLeft = doneToday ? 'Today\'s training is done.' : 'Nothing planned for today.'
-    return { mode: 'days', today: forToday, other, note: forToday.length > 0 ? null : nothingLeft }
+    return { mode: 'days', today: forToday, other, note: forToday.length > 0 ? null : nothingLeft(home, today) }
 }
 
 /** Takes the day away if it was picked, adds it in its place if not. */

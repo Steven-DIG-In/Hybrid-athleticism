@@ -264,7 +264,7 @@ describe('startOutcome', () => {
             message: 'Could not reach the server. Check your connection and try again.',
             maybeStarted: true,
         })
-        expect(MAY_HAVE_STARTED).toBe('It may have started all the same. Check Train before trying again.')
+        expect(MAY_HAVE_STARTED).toBe('It may have started all the same. Check the dashboard before trying again.')
     })
 
     it('shows a server error as it is, without the warning', () => {

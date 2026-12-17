@@ -161,9 +161,10 @@ export async function hasActivePrograms(): Promise<boolean | null> {
 type CatalogueItem = { def: ProgramDefinition; rec: Recommendation; active: { enrolmentId: string } | null }
 type CatalogueSection = { domain: Domain; coach: { name: string; intro: string }; items: CatalogueItem[] }
 
-export async function getCatalogue(): Promise<ActionResult<CatalogueSection[]>> {
+/** The advice rests on his settings, so the screen asks for them first when they were never saved. */
+export async function getCatalogue(): Promise<ActionResult<{ settingsSaved: boolean; sections: CatalogueSection[] }>> {
     return runSignedIn(LOAD_FAILED, async ctx => {
-        const [{ settings }, { data: profile, error }, rows] = await Promise.all([
+        const [{ settings, saved }, { data: profile, error }, rows] = await Promise.all([
             loadSettings(ctx),
             ctx.supabase
                 .from('profiles')
@@ -200,7 +201,7 @@ export async function getCatalogue(): Promise<ActionResult<CatalogueSection[]>> 
                 return [{ def, rec, active: mine ? { enrolmentId: mine.row.id } : null }]
             }),
         }))
-        return { success: true, data: sections }
+        return { success: true, data: { settingsSaved: saved, sections } }
     })
 }
 

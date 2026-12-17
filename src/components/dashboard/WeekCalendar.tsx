@@ -2,15 +2,13 @@
 
 import { useState, useMemo, useEffect } from 'react'
 import { motion, AnimatePresence } from 'framer-motion'
-import {
-    Dumbbell, Footprints, Mountain, Timer, Waves,
-    Bike, Heart, Flame, Activity, Target, AlertTriangle,
-    ChevronLeft, ChevronRight, ChevronDown,
-} from 'lucide-react'
+import { AlertTriangle, ChevronDown } from 'lucide-react'
 import type { WorkoutWithSets, DayLoadSummary } from '@/lib/types/training.types'
 import { getLoadStatusColors } from '@/lib/scheduling/load-scoring'
 import { effectiveCalendarDate } from '@/lib/scheduling/effective-date'
 import { LoadInterferenceGraph } from './LoadInterferenceGraph'
+import { monthDays, toLocalDateStr } from './month-grid'
+import { DayFrame, DayHeaders, getModalityMiniConfig, MonthHeader, useMonth } from './MonthGrid'
 
 // ─── Props ─────────────────────────────────────────────────────────────────
 
@@ -27,31 +25,6 @@ interface WeekCalendarProps {
     onDragStartSession?: (sessionId: string) => void
     onDragEndSession?: () => void
     draggingSessionId?: string | null
-}
-
-// ─── Modality Config ───────────────────────────────────────────────────────
-
-function getModalityMiniConfig(modality: string, name: string) {
-    const lowerName = name.toLowerCase()
-
-    if (modality === 'CARDIO' && (lowerName.includes('mobility') || lowerName.includes('stretch') || lowerName.includes('recovery'))) {
-        return { icon: Activity, color: 'text-teal-500', accentColor: 'rgba(13,148,136,0.5)' }
-    }
-
-    switch (modality) {
-        case 'LIFTING': return { icon: Dumbbell, color: 'text-amber-500', accentColor: 'rgba(217,119,6,0.5)' }
-        case 'CARDIO': {
-            if (lowerName.includes('run')) return { icon: Footprints, color: 'text-emerald-500', accentColor: 'rgba(5,150,105,0.5)' }
-            if (lowerName.includes('row')) return { icon: Waves, color: 'text-emerald-500', accentColor: 'rgba(5,150,105,0.5)' }
-            if (lowerName.includes('cycle') || lowerName.includes('bike')) return { icon: Bike, color: 'text-emerald-500', accentColor: 'rgba(5,150,105,0.5)' }
-            if (lowerName.includes('swim')) return { icon: Waves, color: 'text-emerald-500', accentColor: 'rgba(5,150,105,0.5)' }
-            if (lowerName.includes('ruck')) return { icon: Mountain, color: 'text-stone-400', accentColor: 'rgba(146,64,14,0.5)' }
-            return { icon: Heart, color: 'text-emerald-500', accentColor: 'rgba(5,150,105,0.5)' }
-        }
-        case 'RUCKING': return { icon: Mountain, color: 'text-stone-400', accentColor: 'rgba(146,64,14,0.5)' }
-        case 'METCON': return { icon: Flame, color: 'text-orange-500', accentColor: 'rgba(234,88,12,0.5)' }
-        default: return { icon: Target, color: 'text-neutral-400', accentColor: 'rgba(163,163,163,0.5)' }
-    }
 }
 
 // ─── Session Name Abbreviation ─────────────────────────────────────────────
@@ -99,53 +72,6 @@ function abbreviateSessionName(name: string, modality: string): string {
     return short.length <= 20 ? short : short.slice(0, 18) + '…'
 }
 
-// ─── Utilities ──────────────────────────────────────────────────────────────
-
-const MONTH_NAMES = ['January', 'February', 'March', 'April', 'May', 'June',
-    'July', 'August', 'September', 'October', 'November', 'December']
-const DAY_HEADERS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun']
-
-/** Format a local Date as YYYY-MM-DD without UTC conversion (avoids DST bugs). */
-function toLocalDateStr(d: Date): string {
-    const y = d.getFullYear()
-    const m = String(d.getMonth() + 1).padStart(2, '0')
-    const day = String(d.getDate()).padStart(2, '0')
-    return `${y}-${m}-${day}`
-}
-
-function getMonthDays(year: number, month: number) {
-    const firstDay = new Date(year, month, 1)
-    const lastDay = new Date(year, month + 1, 0)
-    const startDow = (firstDay.getDay() + 6) % 7
-    const daysInMonth = lastDay.getDate()
-
-    const dates: { key: string; date: string; inMonth: boolean }[] = []
-
-    for (let i = startDow - 1; i >= 0; i--) {
-        const d = new Date(year, month, -i)
-        const dateStr = toLocalDateStr(d)
-        dates.push({ key: `prev-${dateStr}`, date: dateStr, inMonth: false })
-    }
-
-    for (let i = 1; i <= daysInMonth; i++) {
-        const d = new Date(year, month, i)
-        const dateStr = toLocalDateStr(d)
-        dates.push({ key: dateStr, date: dateStr, inMonth: true })
-    }
-
-    const remainder = dates.length % 7
-    if (remainder > 0) {
-        const trailing = 7 - remainder
-        for (let i = 1; i <= trailing; i++) {
-            const d = new Date(year, month + 1, i)
-            const dateStr = toLocalDateStr(d)
-            dates.push({ key: `next-${dateStr}`, date: dateStr, inMonth: false })
-        }
-    }
-
-    return dates
-}
-
 // ─── Day Cell ──────────────────────────────────────────────────────────────
 
 function DayCell({
@@ -180,22 +106,28 @@ function DayCell({
     const [expandedSessionId, setExpandedSessionId] = useState<string | null>(null)
     const [isDragOver, setIsDragOver] = useState(false)
 
-    const dateObj = new Date(date + 'T00:00:00')
-    const dateNum = dateObj.getDate()
     const isAssigning = selectedSessionId !== null
     const isDragging = draggingSessionId !== null
     const hasConflicts = dayLoad ? dayLoad.conflicts.length > 0 : false
     const loadColors = dayLoad ? getLoadStatusColors(dayLoad.status) : null
 
     return (
-        <div
-            className={`relative group min-h-[80px] border border-[#1a1a1a] rounded-lg overflow-hidden transition-all duration-150 ${
-                !inMonth
-                    ? 'bg-[#050505]/50'
-                    : isCurrentWeek
-                        ? 'bg-[#0c0c0c]'
-                        : 'bg-[#080808]'
-            } ${
+        <DayFrame
+            date={date}
+            inMonth={inMonth}
+            isToday={isToday}
+            isCurrentWeek={isCurrentWeek}
+            marks={
+                <>
+                    {hasConflicts && (
+                        <AlertTriangle className="w-2.5 h-2.5 text-amber-400" />
+                    )}
+                    {loadColors?.dot && inMonth && (
+                        <div className={`w-2 h-2 rounded-full ${loadColors.dot}`} />
+                    )}
+                </>
+            }
+            className={`${
                 isAssigning && inMonth ? 'cursor-pointer hover:bg-cyan-950/15 hover:border-cyan-500/30' : ''
             } ${
                 isDragOver ? 'ring-2 ring-cyan-500/50 bg-cyan-950/20' : ''
@@ -224,11 +156,6 @@ function DayCell({
                 }
             }}
         >
-            {/* Today highlight — left edge accent */}
-            {isToday && (
-                <div className="absolute left-0 top-0 bottom-0 w-[2px] bg-cyan-500 rounded-l-lg" />
-            )}
-
             {/* Overloaded subtle glow */}
             {dayLoad?.status === 'overloaded' && (
                 <motion.div
@@ -237,28 +164,6 @@ function DayCell({
                     className="absolute inset-0 bg-red-500 pointer-events-none rounded-lg"
                 />
             )}
-
-            {/* Header row */}
-            <div className="flex items-center justify-between px-2 pt-1.5">
-                <span className={`text-[11px] font-space-grotesk font-bold ${
-                    !inMonth
-                        ? 'text-neutral-700'
-                        : isToday
-                            ? 'text-cyan-400'
-                            : 'text-neutral-400'
-                }`}>
-                    {dateNum}
-                </span>
-
-                <div className="flex items-center gap-1">
-                    {hasConflicts && (
-                        <AlertTriangle className="w-2.5 h-2.5 text-amber-400" />
-                    )}
-                    {loadColors?.dot && inMonth && (
-                        <div className={`w-2 h-2 rounded-full ${loadColors.dot}`} />
-                    )}
-                </div>
-            </div>
 
             {/* Session indicators */}
             <div className="px-1.5 pb-1.5 pt-1 space-y-[3px]">
@@ -363,7 +268,7 @@ function DayCell({
                     <span className="text-[8px] font-mono text-neutral-800 uppercase">Rest</span>
                 </div>
             )}
-        </div>
+        </DayFrame>
     )
 }
 
@@ -384,20 +289,13 @@ export function WeekCalendar({
 }: WeekCalendarProps) {
     const todayStr = toLocalDateStr(new Date())
 
-    // Derive current month from week start
-    const weekStartObj = new Date(weekStartDate + 'T00:00:00')
-    const [viewYear, setViewYear] = useState(weekStartObj.getFullYear())
-    const [viewMonth, setViewMonth] = useState(weekStartObj.getMonth())
+    const { month, show, prev, next } = useMonth(weekStartDate)
 
     // Sync calendar view when the viewed week changes (e.g. week 1 → week 2)
-    useEffect(() => {
-        const obj = new Date(weekStartDate + 'T00:00:00')
-        setViewYear(obj.getFullYear())
-        setViewMonth(obj.getMonth())
-    }, [weekStartDate])
+    useEffect(() => show(weekStartDate), [show, weekStartDate])
 
     // Build calendar grid
-    const calendarDays = useMemo(() => getMonthDays(viewYear, viewMonth), [viewYear, viewMonth])
+    const calendarDays = useMemo(() => monthDays(month.year, month.month), [month])
 
     // Group sessions by date — skip unallocated. Completed sessions sit on the
     // day they were actually done, not the day they were planned for.
@@ -433,23 +331,6 @@ export function WeekCalendar({
         return set
     }, [weekStartDate, weekEndDate])
 
-    // Navigation
-    const goToPrev = () => {
-        if (viewMonth === 0) { setViewYear(viewYear - 1); setViewMonth(11) }
-        else { setViewMonth(viewMonth - 1) }
-    }
-
-    const goToNext = () => {
-        if (viewMonth === 11) { setViewYear(viewYear + 1); setViewMonth(0) }
-        else { setViewMonth(viewMonth + 1) }
-    }
-
-    const goToToday = () => {
-        const now = new Date()
-        setViewYear(now.getFullYear())
-        setViewMonth(now.getMonth())
-    }
-
     // Conflict summary
     const allConflicts = dayLoadSummaries
         .flatMap(d => d.conflicts)
@@ -458,56 +339,20 @@ export function WeekCalendar({
     return (
         <div className="flex flex-col h-full">
             {/* ─── Calendar Header ──────────────────────────── */}
-            <div className="flex items-center justify-between mb-3">
-                <div className="flex items-center gap-3">
-                    <h2 className="text-lg font-space-grotesk font-bold tracking-tight text-white uppercase">
-                        {MONTH_NAMES[viewMonth]}
-                    </h2>
-                    <span className="text-sm font-space-grotesk text-neutral-500">{viewYear}</span>
-                </div>
-
-                <div className="flex items-center gap-1.5">
-                    {selectedSessionId && (
-                        <motion.span
-                            initial={{ opacity: 0, x: 8 }}
-                            animate={{ opacity: 1, x: 0 }}
-                            className="text-[10px] font-mono text-cyan-400 uppercase tracking-wider mr-2 animate-pulse"
-                        >
-                            Tap a day to assign
-                        </motion.span>
-                    )}
-
-                    <button
-                        onClick={goToToday}
-                        className="px-2.5 py-1 text-[9px] font-mono text-neutral-400 uppercase tracking-wider border border-[#222] bg-[#0a0a0a] rounded-md hover:border-cyan-500/30 hover:text-cyan-400 transition-colors"
+            <MonthHeader month={month} onToday={() => show(toLocalDateStr(new Date()))} onPrev={prev} onNext={next}>
+                {selectedSessionId && (
+                    <motion.span
+                        initial={{ opacity: 0, x: 8 }}
+                        animate={{ opacity: 1, x: 0 }}
+                        className="text-[10px] font-mono text-cyan-400 uppercase tracking-wider mr-2 animate-pulse"
                     >
-                        Today
-                    </button>
-                    <button
-                        onClick={goToPrev}
-                        className="p-1.5 text-neutral-500 hover:text-white transition-colors rounded-md hover:bg-white/5"
-                    >
-                        <ChevronLeft className="w-4 h-4" />
-                    </button>
-                    <button
-                        onClick={goToNext}
-                        className="p-1.5 text-neutral-500 hover:text-white transition-colors rounded-md hover:bg-white/5"
-                    >
-                        <ChevronRight className="w-4 h-4" />
-                    </button>
-                </div>
-            </div>
+                        Tap a day to assign
+                    </motion.span>
+                )}
+            </MonthHeader>
 
             {/* ─── Day Headers ───────────────────────────────── */}
-            <div className="grid grid-cols-7 gap-1.5 mb-1.5">
-                {DAY_HEADERS.map((day) => (
-                    <div key={day} className="px-2 py-1.5 text-center">
-                        <span className="text-[10px] font-mono text-neutral-500 uppercase tracking-[0.15em]">
-                            {day}
-                        </span>
-                    </div>
-                ))}
-            </div>
+            <DayHeaders />
 
             {/* ─── Load Interference Graph ─────────────────── */}
             <LoadInterferenceGraph

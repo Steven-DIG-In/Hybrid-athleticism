@@ -4,14 +4,18 @@ import { getCatalogue } from "@/lib/actions/train-programs.actions"
 import { DOMAIN_LABELS } from "./program-text"
 import { LoadView } from "./LoadView"
 import { ProgramCard } from "./ProgramCard"
+import { LoadedSettings } from "./SettingsScreen"
 import { useLoad } from "./use-load"
 
-/** One shelf per domain, with its coach. Recommended programs come first; the rest stay visible and openable. */
+/**
+ * One shelf per domain, with its coach. Recommended programs come first; the rest stay visible and openable.
+ * Who comes here before his settings were ever saved gets them first, because the advice rests on them.
+ */
 export function CatalogueScreen() {
     const { state, retry } = useLoad(getCatalogue)
     return (
         <LoadView state={state} retry={retry}>
-            {sections => (
+            {({ settingsSaved, sections }) => settingsSaved ? (
                 <div className="space-y-8">
                     {sections.map(section => (
                         <section key={section.domain} className="space-y-3">
@@ -31,6 +35,12 @@ export function CatalogueScreen() {
                             ))}
                         </section>
                     ))}
+                </div>
+            ) : (
+                <div className="space-y-4">
+                    <h2 className="text-lg font-space-grotesk font-bold">First, your settings</h2>
+                    {/* From the start, not behind the form: it would hide an error. */}
+                    <LoadedSettings onSaved={retry} />
                 </div>
             )}
         </LoadView>

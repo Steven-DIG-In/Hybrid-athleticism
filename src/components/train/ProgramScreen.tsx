@@ -15,7 +15,7 @@ import { useLoad } from "./use-load"
 export function ProgramScreen({ def }: { def: ProgramDefinition }) {
     const { state, retry } = useLoad(getCatalogue)
     const item = state.status === "ready"
-        ? state.data.flatMap(s => s.items).find(i => i.def.key === def.key)
+        ? state.data.sections.flatMap(s => s.items).find(i => i.def.key === def.key)
         : undefined
     const active = item?.active?.enrolmentId ?? null
 

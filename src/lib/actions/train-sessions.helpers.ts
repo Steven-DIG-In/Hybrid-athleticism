@@ -67,6 +67,9 @@ export type TrainFinishedItem = {
     name: string
     workoutId: string
 }
+/** How far ahead sessions are planned, and how far back finished ones are read. */
+export const PLAN_DAYS = 8 * 7
+
 export type TrainHome = {
     openWorkoutId: string | null
     /** The program the open session belongs to. */

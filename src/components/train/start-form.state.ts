@@ -179,7 +179,7 @@ export const ROWER_EXPLANATION =
 export const blockNotClosedSentence = (programName: string, blockName: string) =>
     `${programName} is started, but "${blockName}" could not be closed.`
 
-export const MAY_HAVE_STARTED = 'It may have started all the same. Check Train before trying again.'
+export const MAY_HAVE_STARTED = 'It may have started all the same. Check the dashboard before trying again.'
 
 type StartOutcome =
     | { kind: 'ignore' }

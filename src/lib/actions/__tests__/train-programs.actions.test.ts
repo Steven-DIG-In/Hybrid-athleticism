@@ -258,34 +258,40 @@ describe('getCatalogue', () => {
         const r = await getCatalogue()
         expect(r.success).toBe(true)
         if (!r.success) return
-        expect(r.data.map(d => d.domain)).toEqual(['strength', 'rower'])
-        expect(r.data[0].coach.name).toBe('Strength coach')
-        expect(r.data[0].items[0].def.key).toBe('madcow-5x5')
-        expect(r.data[0].items[0].rec).toMatchObject({ programKey: 'madcow-5x5', verdict: 'recommended' })
-        expect(r.data[0].items[0].active).toBeNull()
-        expect(r.data[1].items[0].def.key).toBe('pete-plan')
+        expect(r.data.sections.map(d => d.domain)).toEqual(['strength', 'rower'])
+        expect(r.data.sections[0].coach.name).toBe('Strength coach')
+        expect(r.data.sections[0].items[0].def.key).toBe('madcow-5x5')
+        expect(r.data.sections[0].items[0].rec).toMatchObject({ programKey: 'madcow-5x5', verdict: 'recommended' })
+        expect(r.data.sections[0].items[0].active).toBeNull()
+        expect(r.data.sections[1].items[0].def.key).toBe('pete-plan')
+    })
+    it('says whether the settings were ever saved, since the advice rests on them', async () => {
+        setup({ profiles: [profile] })
+        expect(await getCatalogue()).toMatchObject({ success: true, data: { settingsSaved: false } })
+        setup({ profiles: [profile], train_settings: [{ user_id: 'u1', days_per_week: 4, levels: {}, weight_step_kg: 5 }] })
+        expect(await getCatalogue()).toMatchObject({ success: true, data: { settingsSaved: true } })
     })
     it('with no equipment saved the program is not a fit', async () => {
         setup({ profiles: [{ ...profile, equipment_list: null, session_duration_minutes: null }] })
         const r = await getCatalogue()
-        expect(r.success && r.data[0].items[0].rec.verdict).toBe('not-now')
+        expect(r.success && r.data.sections[0].items[0].rec.verdict).toBe('not-now')
     })
     it('marks an active or paused program, and nothing else', async () => {
         setup({ profiles: [profile], program_enrolments: [enrolment(), enrolment({ id: 'e2', program_key: 'pete-plan', domain: 'rower', status: 'paused', state: peteState() })] })
         const r = await getCatalogue()
-        expect(r.success && r.data[0].items[0].active).toEqual({ enrolmentId: 'e1' })
-        expect(r.success && r.data[1].items[0].active).toEqual({ enrolmentId: 'e2' })
+        expect(r.success && r.data.sections[0].items[0].active).toEqual({ enrolmentId: 'e1' })
+        expect(r.success && r.data.sections[1].items[0].active).toEqual({ enrolmentId: 'e2' })
     })
     it('a stopped program is remembered; one started over is not', async () => {
         setup({ profiles: [profile], program_enrolments: [enrolment({ status: 'stopped', ended_at: 'x' })] })
         let r = await getCatalogue()
-        expect(r.success && r.data[0].items[0].rec.reasons).toContain('You stopped this one before.')
+        expect(r.success && r.data.sections[0].items[0].rec.reasons).toContain('You stopped this one before.')
         setup({ profiles: [profile], program_enrolments: [
             enrolment({ status: 'stopped', ended_at: 'x' }),
             enrolment({ id: 'e2', created_at: '2026-12-10T08:00:00Z' }),
         ] })
         r = await getCatalogue()
-        expect(r.success && r.data[0].items[0].rec.reasons).not.toContain('You stopped this one before.')
+        expect(r.success && r.data.sections[0].items[0].rec.reasons).not.toContain('You stopped this one before.')
     })
     it('leaves out an enrolment whose program is missing, and says so', async () => {
         const spy = vi.spyOn(console, 'error').mockImplementation(() => {})

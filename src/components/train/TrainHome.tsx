@@ -1,68 +1,27 @@
 "use client"
 
-import { useEffect, useState } from "react"
+import { useState } from "react"
 import Link from "next/link"
-import { useRouter } from "next/navigation"
-import { Button, buttonVariants } from "@/components/ui/button"
 import { Card } from "@/components/ui/card"
 import { cn } from "@/lib/utils"
 import { localDateString } from "@/components/workout/blank-session.state"
 import { acceptDrop, restartEnrolment } from "@/lib/actions/train-programs.actions"
-import { getTrainHome, startTrainSession } from "@/lib/actions/train-sessions.actions"
-import type { TrainHome as Home, TrainHomeProgram } from "@/lib/actions/train-sessions.helpers"
-import type { Prescription } from "@/lib/train/format"
-import type { ActionResult } from "@/lib/types/training.types"
+import type { TrainHomeProgram } from "@/lib/actions/train-sessions.helpers"
 import { HomeCard } from "./HomeCard"
+import { HomeNotices, RESUME_ID } from "./HomeNotices"
 import { LoadView } from "./LoadView"
 import { LoadedSettings } from "./SettingsScreen"
 import { DAYS_HASH, groupPrograms, weekStrip } from "./train-days.state"
-import { pastLabel, resumeSentence } from "./train-home.state"
-import { useAction } from "./use-action"
-import { useLoad } from "./use-load"
+import { pastLabel } from "./train-home.state"
+import { useHome } from "./use-home"
 import { WeekStrip } from "./WeekStrip"
 
-const RESUME_ID = "train-open-session"
 const ROW = "flex items-center min-h-11 text-sm font-space-grotesk font-semibold"
 const HEADING = "text-xs font-mono uppercase tracking-wider text-neutral-400"
 
-/** The day it was asked for comes along, so "yesterday" and the offers always speak of the same day. */
-async function loadHome(): Promise<ActionResult<{ home: Home; today: string }>> {
-    const today = localDateString()
-    const result = await getTrainHome(today)
-    return result.success ? { success: true, data: { home: result.data, today } } : result
-}
-
 export function TrainHome() {
-    const router = useRouter()
-    const { state, retry, refresh } = useLoad(loadHome)
-    const { run, busy, error } = useAction()
-    /** The card the last action was on, so its error shows there. */
-    const [actedOn, setActedOn] = useState<string | null>(null)
+    const { state, retry, refresh, start, change, busy, error, actedOn } = useHome()
     const [hidden, setHidden] = useState<string[]>([])
-
-    // A phone keeps tabs open overnight: read again whenever the page comes back into view.
-    useEffect(() => {
-        const onVisible = () => {
-            if (document.visibilityState === "visible") void refresh()
-        }
-        document.addEventListener("visibilitychange", onVisible)
-        return () => document.removeEventListener("visibilitychange", onVisible)
-    }, [refresh])
-
-    const start = (enrolmentId: string, rx: Prescription) => {
-        setActedOn(enrolmentId)
-        void run(
-            () => startTrainSession({
-                enrolmentId, sessionKey: rx.sessionKey, variant: rx.variant, today: localDateString(),
-            }),
-            // A refusal usually means that something changed on another device.
-            { done: ({ workoutId }) => router.push(`/train/session/${workoutId}`), failed: refresh, leaves: true },
-        )
-    }
-    const change = (enrolmentId: string, action: () => Promise<ActionResult<unknown>>) => {
-        setActedOn(enrolmentId)
-        void run(action, { done: refresh, failed: refresh })
-    }
 
     const refreshError = state.status === "ready" ? state.refreshError : null
     return (
@@ -91,22 +50,7 @@ export function TrainHome() {
                 )
                 return (
                     <div className="space-y-4">
-                        {refreshError && (
-                            <div role="alert" className="space-y-3">
-                                <p className="text-sm font-inter text-amber-300">This may be out of date. {refreshError}</p>
-                                <Button variant="outline" onClick={() => void refresh()} className="w-full">Try again</Button>
-                            </div>
-                        )}
-                        {home.openWorkoutId && (
-                            <div className="space-y-3 border border-cyan-500/40 bg-cyan-950/20 p-4">
-                                <p id={RESUME_ID} className="text-sm font-inter text-neutral-100">
-                                    {resumeSentence(home)}
-                                </p>
-                                <Link href={`/train/session/${home.openWorkoutId}`} className={cn(buttonVariants(), "w-full h-14")}>
-                                    Resume
-                                </Link>
-                            </div>
-                        )}
+                        <HomeNotices home={home} refreshError={refreshError} onRefresh={() => void refresh()} />
                         {error && !errorHasCard && <p role="alert" className="text-sm font-inter text-red-400">{error}</p>}
 
                         {!home.settingsSaved && <LoadedSettings onSaved={() => void refresh()} />}
