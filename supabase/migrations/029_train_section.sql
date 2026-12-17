@@ -11,7 +11,7 @@
 -- without their policies and functions. Run statement by statement, a failure part
 -- way would leave production half changed, and the file could not be run again.
 --
--- Changes no existing row. NOT YET APPLIED to production.
+-- Changes no existing row. Applied to production on 17 December 2026.
 
 -- ─── train_settings ──────────────────────────────────────────────────────────
 CREATE TABLE public.train_settings (
