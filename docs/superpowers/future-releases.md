@@ -24,5 +24,5 @@ He records his workouts on Garmin. His Garmin Personal API key (read-only, offic
 `GARMIN_PERSONAL_API_KEY`) works: on 2026-12-17 it returned his Madcow A session as a strength activity starting
 2 minutes after the first logged set, with time, heart rate, calories, training load, and sets and reps by Garmin's count.
 The live app does not use the key yet (the old in-app connection, sleep and steps only, was never connected).
-Idea: match the Garmin activity to a Train session by time, and show heart rate, calories, duration and training load
+Now in the build order, after the filters. Idea: match the Garmin activity to a Train session by time, and show heart rate, calories, duration and training load
 with it. Garmin counts sets from the watch, so its count can differ from what was logged.

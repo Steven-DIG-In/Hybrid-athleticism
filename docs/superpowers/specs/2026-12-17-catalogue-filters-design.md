@@ -72,11 +72,14 @@ His words: "Need a how did it feel after each movement and at the end of the wor
    Needs somewhere to be saved, so a database change he has to approve.
 
 ## Order of work
-0. How did it feel, with notes.
+0. How did it feel, with notes. Live 2026-12-17 (`5612d13`, migration 032).
 1. Filters and the new facts, on the two programs there are now. Equipment includes his bars and plates (correction 1).
-2. Weeks with an end and timed pieces, then the four rowing plans.
-3. StrongLifts.
-4. Kettlebell shelf and Prep Strong!.
+2. Garmin next to sessions: match each Garmin activity to its Train session by time and show time, heart rate,
+   calories and training load with it (Steven, 2026-12-17: after the filters). Logged sets stay the truth; Garmin's
+   set count can differ. See `docs/superpowers/future-releases.md`.
+3. Weeks with an end and timed pieces, then the four rowing plans.
+4. StrongLifts.
+5. Kettlebell shelf and Prep Strong!.
 
 Each step is tested, reviewed and released on its own, after his yes.
 
