@@ -20,7 +20,7 @@ const ROW = "flex items-center min-h-11 text-sm font-space-grotesk font-semibold
 const HEADING = "text-xs font-mono uppercase tracking-wider text-neutral-400"
 
 export function TrainHome() {
-    const { state, retry, refresh, start, change, busy, error, actedOn } = useHome()
+    const { state, retry, refresh, start, starting, change, busy, error, actedOn } = useHome()
     const [hidden, setHidden] = useState<string[]>([])
 
     const refreshError = state.status === "ready" ? state.refreshError : null
@@ -38,6 +38,7 @@ export function TrainHome() {
                         blockedBy={home.openWorkoutId ? RESUME_ID : null}
                         hidden={hidden}
                         busy={busy}
+                        starting={starting === p.enrolmentId}
                         error={actedOn === p.enrolmentId ? error : null}
                         grouped={place !== undefined}
                         next={place?.next}

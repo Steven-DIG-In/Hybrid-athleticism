@@ -100,6 +100,13 @@ export function allowedDays({ date, earliest, latest }: TrainPlanItem, today: st
     return days
 }
 
+/**
+ * What a dragged session is marked with. Its own type, not text: the AI planner's calendar on the same
+ * page takes any dropped text for one of its own sessions, and drags its own as text.
+ */
+export const DRAG_TYPE = 'application/x-train-session'
+export const isTrainDrag = (types: readonly string[]) => types.includes(DRAG_TYPE)
+
 export const movingSentence = (title: string, allowed: string[]) =>
     allowed.length > 0 ? `Moving ${title}. Choose a day.` : `${title}. No free day to move it to.`
 

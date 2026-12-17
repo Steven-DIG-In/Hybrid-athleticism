@@ -19,6 +19,12 @@ export function lastDoneSentence(lastSessionOn: string | null, today: string): s
     return days === 1 ? 'Last done yesterday.' : `Last done ${days} days ago.`
 }
 
+/** The Start button of a session. Read aloud it also says which session. */
+export function startLabels(session: string, starting: boolean) {
+    const text = starting ? 'Starting...' : 'Start'
+    return { text, spoken: `${text} ${session}` }
+}
+
 /** The button back to the session the queue is at. `extra` is the optional session today is planned for, if any. */
 export const queuedSessionLabel = (extra: string | null) =>
     extra === null ? 'Show the planned session' : 'Show the interval session'

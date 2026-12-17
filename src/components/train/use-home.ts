@@ -24,6 +24,10 @@ export function useHome() {
     const { run, busy, error } = useAction()
     /** The program the last action was on, so its error shows there. */
     const [actedOn, setActedOn] = useState<string | null>(null)
+    /** The program he tapped Start on, until it fails or the session opens. */
+    const [starting, setStarting] = useState<string | null>(null)
+    /** Whether the answer to that is still to come. */
+    const [startPending, setStartPending] = useState(false)
 
     // A phone keeps tabs open overnight: read again whenever the page comes back into view.
     useEffect(() => {
@@ -35,13 +39,27 @@ export function useHome() {
     }, [refresh])
 
     const start = (enrolmentId: string, rx: Prescription) => {
+        if (busy) return
         setActedOn(enrolmentId)
+        setStarting(enrolmentId)
+        setStartPending(true)
         void run(
             () => startTrainSession({
                 enrolmentId, sessionKey: rx.sessionKey, variant: rx.variant, today: localDateString(),
             }),
-            // A refusal usually means that something changed on another device.
-            { done: ({ workoutId }) => router.push(`/train/session/${workoutId}`), failed: refresh, leaves: true },
+            {
+                done: ({ workoutId }) => {
+                    setStartPending(false)
+                    router.push(`/train/session/${workoutId}`)
+                },
+                // A refusal usually means that something changed on another device.
+                failed: () => {
+                    setStartPending(false)
+                    setStarting(null)
+                    return refresh()
+                },
+                leaves: true,
+            },
         )
     }
     const change = (enrolmentId: string, action: () => Promise<ActionResult<unknown>>) => {
@@ -49,5 +67,5 @@ export function useHome() {
         void run(action, { done: refresh, failed: refresh })
     }
 
-    return { state, retry, refresh, update, start, change, busy, error, actedOn }
+    return { state, retry, refresh, update, start, starting, startPending, change, busy, error, actedOn }
 }

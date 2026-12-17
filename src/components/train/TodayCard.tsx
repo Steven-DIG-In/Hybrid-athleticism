@@ -10,20 +10,27 @@ import type { Prescription } from "@/lib/train/format"
 import { needsHim } from "./dashboard.state"
 import { OptionalSessions } from "./OptionalSessions"
 import { PrescriptionView } from "./PrescriptionView"
+import { StillWaiting } from "./StillWaiting"
+import { startLabels } from "./train-home.state"
 
 /** One session planned for today, to start from here. What else the program asks of him is on the Train page. */
-export function TodayCard({ program, extra, blockedBy, busy, error, onStart }: {
+export function TodayCard({ program, extra, blockedBy, busy, starting, waiting, error, onStart }: {
     program: TrainHomeProgram
     /** Key of the optional session today is for, on a day the program's queue does not need. */
     extra: string | null
     /** Id of the text that says why nothing can be started, when a session is open. */
     blockedBy: string | null
     busy: boolean
+    /** He tapped Start on this one. */
+    starting: boolean
+    /** And the answer is still to come. */
+    waiting: boolean
     error: string | null
     onStart: (rx: Prescription) => void
 }) {
     const [optional, setOptional] = useState(extra)
     const rx = program.optional.find(o => o.sessionKey === optional) ?? program.full
+    const label = startLabels(`${program.name}: ${rx.name}`, starting)
     const says = needsHim(program, blockedBy !== null)
 
     return (
@@ -54,12 +61,13 @@ export function TodayCard({ program, extra, blockedBy, busy, error, onStart }: {
             <Button
                 onClick={() => onStart(rx)}
                 disabled={busy || blockedBy !== null}
-                aria-label={`Start ${program.name}: ${rx.name}`}
+                aria-label={label.spoken}
                 aria-describedby={blockedBy ?? undefined}
                 className="w-full h-14"
             >
-                Start
+                {label.text}
             </Button>
+            {waiting && <StillWaiting />}
             {extra !== null && (
                 <OptionalSessions options={program.optional} chosen={rx.sessionKey} onChoose={setOptional} />
             )}

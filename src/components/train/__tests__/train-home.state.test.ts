@@ -15,6 +15,7 @@ import {
     restartQuestion,
     restartSentence,
     resumeSentence,
+    startLabels,
     statusLabel,
     stopQuestion,
 } from '../train-home.state'
@@ -38,6 +39,13 @@ describe('lastDoneSentence', () => {
         ['2026-12-17', '2026-12-16', 'Last done today.'],
     ])('%s seen on %s', (last, today, sentence) => {
         expect(lastDoneSentence(last, today)).toBe(sentence)
+    })
+})
+
+describe('startLabels', () => {
+    it('what the Start button shows and how it is read aloud, which always begin the same', () => {
+        expect(startLabels('Madcow 5x5: A, medium', false)).toEqual({ text: 'Start', spoken: 'Start Madcow 5x5: A, medium' })
+        expect(startLabels('Madcow 5x5: A, medium', true)).toEqual({ text: 'Starting...', spoken: 'Starting... Madcow 5x5: A, medium' })
     })
 })
 

@@ -458,7 +458,7 @@ export function SessionPoolClient({ data, blockIsEmpty = false }: { data: Dashbo
         startGenerateNext(async () => {
             const result = await generateNextWeekPool()
             if (result.success) {
-                router.push(`/dashboard?week=${result.data.weekNumber}`)
+                router.push(`/dashboard?week=${result.data.weekNumber}`, { scroll: false })
                 router.refresh()
             } else {
                 console.error('Generate next week failed:', result.error)
@@ -482,7 +482,7 @@ export function SessionPoolClient({ data, blockIsEmpty = false }: { data: Dashbo
     const navigateWeek = (direction: 'prev' | 'next') => {
         const target = direction === 'prev' ? currentWeekNumber - 1 : currentWeekNumber + 1
         if (target >= 1 && target <= data.totalWeeks) {
-            router.push(`/dashboard?week=${target}`)
+            router.push(`/dashboard?week=${target}`, { scroll: false })
         }
     }
 

@@ -8,17 +8,11 @@ import { DayFrame, DayHeaders, getModalityMiniConfig, MonthHeader, type useMonth
 import { cn } from "@/lib/utils"
 import type { TrainHome } from "@/lib/actions/train-sessions.helpers"
 import { mondayOf } from "@/lib/train/dates"
-import { calendarSessions, fullDate, pastTheEnd, type CalendarSession, type SessionRef } from "./dashboard.state"
+import { calendarSessions, DRAG_TYPE, fullDate, isTrainDrag, pastTheEnd, type CalendarSession, type SessionRef } from "./dashboard.state"
 
 /** Ids of what focus goes to: a session, and a day it may move to. */
 export const chipId = (id: string) => `train-chip-${id}`
 export const dayId = (date: string) => `train-day-${date}`
-
-/**
- * Its own type, not text: the AI planner's calendar on the same page takes any dropped text for one
- * of its own sessions.
- */
-const DRAG_TYPE = "application/x-train-session"
 
 const CHIP = "w-full min-h-11 flex items-center gap-1 px-1.5 text-left text-[11px] leading-tight font-inter rounded-md transition-colors " +
     "focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-cyan-500"
@@ -127,14 +121,16 @@ export function TrainCalendar({ home, today, month, moving, allowed, onSelect, o
                                     aria-label={fullDate(date)}
                                     onClick={() => onMoveTo(date)}
                                     onDragOver={e => {
+                                        if (!isTrainDrag(e.dataTransfer.types)) return
                                         e.preventDefault()
                                         e.dataTransfer.dropEffect = "move"
                                         setOver(date)
                                     }}
                                     onDragLeave={() => setOver(null)}
                                     onDrop={e => {
-                                        e.preventDefault()
                                         setOver(null)
+                                        if (!isTrainDrag(e.dataTransfer.types)) return
+                                        e.preventDefault()
                                         onMoveTo(date)
                                     }}
                                     className={cn(

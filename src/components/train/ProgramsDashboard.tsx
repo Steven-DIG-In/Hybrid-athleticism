@@ -1,6 +1,7 @@
 "use client"
 
 import { useEffect, useRef, useState, type ReactNode } from "react"
+import { flushSync } from "react-dom"
 import Link from "next/link"
 import { Check } from "lucide-react"
 import { DayHeaders, useMonth } from "@/components/dashboard/MonthGrid"
@@ -87,7 +88,7 @@ function DaysUnknown({ home, onRetry }: { home: TrainHome; onRetry: () => void }
 }
 
 function Programs({ home, today, hook }: Shown & { hook: Hook }) {
-    const { refresh, update, start, busy, error, actedOn } = hook
+    const { refresh, update, start, starting, startPending, busy, error, actedOn } = hook
     const month = useMonth(today)
     const save = useAction()
     /** The session he is moving, and the button he chose it with, which gets the focus back. */
@@ -155,7 +156,8 @@ function Programs({ home, today, hook }: Shown & { hook: Hook }) {
         void save.run(() => moveTrainSession({ enrolmentId, from, to, today }), {
             done: refresh,
             failed: async () => {
-                show(was)
+                // On screen before the focus moves: the place it was moved to is about to go, and focus with it.
+                flushSync(() => show(was))
                 focusSoon(chip)
                 await refresh()
             },
@@ -176,6 +178,8 @@ function Programs({ home, today, hook }: Shown & { hook: Hook }) {
                             extra={extra}
                             blockedBy={blockedBy}
                             busy={busy}
+                            starting={starting === program.enrolmentId}
+                            waiting={startPending && starting === program.enrolmentId}
                             error={actedOn === program.enrolmentId ? error : null}
                             onStart={rx => start(program.enrolmentId, rx)}
                         />

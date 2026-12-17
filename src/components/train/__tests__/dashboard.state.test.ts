@@ -8,7 +8,9 @@ import { planSessions, type SessionMove } from '@/lib/train/schedule'
 import {
     allowedDays,
     calendarSessions,
+    DRAG_TYPE,
     fullDate,
+    isTrainDrag,
     movingSentence,
     needsHim,
     pastTheEnd,
@@ -242,6 +244,16 @@ describe('weekLoad', () => {
         ]
         expect(totals({ today: WED, days: { rower: [4] }, done: strange })).toEqual([0, 0, 0, 6, 0, 0, 0])
     })
+})
+
+describe('isTrainDrag', () => {
+    it('only a session dragged from the programs\' calendar', () => {
+        expect(isTrainDrag([DRAG_TYPE])).toBe(true)
+        expect(isTrainDrag(['text/plain'])).toBe(false) // a session of the AI planner
+        expect(isTrainDrag(['Files'])).toBe(false)
+        expect(isTrainDrag([])).toBe(false)
+    })
+    it('is in lower case, as browsers give types back', () => expect(DRAG_TYPE).toBe(DRAG_TYPE.toLowerCase()))
 })
 
 describe('the words', () => {

@@ -11,7 +11,7 @@ import { ConfirmPanel } from "./ConfirmPanel"
 import { OptionalSessions } from "./OptionalSessions"
 import { PrescriptionView } from "./PrescriptionView"
 import { DAYS_HASH } from "./train-days.state"
-import { dropKey, dropSentence, lastDoneSentence, queuedSessionLabel, restartKey, restartSentence } from "./train-home.state"
+import { dropKey, dropSentence, lastDoneSentence, queuedSessionLabel, restartKey, restartSentence, startLabels } from "./train-home.state"
 
 const WIDE = "w-full h-auto min-h-12 px-3 py-3 whitespace-normal normal-case"
 
@@ -22,6 +22,7 @@ export function HomeCard({
     blockedBy,
     hidden,
     busy,
+    starting,
     error,
     grouped = false,
     next,
@@ -38,6 +39,8 @@ export function HomeCard({
     /** Keys of the offers he turned down since the page loaded. */
     hidden: string[]
     busy: boolean
+    /** He tapped Start on this one. */
+    starting: boolean
     error: string | null
     /** It sits under a heading such as Today, so its own headings go one level down. */
     grouped?: boolean
@@ -56,6 +59,8 @@ export function HomeCard({
     const chosen = typeof choice === "object" ? program.optional.find(o => o.sessionKey === choice.optional) : undefined
     const short = choice === "short"
     const rx = chosen ?? (short ? program.short : program.full)
+
+    const label = startLabels(`${program.name}: ${rx.name}${short ? ", short version" : ""}`, starting)
 
     const { enrolmentId, restart } = program
     const page = `/train/programs/${enrolmentId}`
@@ -121,11 +126,11 @@ export function HomeCard({
             <Button
                 onClick={() => onStart(rx)}
                 disabled={busy || blockedBy !== null}
-                aria-label={`Start ${program.name}: ${rx.name}${short ? ", short version" : ""}`}
+                aria-label={label.spoken}
                 aria-describedby={blockedBy ?? undefined}
                 className="w-full h-14"
             >
-                Start
+                {label.text}
             </Button>
             {choice === "full" ? (
                 <Button variant="outline" onClick={() => setChoice("short")} className={WIDE}>Rough day</Button>
