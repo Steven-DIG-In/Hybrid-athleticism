@@ -1,3 +1,5 @@
+import { localDateString } from '@/components/workout/blank-session.state'
+
 /** The dates of a month's calendar, Monday first. */
 
 export const MONTH_NAMES = ['January', 'February', 'March', 'April', 'May', 'June',
@@ -18,14 +20,6 @@ export function shiftMonth({ year, month }: Month, by: 1 | -1): Month {
     return { year: shifted.getFullYear(), month: shifted.getMonth() }
 }
 
-/** Format a local Date as YYYY-MM-DD without UTC conversion (avoids DST bugs). */
-export function toLocalDateStr(d: Date): string {
-    const y = d.getFullYear()
-    const m = String(d.getMonth() + 1).padStart(2, '0')
-    const day = String(d.getDate()).padStart(2, '0')
-    return `${y}-${m}-${day}`
-}
-
 export function monthDays(year: number, month: number): MonthDay[] {
     const firstDay = new Date(year, month, 1)
     const lastDay = new Date(year, month + 1, 0)
@@ -35,19 +29,19 @@ export function monthDays(year: number, month: number): MonthDay[] {
     const dates: MonthDay[] = []
 
     for (let i = startDow - 1; i >= 0; i--) {
-        const dateStr = toLocalDateStr(new Date(year, month, -i))
+        const dateStr = localDateString(new Date(year, month, -i))
         dates.push({ key: `prev-${dateStr}`, date: dateStr, inMonth: false })
     }
 
     for (let i = 1; i <= daysInMonth; i++) {
-        const dateStr = toLocalDateStr(new Date(year, month, i))
+        const dateStr = localDateString(new Date(year, month, i))
         dates.push({ key: dateStr, date: dateStr, inMonth: true })
     }
 
     const remainder = dates.length % 7
     if (remainder > 0) {
         for (let i = 1; i <= 7 - remainder; i++) {
-            const dateStr = toLocalDateStr(new Date(year, month + 1, i))
+            const dateStr = localDateString(new Date(year, month + 1, i))
             dates.push({ key: `next-${dateStr}`, date: dateStr, inMonth: false })
         }
     }

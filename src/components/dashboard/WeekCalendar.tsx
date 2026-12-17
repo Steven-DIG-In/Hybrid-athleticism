@@ -7,7 +7,8 @@ import type { WorkoutWithSets, DayLoadSummary } from '@/lib/types/training.types
 import { getLoadStatusColors } from '@/lib/scheduling/load-scoring'
 import { effectiveCalendarDate } from '@/lib/scheduling/effective-date'
 import { LoadInterferenceGraph } from './LoadInterferenceGraph'
-import { monthDays, toLocalDateStr } from './month-grid'
+import { localDateString } from '@/components/workout/blank-session.state'
+import { monthDays } from './month-grid'
 import { DayFrame, DayHeaders, getModalityMiniConfig, MonthHeader, useMonth } from './MonthGrid'
 
 // ─── Props ─────────────────────────────────────────────────────────────────
@@ -287,7 +288,7 @@ export function WeekCalendar({
     onDragEndSession,
     draggingSessionId,
 }: WeekCalendarProps) {
-    const todayStr = toLocalDateStr(new Date())
+    const todayStr = localDateString(new Date())
 
     const { month, show, prev, next } = useMonth(weekStartDate)
 
@@ -326,7 +327,7 @@ export function WeekCalendar({
         const start = new Date(weekStartDate + 'T00:00:00')
         const end = new Date(weekEndDate + 'T00:00:00')
         for (let d = new Date(start); d <= end; d.setDate(d.getDate() + 1)) {
-            set.add(toLocalDateStr(d))
+            set.add(localDateString(d))
         }
         return set
     }, [weekStartDate, weekEndDate])
@@ -339,7 +340,7 @@ export function WeekCalendar({
     return (
         <div className="flex flex-col h-full">
             {/* ─── Calendar Header ──────────────────────────── */}
-            <MonthHeader month={month} onToday={() => show(toLocalDateStr(new Date()))} onPrev={prev} onNext={next}>
+            <MonthHeader month={month} onToday={() => show(localDateString(new Date()))} onPrev={prev} onNext={next}>
                 {selectedSessionId && (
                     <motion.span
                         initial={{ opacity: 0, x: 8 }}
