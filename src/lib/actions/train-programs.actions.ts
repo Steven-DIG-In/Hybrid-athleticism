@@ -11,7 +11,6 @@
  * matches no row and is refused.
  */
 
-import { revalidatePath } from 'next/cache'
 import type { ActionResult } from '@/lib/types/training.types'
 import type { Json } from '@/lib/types/database.types'
 import { recommend, COACHES, goalsFromProfile, type Athlete, type Recommendation } from '@/lib/train/coaches'
@@ -30,12 +29,14 @@ import { applyDrop, applyTimeOff, dropOffers, restartInputs } from '@/lib/train/
 import { closeMesocycle } from './block-retrospective.actions'
 import {
     UNIQUE_VIOLATION,
+    clearTrainMoves,
     hasOpenSession,
     loadEnrolments,
     loadLiveEnrolment,
     loadSettings,
     loadTrainDays,
     readOrNull,
+    refreshTrain,
     runSignedIn,
     withDefinitions,
     writeTrainDays,
@@ -112,23 +113,44 @@ export async function saveTrainSettings(input: TrainSettings): Promise<ActionRes
             { onConflict: 'user_id' },
         )
         if (error) return dbFail(error.message)
-        revalidatePath('/train')
+        refreshTrain()
         return { success: true, data: null }
     })
 }
 
-/** The weekdays for one kind of training. Reminders only: no program reads them. */
+/** The weekdays for one kind of training. They give sessions their dates; no program reads them. */
 export async function saveTrainDays(domain: Domain, days: number[]): Promise<ActionResult<null>> {
     return runSignedIn(SAVE_FAILED, async ctx => {
         const known = domainSchema.safeParse(domain)
         if (!known.success) return fail('That kind of training was not found.')
         const picked = cleanDays(days)
         if (!picked) return fail(BAD_DAYS)
+        const saved = (await loadTrainDays(ctx))[known.data]
+        if (picked.join() !== saved.join()) {
+            // Before the days: if this fails nothing has changed, so trying again clears them still.
+            const movesProblem = await clearTrainMoves(ctx, known.data)
+            if (movesProblem) return dbFail(movesProblem)
+        }
         const problem = await writeTrainDays(ctx, known.data, picked)
         if (problem) return dbFail(problem)
-        revalidatePath('/train')
+        refreshTrain()
         return { success: true, data: null }
     })
+}
+
+/** Which dashboard to show. Null when it cannot be read, which is not the same as none. */
+export async function hasActivePrograms(): Promise<boolean | null> {
+    const found = await runSignedIn(LOAD_FAILED, async ctx => {
+        const { data, error } = await ctx.supabase
+            .from('program_enrolments')
+            .select('id')
+            .eq('user_id', ctx.userId)
+            .eq('status', 'active')
+            .limit(1)
+        if (error) throw new Error(error.message)
+        return { success: true, data: (data ?? []).length > 0 }
+    })
+    return found.success ? found.data : null
 }
 
 type CatalogueItem = { def: ProgramDefinition; rec: Recommendation; active: { enrolmentId: string } | null }
@@ -308,23 +330,30 @@ export async function enrol(input: {
             p_started_on: input.startedOn,
             p_replace: input.replaceEnrolmentId ?? undefined,
         })
+        // A move belongs to the old program or the old days. One left behind only puts a session on
+        // another day, so this never turns a start into a failure.
+        if (id || days) {
+            try {
+                const movesProblem = await clearTrainMoves(ctx, def.domain)
+                if (movesProblem) throw new Error(movesProblem)
+            } catch (e) {
+                console.error('Train: could not clear the moves, carrying on:', e)
+            }
+        }
         if (error || !id) return dbFail(error?.message ?? 'no id returned')
 
         let blockError: string | null = null
-        let blockClosed = false
         if (input.closeBlockId) {
             // The program is already saved: nothing thrown here may turn that into a failure.
             try {
                 const closed = await closeMesocycle(input.closeBlockId)
-                blockClosed = closed.success
                 blockError = closed.success ? null : closed.error
             } catch (e) {
                 console.error('Train: closing the old block threw:', e)
                 blockError = 'The old block could not be closed.'
             }
         }
-        revalidatePath('/train')
-        if (blockClosed) revalidatePath('/dashboard')
+        refreshTrain()
         return { success: true, data: { enrolmentId: id, blockError } }
     })
 }
@@ -361,7 +390,7 @@ export async function setEnrolmentStatus(
             if (saved.code === UNIQUE_VIOLATION) return fail(RESUME_BLOCKED)
             return saved.message === 'enrolment changed' ? fail(CHANGED) : dbFail(saved.message)
         }
-        revalidatePath('/train')
+        refreshTrain()
         return { success: true, data: null }
     })
 }
@@ -395,7 +424,7 @@ export async function restartEnrolment(id: string, today: string): Promise<Actio
             p_replace: id,
         })
         if (error || !enrolmentId) return dbFail(error?.message ?? 'no id returned')
-        revalidatePath('/train')
+        refreshTrain()
         return { success: true, data: { enrolmentId } }
     })
 }
@@ -417,7 +446,7 @@ export async function acceptDrop(id: string, lift: string): Promise<ActionResult
 
         const saved = await writeEnrolment(ctx, row, { state: applyDrop(def, state, lift) })
         if (!saved.ok) return saved.message === 'enrolment changed' ? fail(CHANGED) : dbFail(saved.message)
-        revalidatePath('/train')
+        refreshTrain()
         return { success: true, data: null }
     })
 }

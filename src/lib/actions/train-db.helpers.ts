@@ -3,10 +3,12 @@
  * settings and enrolments. It pulls in server code, so no component may import it.
  */
 
+import { revalidatePath } from 'next/cache'
 import { createClient } from '@/lib/supabase/server'
 import type { ActionResult } from '@/lib/types/training.types'
 import { getProgram } from '@/lib/train/catalogue'
 import type { Domain, ProgramDefinition } from '@/lib/train/format'
+import type { SessionMove } from '@/lib/train/schedule'
 import {
     DOMAINS,
     PROGRAM_ENDED,
@@ -36,6 +38,12 @@ export async function runSignedIn<T>(
         console.error('Train action failed:', e)
         return fail(failed)
     }
+}
+
+/** Both screens show the programs, so whatever changes one changes the other. */
+export function refreshTrain() {
+    revalidatePath('/train')
+    revalidatePath('/dashboard')
 }
 
 export async function loadSettings(ctx: Ctx): Promise<{ settings: TrainSettings; saved: boolean }> {
@@ -85,6 +93,35 @@ export async function writeTrainDays(ctx: Ctx, domain: Domain, days: number[]): 
     const { error } = await ctx.supabase
         .from('train_days')
         .upsert({ user_id: ctx.userId, domain, days }, { onConflict: 'user_id,domain' })
+    return error?.message ?? null
+}
+
+export type StoredMove = SessionMove & { domain: string }
+
+export async function loadTrainMoves(ctx: Ctx): Promise<StoredMove[]> {
+    const { data, error } = await ctx.supabase
+        .from('train_day_moves')
+        .select('domain, from_date, to_date')
+        .eq('user_id', ctx.userId)
+    if (error) throw new Error(error.message)
+    return (data ?? []).map(m => ({ domain: m.domain, from: m.from_date, to: m.to_date }))
+}
+
+/** Puts the session of one date on another, or back on its own. Returns the database's error text, or null. */
+export async function writeTrainMove(ctx: Ctx, domain: Domain, { from, to }: SessionMove): Promise<string | null> {
+    const table = ctx.supabase.from('train_day_moves')
+    const { error } = from === to
+        ? await table.delete().eq('user_id', ctx.userId).eq('domain', domain).eq('from_date', from)
+        : await table.upsert(
+            { user_id: ctx.userId, domain, from_date: from, to_date: to },
+            { onConflict: 'user_id,domain,from_date' },
+        )
+    return error?.message ?? null
+}
+
+/** For when the dates they belong to are gone. Returns the database's error text, or null. */
+export async function clearTrainMoves(ctx: Ctx, domain: Domain): Promise<string | null> {
+    const { error } = await ctx.supabase.from('train_day_moves').delete().eq('user_id', ctx.userId).eq('domain', domain)
     return error?.message ?? null
 }
 

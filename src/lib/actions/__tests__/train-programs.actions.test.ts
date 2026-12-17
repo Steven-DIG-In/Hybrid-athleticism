@@ -22,6 +22,7 @@ import {
     getCatalogue,
     getProgramStart,
     getTrainSettings,
+    hasActivePrograms,
     restartEnrolment,
     saveTrainDays,
     saveTrainSettings,
@@ -80,6 +81,7 @@ function setup(tables: Record<string, any[]> = {}, onFrom?: (table: string) => v
     return fake
 }
 const row = (id: string): any => fake.rows('program_enrolments').find(r => r.id === id)
+const refreshed = () => vi.mocked(revalidatePath).mock.calls.map(c => c[0])
 
 beforeEach(() => {
     vi.mocked(revalidatePath).mockClear()
@@ -103,6 +105,7 @@ describe('not signed in', () => {
             saveTrainDays('strength', [1]),
         ])
         for (const r of results) expect(r).toEqual({ success: false, error: 'Not authenticated' })
+        expect(await hasActivePrograms()).toBeNull()
         expect(fake.writes).toEqual([])
         expect(fake.rpcCalls).toEqual([])
     })
@@ -164,6 +167,9 @@ describe('settings', () => {
 })
 
 const daysRow = (domain: string, days: number[], user_id = 'u1') => ({ id: `${user_id}-${domain}`, user_id, domain, days })
+const moveRow = (domain: string, from_date: string, user_id = 'u1') =>
+    ({ id: `${user_id}-${domain}-${from_date}`, user_id, domain, from_date, to_date: '2026-12-19' })
+const savedMoves = () => fake.rows('train_day_moves').map(r => r.id)
 const savedDays = () => fake.rows('train_days').map(r => [r.user_id, r.domain, r.days])
 
 describe('saveTrainDays', () => {
@@ -171,7 +177,31 @@ describe('saveTrainDays', () => {
         setup({ train_days: [daysRow('rower', [2]), daysRow('strength', [6], 'u2')] })
         expect(await saveTrainDays('strength', [5, 1, 3])).toEqual({ success: true, data: null })
         expect(savedDays()).toEqual([['u1', 'rower', [2]], ['u2', 'strength', [6]], ['u1', 'strength', [1, 3, 5]]])
-        expect(revalidatePath).toHaveBeenCalledWith('/train')
+        expect(refreshed()).toEqual(['/train', '/dashboard'])
+    })
+    it('changed days clear the moves of that kind of training only', async () => {
+        const theirs = moveRow('strength', '2026-12-18', 'u2')
+        const tables = {
+            train_days: [daysRow('strength', [1, 3, 5])],
+            train_day_moves: [moveRow('strength', '2026-12-18'), moveRow('strength', '2026-12-21'), moveRow('rower', '2026-12-18'), theirs],
+        }
+        setup(tables)
+        expect((await saveTrainDays('strength', [1, 3])).success).toBe(true)
+        expect(savedMoves()).toEqual(['u1-rower-2026-12-18', theirs.id])
+    })
+    it('the same days saved again keep the moves', async () => {
+        setup({ train_days: [daysRow('strength', [1, 3, 5])], train_day_moves: [moveRow('strength', '2026-12-18')] })
+        expect((await saveTrainDays('strength', [5, 3, 1])).success).toBe(true)
+        expect(savedMoves()).toHaveLength(1)
+    })
+    it('if the moves cannot be cleared the days stay as they were, so that trying again clears them', async () => {
+        vi.spyOn(console, 'error').mockImplementation(() => {})
+        setup({ train_days: [daysRow('strength', [1, 3, 5])], train_day_moves: [moveRow('strength', '2026-12-18')] })
+        fake.failNext('train_day_moves', 'delete')
+        expect(await saveTrainDays('strength', [1])).toEqual({ success: false, error: 'Could not save. Try again.' })
+        expect(savedDays()).toEqual([['u1', 'strength', [1, 3, 5]]])
+        expect((await saveTrainDays('strength', [1])).success).toBe(true)
+        expect(savedMoves()).toEqual([])
     })
     it('a second save replaces the first, and none picked is kept as an empty list', async () => {
         setup({ train_days: [daysRow('strength', [1, 3, 5])] })
@@ -349,8 +379,7 @@ describe('enrol', () => {
             p_program_key: 'madcow-5x5', p_program_version: madcow.version, p_domain: 'strength',
             p_inputs: { bests, rowed: [] }, p_state: madcowState(), p_started_on: TODAY, p_replace: undefined,
         })
-        expect(revalidatePath).toHaveBeenCalledWith('/train')
-        expect(revalidatePath).not.toHaveBeenCalledWith('/dashboard')
+        expect(refreshed()).toEqual(['/train', '/dashboard'])
     })
     it('saves the days it is given before the program starts', async () => {
         const order: string[] = []
@@ -363,7 +392,35 @@ describe('enrol', () => {
         }
         expect((await enrol(input({ days: [5, 1] }))).success).toBe(true)
         expect(savedDays()).toEqual([['u1', 'strength', [1, 5]]])
-        expect(order.slice(-2)).toEqual(['train_days', 'train_enrol'])
+        expect(order.slice(-3)).toEqual(['train_days', 'train_enrol', 'train_day_moves'])
+    })
+    it('a new program clears the moves of its kind of training', async () => {
+        setup({ train_day_moves: [moveRow('strength', '2026-12-18'), moveRow('rower', '2026-12-18')] })
+        expect((await enrol(input())).success).toBe(true)
+        expect(savedMoves()).toEqual(['u1-rower-2026-12-18'])
+    })
+    it('a start that fails leaves the moves, unless the days they belong to have changed', async () => {
+        const tables = {
+            program_enrolments: [enrolment()], program_sessions: [openSession], train_day_moves: [moveRow('strength', '2026-12-18')],
+        }
+        setup(tables)
+        expect((await enrol(input({ replaceEnrolmentId: 'e1' }))).success).toBe(false)
+        expect(savedMoves()).toHaveLength(1)
+        setup(tables)
+        expect((await enrol(input({ replaceEnrolmentId: 'e1', days: [2] }))).success).toBe(false)
+        expect(savedMoves()).toEqual([])
+    })
+    it('moves that cannot be cleared are logged, and the program has still started', async () => {
+        const log = vi.spyOn(console, 'error').mockImplementation(() => {})
+        setup({ train_day_moves: [moveRow('strength', '2026-12-18')] })
+        fake.failNext('train_day_moves', 'delete')
+        const started = { success: true, data: { enrolmentId: 'en-1', blockError: null } }
+        expect(await enrol(input())).toEqual(started)
+        expect(log).toHaveBeenCalledTimes(1)
+
+        setup({}, table => { if (table === 'train_day_moves') throw new Error('offline') })
+        expect(await enrol(input())).toEqual(started)
+        expect(log).toHaveBeenCalledTimes(2)
     })
     it('without days it leaves the ones already picked', async () => {
         setup({ train_days: [daysRow('strength', [2])] })
@@ -444,7 +501,7 @@ describe('enrol', () => {
         expect(row('old').status).toBe('active')
         expect(closeMesocycle).not.toHaveBeenCalled()
     })
-    it('closes the old block after enrolling, and revalidates the dashboard', async () => {
+    it('closes the old block after enrolling', async () => {
         setup()
         const order: string[] = []
         closeMesocycle.mockImplementation(async () => {
@@ -455,7 +512,6 @@ describe('enrol', () => {
         expect(r).toEqual({ success: true, data: { enrolmentId: 'en-1', blockError: null } })
         expect(closeMesocycle).toHaveBeenCalledWith('m1')
         expect(order).toEqual(['close after 1 rpc'])
-        expect(revalidatePath).toHaveBeenCalledWith('/dashboard')
     })
     it('if closing the block fails the enrolment stands and blockError says why', async () => {
         setup()
@@ -463,8 +519,7 @@ describe('enrol', () => {
         const r = await enrol(input({ closeBlockId: 'm1' }))
         expect(r).toEqual({ success: true, data: { enrolmentId: 'en-1', blockError: 'Block not found' } })
         expect(fake.rows('program_enrolments')).toHaveLength(1)
-        expect(revalidatePath).toHaveBeenCalledWith('/train')
-        expect(revalidatePath).not.toHaveBeenCalledWith('/dashboard')
+        expect(refreshed()).toEqual(['/train', '/dashboard'])
     })
     it('a throw from closeMesocycle leaves the enrolment standing and gives a plain blockError', async () => {
         setup()
@@ -476,8 +531,7 @@ describe('enrol', () => {
             data: { enrolmentId: 'en-1', blockError: 'The old block could not be closed.' },
         })
         expect(fake.rows('program_enrolments')).toHaveLength(1)
-        expect(revalidatePath).toHaveBeenCalledWith('/train')
-        expect(revalidatePath).not.toHaveBeenCalledWith('/dashboard')
+        expect(refreshed()).toEqual(['/train', '/dashboard'])
         expect(spy).toHaveBeenCalled()
     })
     it('treats a missing replaceEnrolmentId like null', async () => {
@@ -673,5 +727,38 @@ describe('acceptDrop', () => {
         setup({ program_enrolments: [enrolment({ state: missed(), status: 'stopped' })] })
         expect((await acceptDrop('e1', 'squat')).success).toBe(false)
         expect(fake.writes).toEqual([])
+    })
+})
+
+describe('what the dashboard shows is read again', () => {
+    it.each([
+        ['settings', () => saveTrainSettings({ daysPerWeek: 3, levels: { strength: 'beginner', rower: 'beginner' }, weightStepKg: 5 })],
+        ['status', () => setEnrolmentStatus('e1', 'paused')],
+        ['restart', () => restartEnrolment('e1', TODAY)],
+        ['drop', () => acceptDrop('e1', 'squat')],
+    ])('after a change of %s', async (_, action) => {
+        const state = madcowState()
+        state.lifts.squat.misses = 3
+        setup({ program_enrolments: [enrolment({ state })] })
+        expect((await action()).success).toBe(true)
+        expect(refreshed()).toEqual(['/train', '/dashboard'])
+    })
+})
+
+describe('hasActivePrograms', () => {
+    it.each([
+        ['none', [], false],
+        ['an active one', [enrolment({ status: 'stopped' }), enrolment({ id: 'e2' })], true],
+        ['a paused or stopped one', [enrolment({ status: 'paused' }), enrolment({ id: 'e2', status: 'stopped' })], false],
+        ['someone else\'s', [enrolment({ user_id: 'u2' })], false],
+    ])('%s', async (_, program_enrolments, answer) => {
+        setup({ program_enrolments })
+        expect(await hasActivePrograms()).toBe(answer)
+    })
+    it('is null when it cannot be read', async () => {
+        vi.spyOn(console, 'error').mockImplementation(() => {})
+        setup({ program_enrolments: [enrolment()] })
+        fake.failNext('program_enrolments', 'select')
+        expect(await hasActivePrograms()).toBeNull()
     })
 })

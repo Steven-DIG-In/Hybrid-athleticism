@@ -1,7 +1,7 @@
 'use server'
 
 /**
- * Train: the home page, and starting, logging, finishing, correcting and discarding a session.
+ * Train: the home page, and moving, starting, logging, finishing, correcting and discarding a session.
  *
  * The client sends what was lifted or rowed, never state: results and the state after them are
  * worked out here, from the prescription and state stored when the session started. Starting and
@@ -13,12 +13,12 @@
  * progress or a training max.
  */
 
-import { revalidatePath } from 'next/cache'
 import type { ActionResult } from '@/lib/types/training.types'
 import type { Json } from '@/lib/types/database.types'
+import { programShortName } from '@/components/train/program-text'
 import { getProgram, liftNames } from '@/lib/train/catalogue'
 import { isRealDate } from '@/lib/train/dates'
-import { domainSchema, programStateSchema, type Prescription } from '@/lib/train/format'
+import { programStateSchema, type Prescription } from '@/lib/train/format'
 import { roundToLoadable } from '@/lib/train/loading'
 import { nextSessionKey, prescribe } from '@/lib/train/runner'
 import { applyTimeOff, dropOffers, restartOffer } from '@/lib/train/time-off'
@@ -31,21 +31,26 @@ import {
     loadEnrolments,
     loadSettings,
     loadTrainDays,
+    loadTrainMoves,
     readOrNull,
+    refreshTrain,
     runSignedIn,
     withDefinitions,
+    writeTrainMove,
 } from './train-db.helpers'
 import { DOMAINS, LOAD_FAILED, SAVE_FAILED, dbFail, fail, loadingFrom } from './train-programs.helpers'
 import {
     asReasons,
     dayOf,
+    describeFinished,
     isCorrectable,
     liftBests,
-    loadDoneThisWeek,
+    loadFinished,
     loadOpenSession,
     loadOpenSet,
     loadRowInput,
     loadSession,
+    planEnrolment,
     rowBests,
     storedReasons,
 } from './train-session-reads.helpers'
@@ -66,18 +71,21 @@ import {
 } from './train-sessions.helpers'
 
 const BAD_DATE = 'Invalid date'
+const NO_SUCH_SESSION = 'That session is no longer on that day. Reload and try again.'
+const OUT_OF_ORDER = 'Choose a day after this program\'s session before it, and before its next one.'
 const HISTORY_LIMIT = 50
 const PAST_LIMIT = 10
 
 export async function getTrainHome(today: string): Promise<ActionResult<TrainHome>> {
     return runSignedIn(LOAD_FAILED, async ctx => {
         if (!isRealDate(today)) return fail(BAD_DATE)
-        const [{ settings, saved }, rows, open, days, finished] = await Promise.all([
+        const [{ settings, saved }, rows, open, days, moves, finished] = await Promise.all([
             loadSettings(ctx),
             loadEnrolments(ctx),
             loadOpenSession(ctx),
             readOrNull('the days', loadTrainDays(ctx)),
-            readOrNull('the sessions of this week', loadDoneThisWeek(ctx, today)),
+            readOrNull('the moves', loadTrainMoves(ctx)),
+            readOrNull('the finished sessions', loadFinished(ctx, today)),
         ])
         const loading = loadingFrom(settings)
         const withStatus = (status: string) => {
@@ -85,14 +93,18 @@ export async function getTrainHome(today: string): Promise<ActionResult<TrainHom
             return DOMAINS.flatMap(domain => known.filter(k => k.def.domain === domain))
         }
 
-        const programs = withStatus('active').map(({ row, def }) => {
+        const active = withStatus('active')
+        const programs = active.map(({ row, def }) => {
             const stored = programStateSchema.parse(row.state)
             // For display only. Saving it here would charge the time off twice.
             const { state, reason } = applyTimeOff(def, stored, today)
             const restart = restartOffer(def, stored, today)
             return {
                 enrolmentId: row.id,
+                programKey: def.key,
+                programVersion: def.version,
                 name: def.name,
+                shortName: programShortName(def.key),
                 domain: def.domain,
                 spacing: def.spacing,
                 lastSessionOn: stored.lastSessionOn,
@@ -120,13 +132,11 @@ export async function getTrainHome(today: string): Promise<ActionResult<TrainHom
             startedOn: row.started_on,
             endedOn: row.ended_at?.slice(0, 10) ?? null,
         }))
-        // Half of it would mislead: a session he has done would show as still to do.
-        const week = days && finished ? { days, finished } : null
-        // The kind of training comes from the programs already read, so this needs no further read.
-        const doneThisWeek = (week?.finished ?? []).flatMap(({ date, enrolmentId }) => {
-            const domain = domainSchema.safeParse(rows.find(r => r.id === enrolmentId)?.domain)
-            return domain.success ? [{ date, domain: domain.data }] : []
-        })
+        // Part of it would mislead: a session he has done or moved would show as still to do.
+        const known = days && moves && finished ? { days, moves, finished: describeFinished(finished, rows) } : null
+        const plan = known
+            ? active.flatMap(p => planEnrolment(p, known, today)).sort((a, b) => a.date.localeCompare(b.date))
+            : []
         return {
             success: true,
             data: {
@@ -136,11 +146,49 @@ export async function getTrainHome(today: string): Promise<ActionResult<TrainHom
                 programs,
                 paused,
                 past,
-                days: week?.days ?? daysBy(() => []),
-                doneThisWeek,
-                daysKnown: week !== null,
+                days: known?.days ?? daysBy(() => []),
+                plan,
+                finished: known?.finished ?? [],
+                daysKnown: known !== null,
             },
         }
+    })
+}
+
+/**
+ * Puts a planned session on another day. `from` is the date the picked days gave it, so moving it
+ * there puts it back. The plan is worked out again here, and any read that fails is an error:
+ * a session is never moved on a guess.
+ */
+export async function moveTrainSession(input: {
+    enrolmentId: string
+    from: string
+    to: string
+    today: string
+}): Promise<ActionResult<null>> {
+    return runSignedIn(SAVE_FAILED, async ctx => {
+        const { enrolmentId, from, to, today } = input
+        if (![from, to, today].every(isRealDate)) return fail(BAD_DATE)
+        const [rows, days, moves, finished] = await Promise.all([
+            loadEnrolments(ctx),
+            loadTrainDays(ctx),
+            loadTrainMoves(ctx),
+            loadFinished(ctx, today),
+        ])
+        const row = rows.find(r => r.id === enrolmentId)
+        const def = row && getProgram(row.program_key, row.program_version)
+        if (!row || !def) return dbFail('enrolment not found')
+        if (row.status !== 'active') return dbFail('enrolment not active')
+
+        const plan = planEnrolment({ row, def }, { days, moves, finished: describeFinished(finished, rows) }, today)
+        const session = plan.find(s => s.from === from)
+        if (!session) return fail(NO_SUCH_SESSION)
+        if (to < session.earliest || to > session.latest) return fail(OUT_OF_ORDER)
+
+        const problem = await writeTrainMove(ctx, def.domain, { from, to })
+        if (problem) return dbFail(problem)
+        refreshTrain()
+        return { success: true, data: null }
     })
 }
 
@@ -208,7 +256,7 @@ export async function startTrainSession(input: {
             }
             return dbFail(message)
         }
-        revalidatePath('/train')
+        refreshTrain()
         return { success: true, data: { workoutId } }
     })
 }
@@ -426,7 +474,7 @@ export async function discardTrainSession(workoutId: string): Promise<ActionResu
             if (readError) throw new Error(readError.message)
             if (kept) return kept.source === 'train' ? fail(SESSION_FINISHED) : dbFail('session not found')
         }
-        revalidatePath('/train')
+        refreshTrain()
         return { success: true, data: null }
     })
 }

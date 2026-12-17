@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { getProgram } from '@/lib/train/catalogue'
+import { CATALOGUE, getProgram } from '@/lib/train/catalogue'
 import { kettlebellProgram } from '@/lib/train/__tests__/fixtures/kettlebell-program'
 import { start, prescribe } from '@/lib/train/runner'
 import {
@@ -18,6 +18,7 @@ import {
     loadErrorSentence,
     minutesLabel,
     programNotes,
+    programShortName,
     safeReturnTo,
     summarisePrescribed,
     verdictLabel,
@@ -264,5 +265,16 @@ describe('summarisePrescribed', () => {
     it('keeps a row as it is', () => {
         const easy = { kind: 'easy' as const, minutes: 15, why: 'Easy today.' }
         expect(summarisePrescribed(easy)).toEqual(describePrescribed(easy))
+    })
+})
+
+describe('programShortName', () => {
+    it('is two letters for the programs there are, and no two share one', () => {
+        expect(programShortName('madcow-5x5')).toBe('MC')
+        expect(programShortName('pete-plan')).toBe('PP')
+        expect(new Set(CATALOGUE.map(p => programShortName(p.key))).size).toBe(CATALOGUE.length)
+    })
+    it('a program nobody named yet gets its initials', () => {
+        expect(programShortName('kettlebell-basics')).toBe('KB')
     })
 })

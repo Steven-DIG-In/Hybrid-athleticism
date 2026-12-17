@@ -138,7 +138,19 @@ describe('catalogue', () => {
     expect(p.optional.map((s) => [s.key, s.hard])).toEqual([['hard-distance', true], ['steady', false]])
   })
 
+  it('only the Pete Plan names a session for extra days', () => {
+    expect(getProgram('pete-plan')!.extraSession).toBe('steady')
+    expect(getProgram('madcow-5x5')!.extraSession).toBeUndefined()
+  })
+
   describe('schema rejections', () => {
+    it('an extra session that is not one of the optional ones', () => {
+      const pete = getProgram('pete-plan')!
+      rejects({ ...pete, extraSession: 'nope' })
+      rejects({ ...pete, extraSession: 'w1-speed' })
+      rejects({ ...clone(), extraSession: 'a' })
+      expect(programSchema.safeParse({ ...pete, extraSession: 'hard-distance' }).success).toBe(true)
+    })
     it('a ramp naming a lift not in lifts', () => {
       const p = clone()
       const slot = p.sessions[0].slots[0]

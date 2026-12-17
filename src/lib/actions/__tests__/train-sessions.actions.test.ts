@@ -23,6 +23,7 @@ import {
     getEnrolmentPage,
     getTrainHome,
     getTrainSession,
+    moveTrainSession,
     saveTrainSet,
     startTrainSession,
 } from '../train-sessions.actions'
@@ -31,6 +32,8 @@ const madcow = getProgram('madcow-5x5') as ProgramDefinition
 const pete = getProgram('pete-plan') as ProgramDefinition
 const MON = '2026-12-14'
 const TUE = '2026-12-15'
+const WED = '2026-12-16'
+const FRI = '2026-12-18'
 const loading = { step: 2.5, min: 20 }
 const bests = { squat: 100, bench: 80, row: 70, press: 50, deadlift: 120 }
 const madcowState = () => start(madcow, { bests, rowed: [] })
@@ -201,6 +204,7 @@ describe('not signed in', () => {
             correctTrainSession('w-1', { kind: 'lifting' }, []),
             discardTrainSession('w-1'),
             getEnrolmentPage('e1'),
+            moveTrainSession({ enrolmentId: 'e1', from: MON, to: TUE, today: MON }),
         ])
         for (const r of results) expect(r).toEqual(error('Not authenticated'))
         expect(fake.writes).toEqual([])
@@ -227,7 +231,7 @@ describe('startTrainSession', () => {
         expect(args.p_sets[5]).toMatchObject({ exercise_name: 'Bench Press', muscle_group: 'Chest', set_number: 1 })
         expect(find('workouts', id)).toMatchObject({ source: 'train', microcycle_id: null, session_inventory_id: null })
         expect(fake.writes).toEqual([])
-        expect(refreshed()).toEqual(['/train'])
+        expect(refreshed()).toEqual(['/train', '/dashboard'])
     })
 
     it('names the short version and gives it only the first lift', async () => {
@@ -633,7 +637,7 @@ describe('finishTrainSession: lifting', () => {
         expect(expected.state.lifts.squat).toMatchObject({ current: 92.5, next: 95 })
         expect(expected.state.lifts.bench.misses).toBe(1)
         expect(calls('train_save_result')[0].args).toMatchObject({ p_mode: 'finish', p_sets: [], p_cardio: null })
-        expect(refreshed()).toEqual(['/train', '/train', '/data', '/dashboard'])
+        expect(refreshed()).toEqual(['/train', '/dashboard', '/train', '/data', '/dashboard'])
     })
 
     it('uses the stored prescription, not one worked out again from newer settings', async () => {
@@ -1093,7 +1097,7 @@ describe('discardTrainSession', () => {
         expect(await discardTrainSession(id)).toEqual({ success: true, data: null })
         expect(fake.writes).toEqual([{ table: 'workouts', op: 'delete', payload: [id] }])
         expect(find('program_enrolments', 'e1').state).toEqual(madcowState())
-        expect(refreshed()).toEqual(['/train', '/train'])
+        expect(refreshed()).toEqual(['/train', '/dashboard', '/train', '/dashboard'])
     })
 
     it('a second tap on a session already gone succeeds', async () => {
@@ -1134,7 +1138,7 @@ describe('getTrainHome', () => {
         expect(home.programs.map(p => p.enrolmentId)).toEqual(['e1', 'e2'])
         const [strength, rower] = home.programs
         expect(strength).toMatchObject({
-            name: 'Madcow 5x5', domain: 'strength', spacing: madcow.spacing, lastSessionOn: '2026-12-12',
+            name: 'Madcow 5x5', shortName: 'MC', programKey: 'madcow-5x5', programVersion: 1, domain: 'strength', spacing: madcow.spacing, lastSessionOn: '2026-12-12',
             full: { sessionKey: 'b', variant: 'full' }, short: { sessionKey: 'b', variant: 'short' },
             optional: [], timeOffNote: null, restart: null, drops: [],
         })
@@ -1196,7 +1200,7 @@ describe('getTrainHome', () => {
     it('says when settings were never saved', async () => {
         setup({ train_settings: [], program_enrolments: [], profiles: [{ id: 'u1', available_days: 3 }] })
         expect(ok(await getTrainHome(MON))).toEqual({ openWorkoutId: null, openEnrolmentId: null, settingsSaved: false, programs: [], paused: [], past: [],
-            days: { strength: [], rower: [] }, doneThisWeek: [], daysKnown: true,
+            days: { strength: [], rower: [] }, plan: [], finished: [], daysKnown: true,
         })
     })
 
@@ -1218,52 +1222,85 @@ describe('getTrainHome', () => {
     })
 
     it.each([
-        ['the days', 'train_days'], ['the sessions of this week', 'program_sessions'],
+        ['the days', 'train_days'], ['the moves', 'train_day_moves'], ['the finished sessions', 'program_sessions'],
     ])('when %s cannot be read he can still train: no days, and it says they are not known', async (_, table) => {
         const log = vi.spyOn(console, 'error').mockImplementation(() => {})
         setup({ train_days: [{ user_id: 'u1', domain: 'strength', days: [1, 3, 5] }] })
         await finishedA()
-        expect(ok(await getTrainHome(MON))).toMatchObject({
-            daysKnown: true, days: { strength: [1, 3, 5] }, doneThisWeek: [{ date: MON, domain: 'strength' }],
-        })
+        const known = ok(await getTrainHome(MON))
+        expect(known).toMatchObject({ daysKnown: true, days: { strength: [1, 3, 5] }, finished: [{ date: MON, domain: 'strength' }] })
+        expect(known.plan[0]).toMatchObject({ date: WED, sessionKey: 'b' })
         expect(log).not.toHaveBeenCalled()
 
         fake.failNext(table, 'select')
         const home = ok(await getTrainHome(MON))
-        expect(home).toMatchObject({ daysKnown: false, days: { strength: [], rower: [] }, doneThisWeek: [] })
+        expect(home).toMatchObject({ daysKnown: false, days: { strength: [], rower: [] }, plan: [], finished: [] })
         expect(home.programs.map(p => p.enrolmentId)).toEqual(['e1', 'e2'])
         expect(log).toHaveBeenCalledTimes(1)
     })
 
-    it('lists what was finished from Monday to Sunday of this week, whatever the program', async () => {
-        const stored = (id: string, enrolment_id: string, completed_date: string | null, over: Record<string, unknown> = {}) => ({
+    const days = (domain: string, picked: number[]) => ({ user_id: 'u1', domain, days: picked })
+    const move = (domain: string, from_date: string, to_date: string, user_id = 'u1') => ({ user_id, domain, from_date, to_date })
+
+    it('lists what was finished since the Monday 8 weeks ago, whatever the program, in date order', async () => {
+        const stored = (id: string, enrolment_id: string, session_key: string, completed_date: string | null, over: Record<string, unknown> = {}) => ({
             ps: {
-                id: `ps-${id}`, user_id: 'u1', enrolment_id, workout_id: id, variant: 'full', optional: false,
+                id: `ps-${id}`, user_id: 'u1', enrolment_id, workout_id: id, session_key, variant: 'full', optional: false,
                 finished_at: completed_date && `${completed_date}T10:00:00Z`, ...over,
             },
             w: { id, user_id: 'u1', source: 'train', is_completed: completed_date !== null, completed_date },
         })
         const rows = [
-            stored('sunday-before', 'e1', '2026-12-13'),
-            stored('monday', 'old', MON),
-            stored('optional', 'e2', '2026-12-16', { optional: true }),
-            stored('short', 'e1', '2026-12-18', { variant: 'short' }),
-            stored('sunday', 'e2', '2026-12-20'),
-            stored('monday-after', 'e1', '2026-12-21'),
-            stored('open', 'e1', null),
-            stored('theirs', 'e9', MON, { user_id: 'u2' }),
+            stored('tomorrow', 'e1', 'c', '2026-12-17'),
+            stored('too-old', 'e1', 'a', '2026-10-18'),
+            stored('first', 'old', 'a', '2026-10-19'),
+            stored('optional', 'e2', 'steady', TUE, { optional: true }),
+            stored('short', 'e1', 'b', WED, { variant: 'short' }),
+            stored('open', 'e1', 'c', null),
+            stored('theirs', 'e9', 'a', MON, { user_id: 'u2' }),
+            stored('gone', 'gone', 'x1', MON),
         ]
         setup({
-            program_enrolments: [enrolment(), rowing(), enrolment({ id: 'old', status: 'stopped' })],
+            program_enrolments: [enrolment(), rowing(), enrolment({ id: 'old', status: 'stopped' }), enrolment({ id: 'gone', status: 'stopped', program_key: 'gone' })],
             program_sessions: rows.map(r => r.ps), workouts: rows.map(r => r.w),
         })
-        const week = [
-            { date: MON, domain: 'strength' }, { date: '2026-12-16', domain: 'rower' },
-            { date: '2026-12-18', domain: 'strength' }, { date: '2026-12-20', domain: 'rower' },
-        ]
-        for (const today of [MON, '2026-12-17', '2026-12-20']) {
-            expect(ok(await getTrainHome(today)).doneThisWeek).toEqual(week)
-        }
+        vi.spyOn(console, 'error').mockImplementation(() => {}) // for the program that is gone
+        const madcowRow = { domain: 'strength', programKey: 'madcow-5x5', programVersion: 1 }
+        const peteRow = { domain: 'rower', programKey: 'pete-plan', programVersion: 1 }
+        expect(ok(await getTrainHome(WED)).finished).toEqual([
+            { ...madcowRow, date: '2026-10-19', enrolmentId: 'old', sessionKey: 'a', name: 'A, medium', workoutId: 'first' },
+            { ...madcowRow, date: MON, enrolmentId: 'gone', sessionKey: 'x1', name: 'x1', workoutId: 'gone', programKey: 'gone' },
+            { ...peteRow, date: TUE, enrolmentId: 'e2', sessionKey: 'steady', name: 'Steady distance', workoutId: 'optional' },
+            { ...madcowRow, date: WED, enrolmentId: 'e1', sessionKey: 'b', name: 'B, light', workoutId: 'short' },
+            { ...madcowRow, date: '2026-12-17', enrolmentId: 'e1', sessionKey: 'c', name: 'C, heavy', workoutId: 'tomorrow' },
+        ])
+    })
+
+    it('plans every active program 8 weeks on, in date order, strength first on one day', async () => {
+        setup({
+            program_enrolments: [rowing(), enrolment(), enrolment({ id: 'p1', status: 'paused' })],
+            train_days: [days('strength', [1, 3]), days('rower', [1, 2, 4])],
+            train_day_moves: [move('strength', WED, TUE), move('rower', TUE, WED, 'u2'), move('yoga', MON, TUE)],
+        })
+        const { plan } = ok(await getTrainHome(MON))
+        expect(plan.slice(0, 6).map(s => `${s.date} ${s.enrolmentId} ${s.domain} ${s.sessionKey}`)).toEqual([
+            `${MON} e1 strength a`, `${MON} e2 rower w1-speed`,
+            `${TUE} e1 strength b`, `${TUE} e2 rower steady`,
+            '2026-12-17 e2 rower w1-endurance', '2026-12-21 e1 strength c',
+        ])
+        expect(plan[2]).toEqual({
+            enrolmentId: 'e1', domain: 'strength', date: TUE, from: WED, sessionKey: 'b', name: 'B, light',
+            extra: false, isNext: false, earliest: TUE, latest: '2026-12-20',
+        })
+        expect(plan.at(-1)!.date).toBe('2027-02-08')
+    })
+
+    it('a session of a stopped program uses up the day for the one that replaced it', async () => {
+        setup({ train_days: [days('strength', [1, 3])] })
+        await finishedA()
+        fake.rows('program_enrolments').find(r => r.id === 'e1')!.status = 'stopped'
+        fake.rows('program_enrolments').push(enrolment({ id: 'new' }))
+        expect(ok(await getTrainHome(MON)).plan[0]).toMatchObject({ enrolmentId: 'new', date: WED, sessionKey: 'a', earliest: TUE })
     })
 
     it('reads everything at once: no table waits for another', async () => {
@@ -1279,12 +1316,106 @@ describe('getTrainHome', () => {
         }
         void getTrainHome(MON)
         await new Promise(resolve => setTimeout(resolve))
-        expect(asked.sort()).toEqual(['program_enrolments', 'program_sessions', 'train_days', 'train_settings', 'workouts'])
+        expect(asked.sort()).toEqual(['program_enrolments', 'program_sessions', 'train_day_moves', 'train_days', 'train_settings', 'workouts'])
     })
 
     it('refuses a bad date', async () => {
         setup()
         expect(await getTrainHome('2026-13-01')).toEqual(error('Invalid date'))
+    })
+})
+
+describe('moveTrainSession', () => {
+    const tables = (moves: Record<string, unknown>[] = []) => ({
+        train_days: [{ user_id: 'u1', domain: 'strength', days: [1, 3, 5] }, { user_id: 'u1', domain: 'rower', days: [1, 3, 5] }],
+        train_day_moves: moves,
+    })
+    const stored = (from_date: string, to_date: string, over: Record<string, unknown> = {}) =>
+        ({ id: `m-${from_date}`, user_id: 'u1', domain: 'strength', from_date, to_date, ...over })
+    const go = (from: string, to: string, over: Record<string, unknown> = {}) =>
+        moveTrainSession({ enrolmentId: 'e1', from, to, today: MON, ...over })
+    const moves = () => fake.rows('train_day_moves').map(r => `${r.user_id} ${r.domain} ${r.from_date} ${r.to_date}`)
+    const done = { success: true, data: null }
+    const outside = error('Choose a day after this program\'s session before it, and before its next one.')
+
+    it('saves the move, and the plan then has the session on its new day', async () => {
+        setup(tables())
+        expect(await go(WED, TUE)).toEqual(done)
+        expect(moves()).toEqual([`u1 strength ${WED} ${TUE}`])
+        expect(refreshed()).toEqual(['/train', '/dashboard'])
+        const { plan } = ok(await getTrainHome(MON))
+        expect(plan.filter(s => s.enrolmentId === 'e1').slice(0, 3).map(s => `${s.date} ${s.sessionKey}`))
+            .toEqual([`${MON} a`, `${TUE} b`, `${FRI} c`])
+        expect(find('program_enrolments', 'e1')).toEqual(enrolment())
+    })
+
+    it('a second move of the same session replaces the first', async () => {
+        setup(tables([stored(WED, TUE)]))
+        expect(await go(WED, '2026-12-17')).toEqual(done)
+        expect(moves()).toEqual([`u1 strength ${WED} 2026-12-17`])
+    })
+
+    it('moving it back removes the row, and nobody else\'s', async () => {
+        setup(tables([
+            stored(WED, TUE), stored(FRI, '2026-12-19'), stored(WED, TUE, { id: 'row', domain: 'rower' }), stored(WED, TUE, { id: 'theirs', user_id: 'u2' }),
+        ]))
+        expect(await go(WED, WED)).toEqual(done)
+        expect(moves()).toEqual([`u1 strength ${FRI} 2026-12-19`, `u1 rower ${WED} ${TUE}`, `u2 strength ${WED} ${TUE}`])
+    })
+
+    it('refuses a day on or past the sessions around it, and the past', async () => {
+        setup(tables())
+        for (const to of [MON, FRI, '2026-12-21', '2026-12-11']) expect(await go(WED, to)).toEqual(outside)
+        expect(await go(MON, '2026-12-13')).toEqual(outside)
+        expect(moves()).toEqual([])
+        expect(refreshed()).toEqual([])
+    })
+
+    it('counts today as used up once he has trained', async () => {
+        setup(tables())
+        await finishedA()
+        expect(await go(WED, MON)).toEqual(outside)
+        expect(await go(WED, TUE)).toEqual(done)
+    })
+
+    it('the other program does not stand in the way', async () => {
+        setup(tables([stored(WED, TUE, { domain: 'rower' })]))
+        expect(await go(WED, TUE)).toEqual(done)
+    })
+
+    it('says so when there is no session from that day', async () => {
+        setup(tables([stored(WED, TUE)]))
+        const gone = error('That session is no longer on that day. Reload and try again.')
+        expect(await go(TUE, WED)).toEqual(gone)
+        expect(await go(MON, TUE, { today: TUE })).toEqual(gone)
+    })
+
+    it('refuses bad dates, and a program that is not his or not active', async () => {
+        setup({ ...tables(), program_enrolments: [enrolment({ status: 'paused' }), enrolment({ id: 'theirs', user_id: 'u2' })] })
+        expect(await go('x', TUE)).toEqual(error('Invalid date'))
+        expect(await go(WED, '2026-02-30')).toEqual(error('Invalid date'))
+        expect(await go(WED, TUE, { today: '' })).toEqual(error('Invalid date'))
+        expect(await go(WED, TUE)).toEqual(error('That program is not active.'))
+        expect(await go(WED, TUE, { enrolmentId: 'theirs' })).toEqual(error('That program was not found.'))
+        expect(fake.writes).toEqual([])
+    })
+
+    it.each(['program_enrolments', 'train_days', 'train_day_moves', 'program_sessions'])(
+        'never moves on a guess: a failed read of %s is an error', async table => {
+            vi.spyOn(console, 'error').mockImplementation(() => {})
+            setup(tables())
+            fake.failNext(table, 'select')
+            expect(await go(WED, TUE)).toEqual(error('Could not save. Try again.'))
+            expect(fake.writes).toEqual([])
+        },
+    )
+
+    it.each([['upsert', TUE], ['delete', WED]] as const)('a failed %s is an error', async (op, to) => {
+        vi.spyOn(console, 'error').mockImplementation(() => {})
+        setup(tables())
+        fake.failNext('train_day_moves', op)
+        expect(await go(WED, to)).toEqual(error('Could not save. Try again.'))
+        expect(refreshed()).toEqual([])
     })
 })
 

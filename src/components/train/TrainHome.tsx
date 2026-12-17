@@ -70,9 +70,10 @@ export function TrainHome() {
             {({ home, today }) => {
                 const errorHasCard = home.programs.some(p => p.enrolmentId === actedOn)
                 const groups = groupPrograms(home, today)
-                const card = (p: TrainHomeProgram, place?: { next?: string | null }) => (
+                const card = (p: TrainHomeProgram, place?: { next?: string | null; extra?: string | null }) => (
                     <HomeCard
-                        key={p.enrolmentId}
+                        // A page left open overnight must not keep yesterday's choice of session.
+                        key={`${p.enrolmentId}:${place?.extra ?? ""}`}
                         program={p}
                         today={today}
                         blockedBy={home.openWorkoutId ? RESUME_ID : null}
@@ -81,6 +82,7 @@ export function TrainHome() {
                         error={actedOn === p.enrolmentId ? error : null}
                         grouped={place !== undefined}
                         next={place?.next}
+                        opensWith={place?.extra ?? null}
                         onStart={rx => start(p.enrolmentId, rx)}
                         onRestart={() => change(p.enrolmentId, () => restartEnrolment(p.enrolmentId, localDateString()))}
                         onDrop={lift => change(p.enrolmentId, () => acceptDrop(p.enrolmentId, lift))}
@@ -118,7 +120,7 @@ export function TrainHome() {
                                 <section className="space-y-3">
                                     <h2 className={HEADING}>Today</h2>
                                     {groups.note && <p className="text-sm font-inter text-neutral-300">{groups.note}</p>}
-                                    {groups.today.map(p => card(p, {}))}
+                                    {groups.today.map(({ program, extra }) => card(program, { extra }))}
                                 </section>
                                 {groups.other.length > 0 && (
                                     <section className="space-y-3">

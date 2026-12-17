@@ -1,8 +1,9 @@
 import type { TrainHome, TrainHomeProgram } from '@/lib/actions/train-sessions.helpers'
 import { DOMAINS } from '@/lib/actions/train-programs.helpers'
-import { addDays, isoWeekday, mondayOf } from '@/lib/train/dates'
+import { addDays, daysBetween, isoWeekday, mondayOf } from '@/lib/train/dates'
 import type { Domain } from '@/lib/train/format'
 import { DOMAIN_ACTIVITY, DOMAIN_SHORT } from './program-text'
+import { shortDate } from './start-form.state'
 
 /** The week strip, what is for today, and the day picker. Days are 1 (Monday) to 7 (Sunday). */
 
@@ -12,70 +13,66 @@ export const shortDay = (day: number) => WEEKDAYS[day - 1].slice(0, 3)
 /** The end of a link that should open a program's page at its day picker. */
 export const DAYS_HASH = '#days'
 
-type Home = Pick<TrainHome, 'programs' | 'days' | 'doneThisWeek' | 'daysKnown'>
+type Home = Pick<TrainHome, 'programs' | 'plan' | 'finished' | 'daysKnown'>
 
-type StripItem = { domain: Domain; text: string; planned: boolean; done: boolean }
+type StripItem = { domain: Domain; text: string; done: boolean }
 export type StripDay = { label: string; isToday: boolean; items: StripItem[] }
 
-/** Monday to Sunday of this week: what is planned for the active programs, and what was finished. */
+/**
+ * Monday to Sunday of this week: what was finished, and what is planned from today on. A day that
+ * went by without its session is empty, because the session has moved on.
+ */
 export function weekStrip(home: Home, today: string): StripDay[] {
     const monday = mondayOf(today)
     return WEEKDAYS.map((_, i) => {
-        const day = i + 1
         const date = addDays(monday, i)
-        const items = DOMAINS.map(domain => ({
-            domain,
-            text: DOMAIN_SHORT[domain],
-            planned: home.days[domain].includes(day) && home.programs.some(p => p.domain === domain),
-            done: home.doneThisWeek.some(d => d.domain === domain && d.date === date),
-        }))
-        return { label: shortDay(day), isToday: date === today, items: items.filter(item => item.planned || item.done) }
+        const items = DOMAINS.flatMap(domain => {
+            const isHere = (s: { date: string; domain: Domain }) => s.date === date && s.domain === domain
+            const done = home.finished.some(isHere)
+            return done || home.plan.some(isHere) ? [{ domain, text: DOMAIN_SHORT[domain], done }] : []
+        })
+        return { label: shortDay(i + 1), isToday: date === today, items }
     })
 }
 
-/** "Wednesday, today: lifting planned". A day that went by without its session still reads as planned. */
+/** "Wednesday, today: lifting planned". */
 export function spokenDay({ label, isToday, items }: StripDay): string {
     const name = WEEKDAYS.find(d => d.startsWith(label))
     const what = items.map(item => `${DOMAIN_ACTIVITY[item.domain]} ${item.done ? 'done' : 'planned'}`)
     return `${name}${isToday ? ', today' : ''}: ${what.join(', ') || 'nothing planned'}`
 }
 
-/** The next picked day after this weekday, going round the week: "Thu". Null when none is picked. */
-function nextDay(days: number[], weekday: number): string | null {
-    const next = days.find(d => d > weekday) ?? days[0]
-    return next === undefined ? null : shortDay(next)
-}
+/** "Thu", or "Sat 26 Dec" when it is more than a week away and "Sat" would be read as the one before. */
+const nextLabel = (date: string, today: string): string =>
+    shortDay(isoWeekday(date)) + (daysBetween(today, date) > 7 ? ` ${shortDate(date)}` : '')
 
 type ProgramGroups =
     /** `offerDays`: he has a program and is known to have no days for it, so they are worth suggesting. */
     | { mode: 'plain'; offerDays: boolean }
     | {
         mode: 'days'
-        today: TrainHomeProgram[]
+        /** `extra`: the optional session today is for, when the program's queue does not need the day. */
+        today: { program: TrainHomeProgram; extra: string | null }[]
+        /** `next`: its next day, or null when no days are picked. */
         other: { program: TrainHomeProgram; next: string | null }[]
         /** Said in place of the cards when there are none for today. */
         note: string | null
     }
 
 export function groupPrograms(home: Home, today: string): ProgramGroups {
-    if (home.programs.every(p => home.days[p.domain].length === 0)) {
-        return { mode: 'plain', offerDays: home.daysKnown && home.programs.length > 0 }
-    }
+    if (home.plan.length === 0) return { mode: 'plain', offerDays: home.daysKnown && home.programs.length > 0 }
 
-    const weekday = isoWeekday(today)
-    const doneToday = home.doneThisWeek.filter(d => d.date === today).map(d => d.domain)
-    const isForToday = (p: TrainHomeProgram) => home.days[p.domain].includes(weekday) && !doneToday.includes(p.domain)
-
-    const forToday = home.programs.filter(isForToday)
-    const nothingLeft = doneToday.length > 0 ? 'Today\'s training is done.' : 'Nothing planned for today.'
-    return {
-        mode: 'days',
-        today: forToday,
-        other: home.programs
-            .filter(p => !isForToday(p))
-            .map(program => ({ program, next: nextDay(home.days[program.domain], weekday) })),
-        note: forToday.length > 0 ? null : nothingLeft,
+    const forToday: Extract<ProgramGroups, { mode: 'days' }>['today'] = []
+    const other: Extract<ProgramGroups, { mode: 'days' }>['other'] = []
+    for (const program of home.programs) {
+        // The plan is in date order, so this is its next session.
+        const next = home.plan.find(s => s.enrolmentId === program.enrolmentId)
+        if (next?.date === today) forToday.push({ program, extra: next.extra ? next.sessionKey : null })
+        else other.push({ program, next: next ? nextLabel(next.date, today) : null })
     }
+    const doneToday = home.finished.some(s => s.date === today)
+    const nothingLeft = doneToday ? 'Today\'s training is done.' : 'Nothing planned for today.'
+    return { mode: 'days', today: forToday, other, note: forToday.length > 0 ? null : nothingLeft }
 }
 
 /** Takes the day away if it was picked, adds it in its place if not. */

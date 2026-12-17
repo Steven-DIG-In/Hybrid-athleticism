@@ -15,7 +15,8 @@ const hasRowerSlots = (def: ProgramDefinition) =>
 
 const isRower = (session: SessionDef) => session.slots[0].kind !== 'ramp'
 
-function findSession(def: ProgramDefinition, key: string) {
+/** A session of the program by its key, and whether it is an optional one. */
+export function findSession(def: ProgramDefinition, key: string) {
   const core = def.sessions.find((s) => s.key === key)
   const session: SessionDef | undefined = core ?? def.optional.find((s) => s.key === key)
   if (!session) throw new Error(`unknown session "${key}" in ${def.key}`)

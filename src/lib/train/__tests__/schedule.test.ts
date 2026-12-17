@@ -1,0 +1,249 @@
+import { describe, expect, it } from 'vitest'
+import { getProgram } from '../catalogue'
+import { addDays, isoWeekday } from '../dates'
+import type { ProgramDefinition } from '../format'
+import { coreDays, planSessions, type PlannedSession, type SessionMove } from '../schedule'
+import { seeded } from './seeded-random'
+
+const madcow = getProgram('madcow-5x5') as ProgramDefinition
+const pete = getProgram('pete-plan') as ProgramDefinition
+
+// December 2026: the 14th is a Monday.
+const MON = '2026-12-14'
+const TUE = '2026-12-15'
+const WED = '2026-12-16'
+const THU = '2026-12-17'
+const FRI = '2026-12-18'
+const SAT = '2026-12-19'
+const SUN = '2026-12-20'
+const MON2 = '2026-12-21'
+const WED2 = '2026-12-23'
+const FRI2 = '2026-12-25'
+const SUN2 = '2026-12-27'
+
+type Input = Parameters<typeof planSessions>[0]
+const plan = (def: ProgramDefinition, days: number[], over: Partial<Input> & { cursor?: number } = {}) => {
+  const { cursor = 0, ...rest } = over
+  return planSessions({ def, state: { cursor }, days, moves: [], finishedOn: [], today: MON, until: SUN2, ...rest })
+}
+const brief = (sessions: PlannedSession[]) => sessions.map((s) => `${s.date} ${s.sessionKey}`)
+const range = (s: PlannedSession) => [s.from, s.earliest, s.latest]
+
+describe('coreDays', () => {
+  it('without an extra session every picked day takes the queue', () => {
+    expect(coreDays(madcow, [1, 2, 3, 4, 5, 6, 7])).toEqual([1, 2, 3, 4, 5, 6, 7])
+    expect(coreDays(madcow, [])).toEqual([])
+  })
+  it.each([
+    [[], []],
+    [[4], [4]],
+    [[1, 2], [1, 2]],
+    [[1, 7], [1, 7]],
+    [[2, 4], [2, 4]],
+    [[1, 2, 3], [1, 3]],
+    [[5, 6, 7], [5, 7]],
+    [[1, 2, 5, 6], [1, 5]],
+    [[2, 3, 5, 6, 7], [2, 5]],
+    [[1, 2, 3, 4, 5, 6], [1, 3]],
+    [[1, 2, 3, 4, 5, 6, 7], [1, 3]],
+  ])('two core days out of %j are %j', (days, core) => {
+    expect(coreDays(pete, days)).toEqual(core)
+  })
+  it('takes a closer day only when too few are left after it', () => {
+    const three = { ...pete, coreDaysPerWeek: 3 }
+    expect(coreDays(three, [1, 2, 3, 4])).toEqual([1, 3, 4])
+    expect(coreDays(three, [1, 2, 3, 5])).toEqual([1, 3, 5])
+    expect(coreDays(three, [1, 2, 3])).toEqual([1, 2, 3])
+  })
+})
+
+describe('planSessions', () => {
+  it('Madcow on Mon, Wed and Fri goes round its queue', () => {
+    expect(plan(madcow, [1, 3, 5])).toEqual([
+      { date: MON, from: MON, sessionKey: 'a', name: 'A, medium', extra: false, isNext: true, earliest: MON, latest: TUE },
+      { date: WED, from: WED, sessionKey: 'b', name: 'B, light', extra: false, isNext: false, earliest: TUE, latest: THU },
+      { date: FRI, from: FRI, sessionKey: 'c', name: 'C, heavy', extra: false, isNext: false, earliest: THU, latest: SUN },
+      { date: MON2, from: MON2, sessionKey: 'a', name: 'A, medium', extra: false, isNext: false, earliest: SAT, latest: '2026-12-22' },
+      { date: WED2, from: WED2, sessionKey: 'b', name: 'B, light', extra: false, isNext: false, earliest: '2026-12-22', latest: '2026-12-24' },
+      { date: FRI2, from: FRI2, sessionKey: 'c', name: 'C, heavy', extra: false, isNext: false, earliest: '2026-12-24', latest: SUN2 },
+    ])
+  })
+
+  it('starts from where the program stands, and wraps round the cycle', () => {
+    expect(brief(plan(madcow, [1, 3, 5], { cursor: 5, until: FRI }))).toEqual([`${MON} c`, `${WED} a`, `${FRI} b`])
+  })
+
+  it('the Pete Plan on Tue, Wed, Fri, Sat and Sun: intervals on Tue and Fri, steady on the rest', () => {
+    const sessions = plan(pete, [2, 3, 5, 6, 7])
+    expect(brief(sessions)).toEqual([
+      `${TUE} w1-speed`, `${WED} steady`, `${FRI} w1-endurance`, `${SAT} steady`, `${SUN} steady`,
+      '2026-12-22 w2-speed', `${WED2} steady`, `${FRI2} w2-endurance`, '2026-12-26 steady', `${SUN2} steady`,
+    ])
+    expect(sessions[1]).toEqual({
+      date: WED, from: WED, sessionKey: 'steady', name: 'Steady distance', extra: true, isNext: false, earliest: WED, latest: THU,
+    })
+    expect(sessions.filter((s) => s.isNext).map((s) => s.date)).toEqual([TUE])
+  })
+
+  it('on an extra day the next interval session is still the first one in the queue', () => {
+    const sessions = plan(pete, [2, 3, 5, 6, 7], { today: WED, cursor: 1, finishedOn: [TUE], until: SUN })
+    expect(brief(sessions)).toEqual([`${WED} steady`, `${FRI} w1-endurance`, `${SAT} steady`, `${SUN} steady`])
+    expect(sessions.map((s) => s.isNext)).toEqual([false, true, false, false])
+  })
+
+  it('a session not done rolls over to the next day, and to the one after that', () => {
+    expect(brief(plan(madcow, [1, 3, 5], { today: TUE, until: FRI }))).toEqual([`${WED} a`, `${FRI} b`])
+    expect(brief(plan(madcow, [1, 3, 5], { today: THU, until: MON2 }))).toEqual([`${FRI} a`, `${MON2} b`])
+  })
+
+  it('an interval session not done waits for the next core day; a steady one drops off', () => {
+    expect(brief(plan(pete, [2, 3, 5, 6, 7], { today: WED, until: SAT })))
+      .toEqual([`${WED} steady`, `${FRI} w1-speed`, `${SAT} steady`])
+    expect(brief(plan(pete, [2, 3, 5, 6, 7], { today: THU, until: SAT }))).toEqual([`${FRI} w1-speed`, `${SAT} steady`])
+  })
+
+  it('a day trained today is used up, and nothing may move back to it', () => {
+    const sessions = plan(madcow, [1, 3, 5], { cursor: 1, finishedOn: [MON], until: FRI })
+    expect(brief(sessions)).toEqual([`${WED} b`, `${FRI} c`])
+    expect(range(sessions[0])).toEqual([WED, TUE, THU])
+  })
+
+  it('done a day early, the queue moves on and the dates stay', () => {
+    // Wednesday's B was done on Tuesday.
+    expect(brief(plan(madcow, [1, 3, 5], { today: TUE, cursor: 2, finishedOn: [MON, TUE], until: MON2 })))
+      .toEqual([`${WED} c`, `${FRI} a`, `${MON2} b`])
+  })
+
+  it('a session finished tomorrow, before he flew west, uses up today as well', () => {
+    const sessions = plan(madcow, [1, 2, 3], { cursor: 1, finishedOn: [TUE], until: WED })
+    expect(brief(sessions)).toEqual([`${WED} b`])
+    expect(sessions[0].earliest).toBe(WED)
+  })
+
+  it('crosses a year end', () => {
+    const sessions = plan(madcow, [1, 3, 5], { today: '2026-12-30', until: '2027-01-06' })
+    expect(brief(sessions)).toEqual(['2026-12-30 a', '2027-01-01 b', '2027-01-04 c', '2027-01-06 a'])
+    expect(range(sessions[1])).toEqual(['2027-01-01', '2026-12-31', '2027-01-03'])
+  })
+
+  it('plans nothing without days, or when the end is before today', () => {
+    expect(plan(madcow, [])).toEqual([])
+    expect(plan(madcow, [1], { moves: [{ from: MON, to: TUE }], until: addDays(MON, -1) })).toEqual([])
+    expect(plan(madcow, [], { moves: [{ from: MON, to: TUE }] })).toEqual([])
+  })
+
+  it('one day a week gives the whole week between two sessions to move in', () => {
+    expect(range(plan(madcow, [3], { until: WED })[0])).toEqual([WED, MON, '2026-12-22'])
+  })
+})
+
+describe('moves', () => {
+  it('later: only that session moves', () => {
+    const sessions = plan(madcow, [1, 3, 5], { moves: [{ from: WED, to: THU }], until: FRI })
+    expect(brief(sessions)).toEqual([`${MON} a`, `${THU} b`, `${FRI} c`])
+    expect(sessions.map(range)).toEqual([[MON, MON, WED], [WED, TUE, THU], [FRI, FRI, SUN]])
+  })
+  it('earlier, so that the day it came from is free', () => {
+    const sessions = plan(madcow, [1, 3, 5], { moves: [{ from: FRI, to: THU }], until: MON2 })
+    expect(brief(sessions)).toEqual([`${MON} a`, `${WED} b`, `${THU} c`, `${MON2} a`])
+    expect(sessions[3].earliest).toBe(FRI)
+  })
+  it('over the end of the week', () => {
+    expect(brief(plan(madcow, [1, 3, 5], { moves: [{ from: FRI, to: SUN }, { from: MON2, to: '2026-12-22' }], until: WED2 })))
+      .toEqual([`${MON} a`, `${WED} b`, `${SUN} c`, '2026-12-22 a', `${WED2} b`])
+  })
+  it('onto a picked day that another move has emptied', () => {
+    expect(brief(plan(madcow, [1, 3, 5], { moves: [{ from: FRI, to: SAT }, { from: WED, to: FRI }], until: SAT })))
+      .toEqual([`${MON} a`, `${FRI} b`, `${SAT} c`])
+  })
+  it('one from a day that went by still counts while its new day is today or later', () => {
+    const moves = [{ from: MON, to: TUE }]
+    const sessions = plan(madcow, [1, 3, 5], { moves, today: TUE, until: WED })
+    expect(brief(sessions)).toEqual([`${TUE} a`, `${WED} b`])
+    expect(range(sessions[0])).toEqual([MON, TUE, TUE])
+    // Not done on Tuesday either: it is first in the queue for Wednesday.
+    expect(brief(plan(madcow, [1, 3, 5], { moves, today: WED, until: FRI }))).toEqual([`${WED} a`, `${FRI} b`])
+    // Done on Tuesday: the day is used up.
+    expect(brief(plan(madcow, [1, 3, 5], { moves, today: TUE, cursor: 1, finishedOn: [TUE], until: FRI })))
+      .toEqual([`${WED} b`, `${FRI} c`])
+  })
+  it('one brought forward and done leaves its old day free', () => {
+    expect(brief(plan(madcow, [1, 3, 5], { moves: [{ from: FRI, to: THU }], today: THU, cursor: 3, finishedOn: [MON, WED, THU], until: MON2 })))
+      .toEqual([`${MON2} a`])
+  })
+  it('back again is the same as never moved', () => {
+    const before = plan(madcow, [1, 3, 5])
+    const there = plan(madcow, [1, 3, 5], { moves: [{ from: WED, to: TUE }] })
+    expect(there).not.toEqual(before)
+    expect(there.find((s) => s.from === WED)).toMatchObject({ date: TUE, earliest: TUE, latest: THU })
+    expect(plan(madcow, [1, 3, 5], { moves: [] })).toEqual(before)
+  })
+  it('an interval session stays one wherever it goes, and so does a steady one', () => {
+    const sessions = plan(pete, [2, 3, 5, 6, 7], { moves: [{ from: FRI, to: THU }, { from: SAT, to: FRI }], until: SUN })
+    expect(brief(sessions)).toEqual([`${TUE} w1-speed`, `${WED} steady`, `${THU} w1-endurance`, `${FRI} steady`, `${SUN} steady`])
+    expect(sessions.map((s) => s.extra)).toEqual([false, true, false, true, true])
+  })
+  it('one from a day that is no longer picked is ignored', () => {
+    expect(brief(plan(madcow, [1, 3], { moves: [{ from: FRI, to: SAT }], until: SUN }))).toEqual([`${MON} a`, `${WED} b`])
+    expect(brief(plan(madcow, [3], { moves: [{ from: MON, to: TUE }], today: TUE, until: SUN }))).toEqual([`${WED} a`])
+  })
+  it('two that landed on one day, from two devices at once, leave one session there', () => {
+    expect(brief(plan(madcow, [1, 3, 5], { moves: [{ from: MON, to: TUE }, { from: WED, to: TUE }], until: FRI })))
+      .toEqual([`${TUE} a`, `${FRI} b`])
+  })
+  it('the last one shown may move past the end, up to the next one, moved or not', () => {
+    expect(plan(madcow, [1, 3, 5], { until: FRI }).at(-1)!.latest).toBe(SUN)
+    expect(plan(madcow, [1, 3, 5], { until: FRI, moves: [{ from: MON2, to: '2026-12-22' }] }).at(-1)!.latest).toBe(MON2)
+    expect(plan(madcow, [1, 3, 5], { until: FRI, moves: [{ from: MON2, to: SUN }] }).at(-1)!.latest).toBe(SAT)
+    expect(brief(plan(madcow, [1, 3, 5], { until: FRI, moves: [{ from: FRI, to: SAT }] }))).toEqual([`${MON} a`, `${WED} b`])
+  })
+})
+
+describe('any days and any legal moves', () => {
+  it('never change the order, the kind or the date of the other sessions', () => {
+    const rand = seeded(2026)
+    const pick = (n: number) => Math.floor(rand() * n)
+    let moved = 0
+
+    for (let round = 0; round < 300; round++) {
+      const def = round % 2 ? pete : madcow
+      const days = [1, 2, 3, 4, 5, 6, 7].filter(() => rand() < 0.5)
+      let today = addDays('2026-12-01', pick(60))
+      const cursor = pick(12)
+      let finishedOn = rand() < 0.3 ? [today] : []
+      let moves: SessionMove[] = []
+      // Far enough that nothing looked at below falls off the end.
+      const all = () => planSessions({ def, state: { cursor }, days, moves, finishedOn, today, until: addDays(today, 60) })
+      const order = (s: PlannedSession) => [s.from, s.sessionKey, s.extra, s.isNext]
+
+      for (let step = 0; step < 8; step++) {
+        const before = all()
+        for (const [i, s] of before.entries()) {
+          expect(s.earliest <= s.date && s.date <= s.latest && s.earliest >= today).toBe(true)
+          expect(finishedOn).not.toContain(s.date)
+          expect(days).toContain(isoWeekday(s.from))
+          if (i > 0) expect(s.date > before[i - 1].date).toBe(true)
+        }
+        if (before.length < 12) break
+
+        const s = before[pick(8)]
+        const choices: string[] = []
+        for (let d = s.earliest; d <= s.latest; d = addDays(d, 1)) choices.push(d)
+        const to = choices[pick(choices.length)]
+        moves = moves.filter((m) => m.from !== s.from)
+        if (to !== s.from) moves = [...moves, { from: s.from, to }]
+        if (to !== s.date) moved++
+
+        const after = all()
+        expect(after.slice(0, 10).map(order)).toEqual(before.slice(0, 10).map(order))
+        const dates = before.slice(0, 10).map((b) => (b.from === s.from ? to : b.date))
+        expect(after.slice(0, 10).map((a) => a.date)).toEqual(dates)
+
+        // Now and then a day goes by, with or without training.
+        if (rand() < 0.3) today = addDays(today, 1)
+        finishedOn = rand() < 0.2 ? [...finishedOn, today] : finishedOn
+      }
+    }
+    expect(moved).toBeGreaterThan(500)
+  })
+})

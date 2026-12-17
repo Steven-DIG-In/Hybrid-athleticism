@@ -14,6 +14,7 @@ import type {
 } from '@/lib/train/format'
 import type { Loading } from '@/lib/train/loading'
 import { round1, round2 } from '@/lib/train/numbers'
+import type { PlannedSession } from '@/lib/train/schedule'
 import type { ExerciseSet } from '@/lib/types/database.types'
 import type { WorkoutWithSets } from '@/lib/types/training.types'
 
@@ -38,7 +39,12 @@ export type LoggedSet = Pick<ExerciseSet, 'exercise_name' | 'set_number' | 'actu
 
 export type TrainHomeProgram = {
     enrolmentId: string
+    /** Which definition it runs, for getProgram. */
+    programKey: string
+    programVersion: number
     name: string
+    /** Two letters, for narrow screens. */
+    shortName: string
     domain: Domain
     spacing: string
     lastSessionOn: string | null
@@ -48,6 +54,18 @@ export type TrainHomeProgram = {
     timeOffNote: string | null
     restart: { days: number } | null
     drops: { lift: string; name: string; from: number; to: number; misses: number }[]
+}
+export type TrainPlanItem = PlannedSession & { enrolmentId: string; domain: Domain }
+/** A finished session. Its program may have ended, so it says itself which definition it ran. */
+export type TrainFinishedItem = {
+    date: string
+    domain: Domain
+    enrolmentId: string
+    programKey: string
+    programVersion: number
+    sessionKey: string
+    name: string
+    workoutId: string
 }
 export type TrainHome = {
     openWorkoutId: string | null
@@ -60,9 +78,11 @@ export type TrainHome = {
     past: { enrolmentId: string; name: string; startedOn: string; endedOn: string | null }[]
     /** The weekdays picked for each kind of training, 1 (Monday) to 7 (Sunday). */
     days: Record<Domain, number[]>
-    /** Every session finished from Monday to Sunday of this week, of any program. */
-    doneThisWeek: { date: string; domain: Domain }[]
-    /** False when the days or this week's sessions could not be read. Both are then empty. */
+    /** The sessions of the active programs from today to 8 weeks on, in date order. */
+    plan: TrainPlanItem[]
+    /** Every session finished since the Monday 8 weeks ago, of any program, in date order. */
+    finished: TrainFinishedItem[]
+    /** False when the days, the moves or the finished sessions could not be read. All of them are then empty. */
     daysKnown: boolean
 }
 export type TrainSessionView = {

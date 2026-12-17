@@ -93,9 +93,14 @@ export const programSchema = z
     timeOff: timeOffSchema,
     sessions: z.array(sessionDefSchema).min(1),
     optional: z.array(sessionDefSchema),
+    /** Key of the optional session for picked days beyond `coreDaysPerWeek`. Without it the queue takes every day. */
+    extraSession: z.string().optional(),
   })
   .superRefine((p, ctx) => {
     const all = [...p.sessions, ...p.optional]
+    if (p.extraSession !== undefined && !p.optional.some((s) => s.key === p.extraSession)) {
+      ctx.addIssue({ code: 'custom', message: `extra session "${p.extraSession}" is not an optional session` })
+    }
     const seen = new Set<string>()
     for (const s of all) {
       if (seen.has(s.key)) {

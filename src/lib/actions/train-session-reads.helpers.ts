@@ -1,16 +1,27 @@
 /**
  * What the Train session actions read: the open session, one session with its program, whether
- * it can be corrected, what was rowed, and the bests of a program. Server code: no component
- * may import it.
+ * it can be corrected, what was rowed, the finished sessions, the dated plan, and the bests of a
+ * program. Server code: no component may import it.
  */
 
 import type { ActionResult, WorkoutWithSets } from '@/lib/types/training.types'
+import { getProgram } from '@/lib/train/catalogue'
 import { addDays, mondayOf } from '@/lib/train/dates'
-import type { Prescription, ProgramDefinition } from '@/lib/train/format'
+import { domainSchema, programStateSchema, type Domain, type Prescription, type ProgramDefinition } from '@/lib/train/format'
 import { formatPace } from '@/lib/train/runner-rower'
-import { hasOpenSession, loadEnrolment, type Ctx, type EnrolmentRow } from './train-db.helpers'
+import { planSessions } from '@/lib/train/schedule'
+import { hasOpenSession, loadEnrolment, type Ctx, type EnrolmentRow, type StoredMove } from './train-db.helpers'
 import { dbFail, fail } from './train-programs.helpers'
-import { SESSION_FINISHED, isLifting, rowInputFrom, sameJson, type EnrolmentPage, type RowInput } from './train-sessions.helpers'
+import {
+    SESSION_FINISHED,
+    isLifting,
+    rowInputFrom,
+    sameJson,
+    type EnrolmentPage,
+    type RowInput,
+    type TrainFinishedItem,
+    type TrainPlanItem,
+} from './train-sessions.helpers'
 
 /** The one Train session this user has open, and the program it belongs to. */
 export async function loadOpenSession(ctx: Ctx): Promise<{ workoutId: string; enrolmentId: string | null } | null> {
@@ -160,18 +171,55 @@ type Best = EnrolmentPage['bests'][number]
 /** The day of a joined workout. It arrives as one object, though the untyped client calls it a list. */
 export const dayOf = (workout: unknown) => (workout as { completed_date: string | null }).completed_date ?? ''
 
-/** The sessions finished in the week `today` is in, by the day they were done. */
-export async function loadDoneThisWeek(ctx: Ctx, today: string): Promise<{ date: string; enrolmentId: string }[]> {
-    const monday = mondayOf(today)
+/** How far on sessions are planned, and how far back finished ones are listed. */
+const PLAN_DAYS = 8 * 7
+
+type FinishedRow = { date: string; enrolmentId: string; sessionKey: string; workoutId: string }
+
+/** The sessions finished since the Monday 8 weeks ago, by the day they were done. */
+export async function loadFinished(ctx: Ctx, today: string): Promise<FinishedRow[]> {
     const { data, error } = await ctx.supabase
         .from('program_sessions')
-        .select('enrolment_id, workouts!inner(completed_date)')
+        .select('enrolment_id, session_key, workout_id, workouts!inner(completed_date)')
         .eq('user_id', ctx.userId)
         .not('finished_at', 'is', null)
-        .gte('workouts.completed_date', monday)
-        .lte('workouts.completed_date', addDays(monday, 6))
+        .gte('workouts.completed_date', addDays(mondayOf(today), -PLAN_DAYS))
+        .order('finished_at', { ascending: true })
     if (error) throw new Error(error.message)
-    return (data ?? []).map(s => ({ date: dayOf(s.workouts), enrolmentId: s.enrolment_id }))
+    return (data ?? [])
+        .map(s => ({ date: dayOf(s.workouts), enrolmentId: s.enrolment_id, sessionKey: s.session_key, workoutId: s.workout_id }))
+        .sort((a, b) => a.date.localeCompare(b.date))
+}
+
+/** Finished sessions with what their program says about them, from enrolments already read. */
+export function describeFinished(finished: FinishedRow[], enrolments: EnrolmentRow[]): TrainFinishedItem[] {
+    return finished.flatMap(session => {
+        const row = enrolments.find(e => e.id === session.enrolmentId)
+        const domain = domainSchema.safeParse(row?.domain)
+        if (!row || !domain.success) return []
+        const { program_key: programKey, program_version: programVersion } = row
+        const def = getProgram(programKey, programVersion)
+        const known = def && [...def.sessions, ...def.optional].find(s => s.key === session.sessionKey)
+        return [{ ...session, domain: domain.data, programKey, programVersion, name: known?.name ?? session.sessionKey }]
+    })
+}
+
+/** The sessions of one active program on their dates, from today to 8 weeks on. */
+export function planEnrolment(
+    { row, def }: { row: EnrolmentRow; def: ProgramDefinition },
+    { days, moves, finished }: { days: Record<Domain, number[]>; moves: StoredMove[]; finished: TrainFinishedItem[] },
+    today: string,
+): TrainPlanItem[] {
+    const { domain } = def
+    return planSessions({
+        def,
+        state: programStateSchema.parse(row.state),
+        days: days[domain],
+        moves: moves.filter(m => m.domain === domain),
+        finishedOn: finished.filter(f => f.domain === domain).map(f => f.date),
+        today,
+        until: addDays(today, PLAN_DAYS),
+    }).map(session => ({ ...session, enrolmentId: row.id, domain }))
 }
 
 /** The heaviest set of each lift in this enrolment: one small read per lift, however long it runs. */

@@ -24,6 +24,7 @@ export function HomeCard({
     error,
     grouped = false,
     next,
+    opensWith,
     onStart,
     onRestart,
     onDrop,
@@ -41,12 +42,16 @@ export function HomeCard({
     grouped?: boolean
     /** Under Another day: the next day picked for it, or null when none is. */
     next?: string | null
+    /** Key of the optional session to show first, on a day the program's queue does not need. */
+    opensWith: string | null
     onStart: (rx: Prescription) => void
     onRestart: () => void
     onDrop: (lift: string) => void
     onHide: (key: string) => void
 }) {
-    const [choice, setChoice] = useState<"full" | "short" | { optional: string }>("full")
+    const [choice, setChoice] = useState<"full" | "short" | { optional: string }>(
+        opensWith === null ? "full" : { optional: opensWith },
+    )
     const chosen = typeof choice === "object" ? program.optional.find(o => o.sessionKey === choice.optional) : undefined
     const short = choice === "short"
     const rx = chosen ?? (short ? program.short : program.full)

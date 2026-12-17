@@ -100,4 +100,5 @@ export const petePlan: ProgramDefinition = {
       ],
     },
   ],
+  extraSession: 'steady',
 }

@@ -2733,6 +2733,31 @@ export type Database = {
         }
         Relationships: []
       }
+      train_day_moves: {
+        Row: {
+          created_at: string
+          domain: string
+          from_date: string
+          to_date: string
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          domain: string
+          from_date: string
+          to_date: string
+          user_id: string
+        }
+        Update: {
+          created_at?: string
+          domain?: string
+          from_date?: string
+          to_date?: string
+          user_id?: string
+        }
+        Relationships: []
+      }
       train_days: {
         Row: {
           days: number[]

@@ -82,7 +82,12 @@ const DAY_NAMES = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun']
 
 // ─── Session Load Profile ──────────────────────────────────────────────────
 
-export function computeSessionLoadProfile(workout: WorkoutWithSets): SessionLoadProfile {
+/** What the scoring reads of a workout, so that a session that is not one yet can be scored too. */
+export type LoadInput = Pick<WorkoutWithSets, 'id' | 'name' | 'modality' | 'coach_notes'> & {
+    exercise_sets: Pick<WorkoutWithSets['exercise_sets'][number], 'exercise_name' | 'muscle_group'>[]
+}
+
+export function computeSessionLoadProfile(workout: LoadInput): SessionLoadProfile {
     const modality = workout.modality
     const name = (workout.name ?? '').toLowerCase()
     const sets = workout.exercise_sets ?? []
@@ -235,8 +240,9 @@ export function computeSessionLoadProfile(workout: WorkoutWithSets): SessionLoad
 
 // ─── Day Aggregate & Conflict Detection ────────────────────────────────────
 
-export function computeWeekLoad(
-    workouts: WorkoutWithSets[],
+/** Each day from start to end with its sessions, total and status, and no conflicts looked for. */
+export function sumDayLoads(
+    sessions: { date: string; profile: SessionLoadProfile }[],
     weekStartDate: string,
     weekEndDate: string
 ): DayLoadSummary[] {
@@ -261,28 +267,31 @@ export function computeWeekLoad(
         })
     }
 
-    // Assign sessions to days — skip unallocated workouts
-    const loadProfiles = new Map<string, SessionLoadProfile>()
-    for (const workout of workouts) {
-        // Skip unallocated sessions (they aren't on the calendar yet)
-        // eslint-disable-next-line @typescript-eslint/no-explicit-any
-        if ((workout as any).is_allocated === false) continue
-
-        const profile = computeSessionLoadProfile(workout)
-        loadProfiles.set(workout.id, profile)
-
-        const day = days.find(d => d.date === workout.scheduled_date)
+    for (const { date, profile } of sessions) {
+        const day = days.find(d => d.date === date)
         if (day) {
             day.sessions.push(profile)
             day.totalLoad += profile.totalLoad
         }
     }
+    for (const day of days) day.status = getLoadStatus(day.totalLoad)
 
-    // Compute status and conflicts for each day
-    for (const day of days) {
-        day.status = getLoadStatus(day.totalLoad)
-        day.conflicts = detectDayConflicts(day.sessions)
-    }
+    return days
+}
+
+export function computeWeekLoad(
+    workouts: WorkoutWithSets[],
+    weekStartDate: string,
+    weekEndDate: string
+): DayLoadSummary[] {
+    // Skip unallocated sessions (they aren't on the calendar yet)
+    const sessions = workouts
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+        .filter(workout => (workout as any).is_allocated !== false)
+        .map(workout => ({ date: workout.scheduled_date, profile: computeSessionLoadProfile(workout) }))
+    const days = sumDayLoads(sessions, weekStartDate, weekEndDate)
+
+    for (const day of days) day.conflicts = detectDayConflicts(day.sessions)
 
     // Check adjacent-day conflicts
     for (let i = 1; i < days.length; i++) {
