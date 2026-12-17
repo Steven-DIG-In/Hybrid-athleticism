@@ -3,7 +3,7 @@
 --
 -- For the athlete to look back on. Nothing in a program reads it: a face never changes a weight.
 --
--- Changes no existing table or row. Apply this before deploying the code that reads it:
+-- Changes no existing table or row. Applied to production on 17 December 2026. Apply this before deploying the code that reads it:
 -- without the table Train still works, but the faces stay hidden and every read logs an
 -- error. Apply it as ONE TRANSACTION (psql: --single-transaction), so the table never
 -- exists without its row security.

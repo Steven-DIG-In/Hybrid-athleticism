@@ -8,13 +8,13 @@ Personal multi-agent AI coaching platform. Single real user (Steven); the archit
 ## Commands
 
 - `npm run dev` — Next dev server on port 3001 (not 3000).
-- `npm test` — `vitest run`; suite is 2,013 passing + 1 todo (2026-12-17). `npm run test:watch` for watch mode. Tests live in `src/**/__tests__/`, mock Supabase via `vi.mock` + `vi.hoisted` — no DB access.
+- `npm test` — `vitest run`; suite is 2,036 passing + 1 todo (2026-12-17). `npm run test:watch` for watch mode. Tests live in `src/**/__tests__/`, mock Supabase via `vi.mock` + `vi.hoisted` — no DB access.
 - `npm run build` / `npm run lint` — standard Next build and eslint.
 - One-off probes live in `scripts/` (`test-engine.ts`, `introspect-db.ts`, …) — run with `npx tsx`.
 
 ## Database and deploy
 
-- Migrations are plain SQL in `supabase/migrations/` (001–031), applied through the Supabase MCP — there is no local Supabase CLI stack. After a migration, regenerate types via MCP and re-append the hand-written alias block (it gets clobbered; see memory feedback `supabase-type-regen-clobbers-aliases`).
+- Migrations are plain SQL in `supabase/migrations/` (001–032), applied through the Supabase MCP — there is no local Supabase CLI stack. After a migration, regenerate types via MCP and re-append the hand-written alias block (it gets clobbered; see memory feedback `supabase-type-regen-clobbers-aliases`).
 - Supabase free tier auto-pauses the project (happened 09-07, 09-23) — if queries fail with ECONNREFUSED, `restore_project` via MCP first.
 - Env in `.env.local` (see `.env.example`): Supabase URL/anon/service-role, `ANTHROPIC_API_KEY`, `CRON_SECRET`.
 - Deploy = push to `main`; Vercel auto-deploys (no local `.vercel/` link). Functions run in Dublin (`regions: ["dub1"]` in `vercel.json`), next to the database; from the US each page took 2–4x longer. `vercel.json` runs one cron: `/api/cron/garmin-sync` daily 07:00. Vercel Hobby plan — route `maxDuration` caps at 300.
@@ -32,6 +32,7 @@ Personal multi-agent AI coaching platform. Single real user (Steven); the archit
   - Add a program = one definition file plus its catalogue entry. Change a live program's numbers = a new version, never an edit: enrolments keep the version they started on.
   - **Dates are worked out, never stored** (`src/lib/train/schedule.ts`): picked weekdays (`train_days`, 030) + queue + moves (`train_day_moves`, 031, "this date's session is on that date instead"). An undone session rolls to that program's next day; nothing is ever marked missed. Days and moves belong to the kind of training, change no program or queue, and a failed read of them must never block training. Pete Plan days beyond its two interval days show its `extraSession` (steady).
   - The dashboard (`ProgramsDashboard`) and the Train tab both read `getTrainHome().plan`; keep it the only source of dates. An active AI block shows below the programs (`BlockDashboard`). Design: `docs/superpowers/specs/2026-12-17-train-dashboard-design.md`.
+  - **How it felt** (`train_feelings`, 032): five faces and a note per lift and per session. For looking back only; nothing in a program may read it. It saves through `/api/train/feelings`, not a Server Action, because those wait for each other and a stuck one would hold up sets and Finish.
   - A missed lift repeats. Weights are stored exactly and rounded to the loadable step only when shown.
 - `src/core/` is a retired rebuild — do not put new work there. The one live piece is `src/core/domains/endurance/` (immutable endurance prescriptions, wired into generation and `/data/endurance`). Everything else ships in `src/lib/`.
 - **Check-in/readiness loop — wired 2026-09-07** (was the known half-built area). All three stages existed with ZERO callers: `checkAndTriggerCheckIn`, `submitSelfReport` and `runCheckInCycle`. Consequence: `athlete_self_reports` stayed empty, all 14 `check_in_windows` sat at `open`, `getReadiness` could only ever return `UNKNOWN`, and `runCheckInCycle` ran on its neutral fallbacks — pinning ~35% of the recovery weighting (sleep/energy/stress/motivation/soreness) to a constant. Now: `/dashboard/check-in` form → `completeWeeklyCheckIn` (report → trigger → cycle, in that order — the trigger writes the completion counters the cycle reads). The due-check (`getDueCheckIn`) is READ-ONLY by design; viewing the dashboard must never advance the coaching cycle. The scheduling rule is pure and unit-tested in `src/lib/check-in/trigger.ts`.
