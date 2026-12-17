@@ -4,6 +4,7 @@ import { useReducer } from "react"
 import { Button } from "@/components/ui/button"
 import { correctTrainSession } from "@/lib/actions/train-sessions.actions"
 import type { TrainSessionView } from "@/lib/actions/train-sessions.helpers"
+import { focusSoon } from "./focus"
 import { CountsMark, LiftSections } from "./LiftSections"
 import { SetEditor } from "./SetEditor"
 import { correctionFrom, readSet, setLabel, setsFromSession, trainSetsReducer, type TrainSet } from "./train-session.state"
@@ -25,10 +26,14 @@ export function LiftingCorrection({
     )
     const { run, busy, error, setError } = useAction()
 
+    const close = (type: "close" | "cancel", set: TrainSet) => {
+        dispatch({ type, id: set.id })
+        focusSoon(`${set.id}-button`)
+    }
     const keep = (set: TrainSet) => {
         const empty = set.weightText.trim() === "" && set.repsText.trim() === ""
         const read = readSet(set)
-        if (read.ok || (empty && set.status === "planned")) dispatch({ type: "close", id: set.id })
+        if (read.ok || (empty && set.status === "planned")) close("close", set)
         else dispatch({ type: "invalid", id: set.id, error: read.error })
     }
 
@@ -58,12 +63,17 @@ export function LiftingCorrection({
                                 step={rx.loading.step}
                                 onType={(field, text) => dispatch({ type: "type", id: set.id, field, text })}
                                 save={{ label: "Keep", onClick: () => keep(set) }}
-                                cancel={{ label: "Undo", onClick: () => dispatch({ type: "cancel", id: set.id }) }}
+                                cancel={{ label: "Undo", onClick: () => close("cancel", set) }}
+                                disabled={busy}
                             />
                         ) : (
                             <button
+                                id={`${set.id}-button`}
                                 type="button"
-                                onClick={() => dispatch({ type: "open", id: set.id })}
+                                onClick={() => {
+                                    dispatch({ type: "open", id: set.id })
+                                    focusSoon(`${set.id}-weight`)
+                                }}
                                 disabled={busy}
                                 aria-label={`Change set ${set.setNumber}: ${setLabel(set)}`}
                                 className="w-full min-h-14 px-3 flex items-center gap-3 border border-[#333333] text-left text-base font-inter"

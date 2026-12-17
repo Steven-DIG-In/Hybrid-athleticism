@@ -24,7 +24,7 @@ import {
     type StartInputs,
 } from '@/lib/train/format'
 import { start } from '@/lib/train/runner'
-import { applyDrop, restartInputs } from '@/lib/train/time-off'
+import { applyDrop, applyTimeOff, restartInputs } from '@/lib/train/time-off'
 import { closeMesocycle } from './block-retrospective.actions'
 import {
     DOMAINS,
@@ -334,7 +334,9 @@ export async function restartEnrolment(id: string, today: string): Promise<Actio
         const oldDef = getProgram(row.program_key, row.program_version)
         const newDef = getProgram(row.program_key)
         if (!oldDef || !newDef) return fail(NOT_FOUND)
-        const state = programStateSchema.parse(row.state)
+        // Worked out from the stored state, so the time off counts once. The new program has no last
+        // session, so it is not counted again there.
+        const { state } = applyTimeOff(oldDef, programStateSchema.parse(row.state), today)
 
         const inputs = restartInputs(oldDef, state, RESTART_FRACTION)
         if (Object.keys(newDef.lifts).some(k => !(k in inputs.bests))) {

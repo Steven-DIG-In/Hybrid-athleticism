@@ -109,7 +109,8 @@ const trainSave = (args: any, api: FakeRpcApi) => {
         Object.assign(w, {
             is_completed: true, completed_at: args.p_completion.completed_at,
             completed_date: args.p_completion.completed_date,
-            actual_duration_minutes: Math.round(args.p_completion.duration_minutes),
+            actual_duration_minutes:
+                args.p_completion.duration_minutes === null ? null : Math.round(args.p_completion.duration_minutes),
         })
     } else if (args.p_cardio) {
         w.actual_duration_minutes = Math.round(args.p_cardio.duration_minutes)
@@ -473,6 +474,20 @@ describe('finishTrainSession: lifting', () => {
             is_completed: true, completed_date: TUE, completed_at: '2026-12-16T08:00:00.000Z', actual_duration_minutes: 52,
         })
         expect(find('program_enrolments', 'e1').state.lastSessionOn).toBe(TUE)
+    })
+
+    it.each([
+        ['2026-12-14T22:00:00Z', 240],
+        ['2026-12-14T22:00:01Z', null],
+        ['2026-12-16T18:00:00Z', null],
+    ])('last set at %s: the duration is %s, because over 4 hours it is unknown', async (last, minutes) => {
+        setup()
+        const id = await begin()
+        await log(id, 'Back Squat', 1, 5, 45)
+        clock(last)
+        await log(id, 'Back Squat', 2, 5, 57.5)
+        ok(await finishTrainSession(id, { kind: 'lifting' }, last.slice(0, 10)))
+        expect(find('workouts', id)).toMatchObject({ is_completed: true, completed_date: MON, actual_duration_minutes: minutes })
     })
 
     it('one set lasts a minute', async () => {
@@ -932,9 +947,32 @@ describe('getTrainHome', () => {
         expect(p.drops).toEqual([{ lift: 'bench', name: 'Bench Press', from: 75, to: 60, misses: 3 }])
     })
 
+    it.each([20, 21.25])('leaves out a drop from %s kg that the bar cannot show', async next => {
+        const state = madcowState()
+        state.lifts.press = { current: next, next, misses: 3, last: { outcome: 'missed', reps: 3 } }
+        setup({ program_enrolments: [enrolment({ state })] })
+        expect(ok(await getTrainHome(MON)).programs[0].drops).toEqual([])
+    })
+
+    it('lists programs that ended, newest end first, at most 10', async () => {
+        const ended = (i: number) => enrolment({
+            id: `x${i}`, status: i % 2 ? 'stopped' : 'finished', started_on: '2026-11-03',
+            ended_at: `2026-12-${String(i).padStart(2, '0')}T23:30:00+00:00`,
+        })
+        setup({
+            program_enrolments: [
+                ended(3), ended(12), ended(1), ...[2, 4, 5, 6, 7, 8, 9, 10, 11].map(ended), enrolment(),
+                enrolment({ id: 'p1', status: 'paused' }), { ...ended(13), user_id: 'u2' },
+            ],
+        })
+        const { past } = ok(await getTrainHome(MON))
+        expect(past.map(p => p.enrolmentId)).toEqual(['x12', 'x11', 'x10', 'x9', 'x8', 'x7', 'x6', 'x5', 'x4', 'x3'])
+        expect(past[0]).toEqual({ enrolmentId: 'x12', name: 'Madcow 5x5', startedOn: '2026-11-03', endedOn: '2026-12-12' })
+    })
+
     it('says when settings were never saved', async () => {
         setup({ train_settings: [], program_enrolments: [], profiles: [{ id: 'u1', available_days: 3 }] })
-        expect(ok(await getTrainHome(MON))).toEqual({ openWorkoutId: null, openEnrolmentId: null, settingsSaved: false, programs: [], paused: [] })
+        expect(ok(await getTrainHome(MON))).toEqual({ openWorkoutId: null, openEnrolmentId: null, settingsSaved: false, programs: [], paused: [], past: [] })
     })
 
     it.each(['program_enrolments', 'workouts', 'train_settings'])('a failed read of %s is an error, not an empty page', async table => {

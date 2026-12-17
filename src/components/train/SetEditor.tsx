@@ -12,6 +12,7 @@ export function SetEditor({
     onType,
     save,
     cancel,
+    disabled,
 }: {
     set: TrainSet
     /** The smallest jump the bar can take. */
@@ -19,14 +20,15 @@ export function SetEditor({
     onType: (field: "weight" | "reps", text: string) => void
     save: { label: string; onClick: () => void }
     cancel: { label: string; onClick: () => void }
+    disabled: boolean
 }) {
     const errorId = `${set.id}-error`
     const fields = [
-        { field: "weight" as const, label: "Weight (kg)", name: "weight", text: set.weightText, by: step, planned: set.target.weight },
-        { field: "reps" as const, label: "Reps", name: "reps", text: set.repsText, by: 1, planned: set.target.reps },
+        { field: "weight" as const, label: "Weight (kg)", less: "Less weight", more: "More weight", text: set.weightText, by: step, planned: set.target.weight },
+        { field: "reps" as const, label: "Reps", less: "Fewer reps", more: "More reps", text: set.repsText, by: 1, planned: set.target.reps },
     ]
     return (
-        <div className="space-y-3 border border-cyan-500/40 p-3">
+        <fieldset disabled={disabled} aria-label={`Set ${set.setNumber}`} className="min-w-0 space-y-3 border border-cyan-500/40 p-3">
             {fields.map(f => (
                 <div key={f.field} className="space-y-1">
                     <label htmlFor={`${set.id}-${f.field}`} className="block text-sm font-inter text-neutral-300">{f.label}</label>
@@ -35,7 +37,7 @@ export function SetEditor({
                             type="button"
                             variant="secondary"
                             size="icon"
-                            aria-label={`Less ${f.name}`}
+                            aria-label={f.less}
                             onClick={() => onType(f.field, stepText(f.text, -f.by, f.planned))}
                             className="w-14 shrink-0"
                         >
@@ -54,7 +56,7 @@ export function SetEditor({
                             type="button"
                             variant="secondary"
                             size="icon"
-                            aria-label={`More ${f.name}`}
+                            aria-label={f.more}
                             onClick={() => onType(f.field, stepText(f.text, f.by, f.planned))}
                             className="w-14 shrink-0"
                         >
@@ -68,6 +70,6 @@ export function SetEditor({
                 <Button type="button" onClick={save.onClick} className="px-2">{save.label}</Button>
                 <Button type="button" variant="outline" onClick={cancel.onClick} className="px-2">{cancel.label}</Button>
             </div>
-        </div>
+        </fieldset>
     )
 }

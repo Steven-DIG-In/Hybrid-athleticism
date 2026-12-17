@@ -7,9 +7,11 @@ import type { ExerciseSet } from '@/lib/types/database.types'
 import {
     canFinish,
     correctionFrom,
+    failureText,
     finishQuestion,
     hasUnsavedSets,
     readSet,
+    refusal,
     setLabel,
     setsFromSession,
     stepText,
@@ -42,7 +44,7 @@ const rowsFor = (prescription = rx, logs: Record<number, Log> = {}) =>
 
 const sets = (logs: Record<number, Log> = {}, prescription = rx) => setsFromSession(prescription, rowsFor(prescription, logs))
 const run = (from: TrainSet[], ...actions: SetAction[]) => actions.reduce(trainSetsReducer, from)
-const save = (id: string, no: number, reps = 5, weight = 47.5): SetAction => ({ type: 'save', id, no, reps, weight })
+const save = (id: string, no: number, reps = 5, weight = 47.5): SetAction => ({ type: 'save', id, no, reps, weight, day: '2026-12-14' })
 const saved = (id: string, no: number, isPr = false): SetAction => ({ type: 'saved', id, no, isPr })
 const failed = (id: string, no: number): SetAction => ({ type: 'failed', id, no, error: 'No luck.' })
 const type = (id: string, field: 'weight' | 'reps', text: string): SetAction => ({ type: 'type', id, field, text })
@@ -93,10 +95,10 @@ describe('trainSetsReducer', () => {
 
     it('a failed save keeps the typed values and can be tried again', () => {
         const out = run(sets(), open('s0'), type('s0', 'weight', '52,5'), type('s0', 'reps', '4'), save('s0', 1, 4, 52.5), failed('s0', 1))
-        expect(out[0]).toMatchObject({ status: 'failed', weightText: '52.5', repsText: '4', error: 'No luck.' })
+        expect(out[0]).toMatchObject({ status: 'failed', weightText: '52.5', repsText: '4', failure: 'No luck.' })
         expect(readSet(out[0])).toEqual({ ok: true, reps: 4, weight: 52.5 })
         const again = run(out, save('s0', 2, 4, 52.5))
-        expect(again[0]).toMatchObject({ status: 'saving', error: null })
+        expect(again[0]).toMatchObject({ status: 'saving', failure: null })
         expect(run(again, saved('s0', 2))[0]).toMatchObject({ status: 'saved', weightText: '52.5', repsText: '4' })
     })
 
@@ -129,6 +131,22 @@ describe('trainSetsReducer', () => {
         const out = run(sets(), { type: 'invalid', id: 's0', error: 'Bad.' })
         expect(out[0]).toMatchObject({ editing: true, error: 'Bad.', status: 'planned' })
         expect(run(out, type('s0', 'reps', '5'))[0].error).toBeNull()
+    })
+
+    it('the answer to an earlier save leaves the editor\'s own message alone', () => {
+        const wrong = run(sets(), save('s0', 1), open('s0'), type('s0', 'reps', 'x'), { type: 'invalid', id: 's0', error: 'Bad reps.' })
+        expect(run(wrong, saved('s0', 1))[0]).toMatchObject({ status: 'saved', editing: true, error: 'Bad reps.', repsText: 'x' })
+        const late = run(wrong, failed('s0', 1))[0]
+        expect(late).toMatchObject({ status: 'failed', editing: true, error: 'Bad reps.', repsText: 'x' })
+        expect(failureText(late)).toBe('Not saved. No luck.')
+    })
+
+    it('a failure always starts with Not saved, and says what to do once the editor is closed', () => {
+        const editing = run(sets(), save('s0', 1), open('s0'), failed('s0', 1))
+        expect(editing[0].error).toBeNull()
+        expect(failureText(editing[0])).toBe('Not saved. No luck.')
+        expect(failureText(run(editing, { type: 'cancel', id: 's0' })[0])).toBe('Not saved. No luck. Tap the set to try again.')
+        expect(failureText(sets()[0])).toBeNull()
     })
 
     it('close keeps what was typed', () => {
@@ -199,6 +217,27 @@ describe('canFinish', () => {
     })
     it('needs at least one logged set, as the server does', () => {
         expect(canFinish(sets())).toEqual({ ok: false, reason: NOTHING_LOGGED })
+    })
+})
+
+describe('refusal', () => {
+    const refused = (all: TrainSet[]) => refusal(true, all)
+
+    it('says nothing until Finish was refused', () => {
+        expect(refusal(false, run(sets(), save('s0', 1)))).toBeNull()
+    })
+    it('a refusal goes when the set it was about is saved', () => {
+        const saving = run(sets(), save('s0', 1))
+        expect(refused(saving)).toBe('A set is still being saved. Wait a moment.')
+        expect(refused(run(saving, saved('s0', 1)))).toBeNull()
+    })
+    it('a refusal goes when the change is cancelled', () => {
+        const changed = run(sets(allDone()), open('s0'), type('s0', 'reps', '4'))
+        expect(refused(changed)).toBe('You have changed a set. Save it or cancel the change first.')
+        expect(refused(run(changed, { type: 'cancel', id: 's0' }))).toBeNull()
+    })
+    it('follows the sets: from still saving to not saved', () => {
+        expect(refused(run(sets(), save('s0', 1), failed('s0', 1)))).toBe('A set is not saved. Tap it to try again before you finish.')
     })
 })
 

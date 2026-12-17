@@ -1,15 +1,12 @@
 "use client"
 
-import { localDateString } from "@/components/workout/blank-session.state"
-import { finishTrainSession } from "@/lib/actions/train-sessions.actions"
 import type { TrainSessionView } from "@/lib/actions/train-sessions.helpers"
 import { PrescriptionView } from "./PrescriptionView"
 import { RowForm } from "./RowForm"
-import { useAction } from "./use-action"
+import type { useFinish } from "./use-finish"
 
 /** What to row, then what was rowed. */
-export function RowLogger({ view, onFinished }: { view: TrainSessionView; onFinished: (reasons: string[]) => void }) {
-    const { run, busy, error } = useAction()
+export function RowLogger({ view, finishing }: { view: TrainSessionView; finishing: ReturnType<typeof useFinish> }) {
     return (
         <div className="space-y-6">
             <section className="border border-[#222222] bg-[#0a0a0a] p-4">
@@ -20,12 +17,9 @@ export function RowLogger({ view, onFinished }: { view: TrainSessionView; onFini
                 saved={null}
                 submit="Finish"
                 busyLabel="Finishing..."
-                busy={busy}
-                error={error}
-                onSubmit={input => void run(
-                    () => finishTrainSession(view.workout.id, { kind: "row", ...input }, localDateString()),
-                    { done: ({ reasons }) => onFinished(reasons) },
-                )}
+                busy={finishing.busy}
+                error={finishing.error}
+                onSubmit={input => finishing.finish({ kind: "row", ...input })}
             />
         </div>
     )

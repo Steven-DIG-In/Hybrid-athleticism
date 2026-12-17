@@ -1,7 +1,7 @@
 import type { Loading } from '@/lib/train/loading'
 import type { Prescription, ProgramDefinition, RowedPiece, StartInputs } from '@/lib/train/format'
 import { prescribe, start } from '@/lib/train/runner'
-import { validateInputs, type BestGuess } from '@/lib/actions/train-programs.helpers'
+import { BAR_KG, validateInputs, type BestGuess } from '@/lib/actions/train-programs.helpers'
 import type { ProgramStart } from '@/lib/actions/train-programs.actions'
 import type { ActionResult } from '@/lib/types/training.types'
 import { loadErrorSentence } from './program-text'
@@ -95,6 +95,36 @@ export function readStartForm(def: ProgramDefinition, fields: StartFields): Star
     if ('errors' in built) return { inputs: null, errors: built.errors, formError: null, valid: false }
     const formError = validateInputs(def, built.inputs)
     return { inputs: built.inputs, errors: {}, formError, valid: formError === null }
+}
+
+const GOOD_ROW: RowedPiece = { meters: 5000, seconds: 1200 }
+
+/**
+ * Element id of the first wrong field, reading down the form, or null. validateInputs gives one
+ * sentence and no field, so each value is tried on its own beside good ones.
+ */
+export function firstWrongFieldId(def: ProgramDefinition, fields: StartFields, read: StartRead): string | null {
+    const id = (field: string) => field.replaceAll(':', '-')
+    const [unreadable] = Object.keys(read.errors)
+    if (unreadable) return id(unreadable)
+    if (read.formError === null || !read.inputs) return null
+
+    const { bests } = read.inputs
+    for (const key of Object.keys(def.lifts)) {
+        const others = Object.fromEntries(Object.keys(def.lifts).map((k) => [k, BAR_KG]))
+        if (validateInputs(def, { bests: { ...others, [key]: bests[key] }, rowed: [GOOD_ROW] })) return id(liftField(key))
+    }
+    const fails = (piece: RowedPiece) => validateInputs(def, { bests, rowed: [piece, GOOD_ROW] }) !== null
+    for (const [i, row] of fields.rows.entries()) {
+        const meters = parseMeters(row.meters)
+        const seconds = parseTime(row.time)
+        if (meters === null || seconds === null) continue // an extra row left blank
+        // At a good pace only the distance can still be wrong.
+        if (fails({ meters, seconds: (meters / 500) * 120 })) return id(rowField(i, 'meters'))
+        if (fails({ meters, seconds })) return id(rowField(i, 'time'))
+    }
+    // Each row is fine by itself: together they lack a long one.
+    return id(rowField(0, 'meters'))
 }
 
 /** The first session, worked out on the phone. A preview only: the server works it out again. */

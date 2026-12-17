@@ -3,6 +3,7 @@ import { getProgram } from '@/lib/train/catalogue'
 import { validateInputs } from '@/lib/actions/train-programs.helpers'
 import {
     buildInputs,
+    firstWrongFieldId,
     readStartForm,
     previewFirstSession,
     initialFields,
@@ -130,6 +131,31 @@ describe('readStartForm', () => {
     it('checks the rower rule of one row of 5 km or more', () => {
         const read = readStartForm(pete(), { lifts: {}, rows: [{ meters: '2000', time: '8:00' }] })
         expect(read.formError).toBe('Add at least one row of 5 km or longer.')
+    })
+})
+
+describe('firstWrongFieldId', () => {
+    const first = (def: ReturnType<typeof madcow>, fields: StartFields) => firstWrongFieldId(def, fields, readStartForm(def, fields))
+    const rows = (...r: [string, string][]): StartFields => ({ lifts: {}, rows: r.map(([meters, time]) => ({ meters, time })) })
+
+    it('is the first field that cannot be read', () => {
+        expect(first(madcow(), liftFields({ row: 'x', bench: '' }))).toBe('lift-bench')
+        expect(first(pete(), rows(['10000', '40:00'], ['2000', 'x']))).toBe('row-1-time')
+        expect(first(pete(), rows(['', '']))).toBe('row-0-meters')
+    })
+    it('is the first field out of range', () => {
+        expect(first(madcow(), liftFields({ press: '5', deadlift: '900' }))).toBe('lift-press')
+        expect(first(pete(), rows(['10000', '40:00'], ['200', '0:50']))).toBe('row-1-meters')
+        expect(first(pete(), rows(['10000', '40:00'], ['2000', '1:00']))).toBe('row-1-time')
+    })
+    it('counts a blank extra row without stopping at it', () => {
+        expect(first(pete(), rows(['10000', '40:00'], ['', ''], ['2000', '1:00']))).toBe('row-2-time')
+    })
+    it('goes to the first distance when no row is long enough', () => {
+        expect(first(pete(), rows(['2000', '8:00'], ['1000', '4:00']))).toBe('row-0-meters')
+    })
+    it('is null when nothing is wrong', () => {
+        expect(first(madcow(), liftFields())).toBeNull()
     })
 })
 

@@ -32,8 +32,10 @@ export const dropSentence = (d: Drop) =>
 export const restartKey = (enrolmentId: string) => `restart:${enrolmentId}`
 export const dropKey = (enrolmentId: string, d: Drop) => `drop:${enrolmentId}:${d.lift}:${d.from}`
 
-export function openProgramName(home: Pick<TrainHome, 'openEnrolmentId' | 'programs' | 'paused'>): string | null {
-    return [...home.programs, ...home.paused].find(p => p.enrolmentId === home.openEnrolmentId)?.name ?? null
+export function resumeSentence(home: Pick<TrainHome, 'openEnrolmentId' | 'programs' | 'paused'>): string {
+    const name = [...home.programs, ...home.paused].find(p => p.enrolmentId === home.openEnrolmentId)?.name
+    const open = name ? `${name}: you have a session open.` : 'You have a session open.'
+    return `${open} Finish or discard it before you start another.`
 }
 
 const STATUS: Record<string, string> = { active: 'Active', paused: 'Paused', stopped: 'Stopped', finished: 'Finished' }
@@ -46,6 +48,12 @@ export function dayLabel(date: string, today: string): string {
     if (!date) return ''
     const year = date.slice(0, 4)
     return year === today.slice(0, 4) ? shortDate(date) : `${shortDate(date)} ${year}`
+}
+
+/** "Madcow 5x5, 3 Nov to 14 Dec". */
+export function pastLabel(p: Pick<TrainHome['past'][number], 'name' | 'startedOn' | 'endedOn'>, today: string): string {
+    const from = dayLabel(p.startedOn, today)
+    return p.endedOn ? `${p.name}, ${from} to ${dayLabel(p.endedOn, today)}` : `${p.name}, from ${from}`
 }
 
 /** Each lift's next top weight, or the target pace of each session in the cycle, as the home screen shows them. */
@@ -72,10 +80,10 @@ export function currentNumbers(
     }
 }
 
-/** True of restartInputs: lifts reopen at 90%; a rower keeps only its entered rows, which time off before a logged session has slowed. */
+/** True of restartInputs: lifts reopen at 90%; a rower keeps only its entered rows, slowed for time off. */
 export const restartQuestion = (def: ProgramDefinition) =>
     def.domain === 'rower'
-        ? 'Start over from the first session? Your targets are cleared. New ones come from the rows you entered at the start, with any slowing already applied for time off.'
+        ? 'Start over from the first session? Your targets are cleared. New ones come from the rows you entered at the start, slowed for any full weeks away.'
         : 'Start over at 90% of your last weights?'
 
 export const stopQuestion = (name: string) =>

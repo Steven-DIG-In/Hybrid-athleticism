@@ -3,7 +3,7 @@ import { getProgram } from '@/lib/train/catalogue'
 import type { ProgramDefinition } from '@/lib/train/format'
 import { prescribe, start } from '@/lib/train/runner'
 import { outcomeFrom, rowInputFrom, type RowInput } from '@/lib/actions/train-sessions.helpers'
-import { buildRowInput, initialRowFields, rowLogLines, shownMinutes, workedOutPace, type RowFields } from '../row-log.state'
+import { buildRowInput, firstWrongRowField, initialRowFields, rowLogLines, shownMinutes, workedOutPace, type RowFields } from '../row-log.state'
 
 const pete = getProgram('pete-plan') as ProgramDefinition
 const state = start(pete, { bests: {}, rowed: [{ meters: 10000, seconds: 2476.9 }] })
@@ -81,6 +81,15 @@ describe('intervals', () => {
                 effort: 'Effort must be from 1 to 10.',
             },
         })
+    })
+})
+
+describe('firstWrongRowField', () => {
+    it('is the first one on the screen, not the first one found', () => {
+        expect(firstWrongRowField({ effort: 'x', minutes: 'x', pace: 'x' })).toBe('pace')
+        expect(firstWrongRowField({ effort: 'x', hr: 'x' })).toBe('hr')
+        expect(firstWrongRowField({ time: 'x', meters: 'x' })).toBe('meters')
+        expect(firstWrongRowField({})).toBeNull()
     })
 })
 

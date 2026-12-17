@@ -24,6 +24,10 @@ export type RowFields = {
 }
 export type RowErrors = Partial<Record<Exclude<keyof RowFields, 'finished'>, string>>
 
+const ON_SCREEN: (keyof RowErrors)[] = ['pace', 'meters', 'time', 'minutes', 'hr', 'effort']
+/** The first wrong field, reading down the form. */
+export const firstWrongRowField = (errors: RowErrors) => ON_SCREEN.find(f => errors[f]) ?? null
+
 /** Which questions a row asks. */
 export function rowKind(rx: Prescription): 'intervals' | 'distance' | 'easy' {
     if (rx.items.some(i => i.kind === 'intervals')) return 'intervals'

@@ -29,18 +29,23 @@ export type TrainSet = {
     /** Number of the newest save. The answer to an older one is ignored. */
     saveNo: number
     isPr: boolean
+    /** The day of the tap that first sent these numbers, or null before any. */
+    day: string | null
+    /** What is wrong with the numbers in the editor. */
     error: string | null
+    /** Why the newest save failed. Null with status 'failed': it comes from an earlier visit. */
+    failure: string | null
 }
 
 export type SetAction =
     | { type: 'open' | 'close' | 'cancel'; id: string }
     | { type: 'type'; id: string; field: 'weight' | 'reps'; text: string }
     | { type: 'invalid'; id: string; error: string }
-    | { type: 'save'; id: string; no: number; reps: number; weight: number }
+    | { type: 'save'; id: string; no: number; reps: number; weight: number; day: string }
     | { type: 'saved'; id: string; no: number; isPr: boolean }
     | { type: 'failed'; id: string; no: number; error: string }
 
-const textsOf = (weight: number, reps: number): Texts => ({ weight: num(weight), reps: String(reps) })
+export const textsOf = (weight: number, reps: number): Texts => ({ weight: num(weight), reps: String(reps) })
 
 /**
  * One entry per prescribed set, in order. While logging, a set not logged yet is filled in from
@@ -73,7 +78,9 @@ export function setsFromSession(
             editing: false,
             saveNo: 0,
             isPr: logged && row.is_pr === true,
+            day: null,
             error: null,
+            failure: null,
         }]
     })
 }
@@ -94,14 +101,15 @@ function change(set: TrainSet, action: SetAction): TrainSet {
             const base = textsOf(action.weight, action.reps)
             return {
                 ...set, base, weightText: base.weight, repsText: base.reps,
-                status: 'saving', editing: false, saveNo: action.no, isPr: false, error: null,
+                status: 'saving', editing: false, saveNo: action.no, isPr: false,
+                day: action.day, error: null, failure: null,
             }
         }
-        // He may have opened the set again meanwhile, so an answer never touches the texts.
+        // He may have opened the set again meanwhile, so an answer touches neither the texts nor `error`.
         case 'saved':
-            return action.no === set.saveNo ? { ...set, status: 'saved', isPr: action.isPr, error: null } : set
+            return action.no === set.saveNo ? { ...set, status: 'saved', isPr: action.isPr, failure: null } : set
         case 'failed':
-            return action.no === set.saveNo ? { ...set, status: 'failed', error: action.error } : set
+            return action.no === set.saveNo ? { ...set, status: 'failed', failure: action.error } : set
     }
 }
 
@@ -113,6 +121,24 @@ export function trainSetsReducer(state: TrainSet[], action: SetAction): TrainSet
 export function tapAction(set: TrainSet): 'save' | 'open' | 'wait' {
     if (set.status === 'saving') return 'wait'
     return set.status === 'saved' ? 'open' : 'save'
+}
+
+/** The sentence under a set that is not saved. Closed, the set itself is the button that saves it. */
+export function failureText(set: TrainSet): string | null {
+    if (set.status !== 'failed') return null
+    const what = set.failure === null ? 'Not saved yet.' : `Not saved. ${set.failure}`
+    if (set.editing) return what
+    return `${what} ${set.failure === null ? 'Tap the set to save it.' : 'Tap the set to try again.'}`
+}
+
+/**
+ * The day a save belongs to. Trying the same numbers again keeps the day they were first sent on;
+ * changed numbers are a new tap.
+ */
+export function dayToSend(set: TrainSet, read: { reps: number; weight: number }, today: string): string {
+    const sent = textsOf(read.weight, read.reps)
+    const same = sent.weight === set.base.weight && sent.reps === set.base.reps
+    return same && isUnsaved(set) && set.day ? set.day : today
 }
 
 export type SetRead = { ok: true; reps: number; weight: number } | { ok: false; error: string }
@@ -139,8 +165,9 @@ export function setLabel(set: TrainSet): string {
 
 const isChanged = (set: TrainSet) => set.weightText !== set.base.weight || set.repsText !== set.base.reps
 
-/** True while a set exists only on this screen, or is not confirmed saved. */
-export const hasUnsavedSets = (sets: TrainSet[]) => sets.some(s => s.status === 'saving' || s.status === 'failed')
+/** The server has not confirmed these numbers. */
+export const isUnsaved = (set: TrainSet) => set.status === 'saving' || set.status === 'failed'
+export const hasUnsavedSets = (sets: TrainSet[]) => sets.some(isUnsaved)
 
 export function canFinish(sets: TrainSet[]): { ok: true; unlogged: number } | { ok: false; reason: string } {
     const refuse = (reason: string) => ({ ok: false as const, reason })
@@ -151,6 +178,12 @@ export function canFinish(sets: TrainSet[]): { ok: true; unlogged: number } | { 
     if (sets.some(isChanged)) return refuse('You have changed a set. Save it or cancel the change first.')
     const unlogged = sets.filter(s => s.status === 'planned').length
     return unlogged === sets.length ? refuse(NOTHING_LOGGED) : { ok: true, unlogged }
+}
+
+/** Why Finish was refused, as long as that is still true. */
+export function refusal(refused: boolean, sets: TrainSet[]): string | null {
+    const check = canFinish(sets)
+    return refused && !check.ok ? check.reason : null
 }
 
 /** Asked once before finishing early, or null when every set is logged. */

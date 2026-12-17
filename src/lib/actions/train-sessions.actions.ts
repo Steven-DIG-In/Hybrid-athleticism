@@ -41,8 +41,10 @@ import {
 } from './train-programs.helpers'
 import {
     NOTHING_LOGGED,
+    SESSION_FINISHED,
     inPlanOrder,
     isLifting,
+    knownDuration,
     outcomeFrom,
     plannedSets,
     rowInputFrom,
@@ -56,8 +58,8 @@ import {
 } from './train-sessions.helpers'
 
 const BAD_DATE = 'Invalid date'
-const FINISHED = 'This session is already finished.'
 const HISTORY_LIMIT = 50
+const PAST_LIMIT = 10
 
 const run = <T>(action: (ctx: Ctx) => Promise<ActionResult<T>>) => runSignedIn(createClient, action)
 
@@ -195,11 +197,23 @@ export async function getTrainHome(today: string): Promise<ActionResult<TrainHom
                     from: roundToLoadable(d.from, loading),
                     to: roundToLoadable(d.to, loading),
                     misses: stored.lifts[d.lift].misses,
-                })),
+                })).filter(d => d.from !== d.to), // near the empty bar both can round to the same weight
             }
         })
         const paused = withStatus('paused').map(({ row, def }) => ({ enrolmentId: row.id, name: def.name }))
-        return { success: true, data: { openWorkoutId: open, openEnrolmentId, settingsSaved: saved, programs, paused } }
+        const ended = rows
+            .filter(r => r.status === 'stopped' || r.status === 'finished')
+            .sort((a, b) => (b.ended_at ?? '').localeCompare(a.ended_at ?? ''))
+        const past = withDefinitions(ended).slice(0, PAST_LIMIT).map(({ row, def }) => ({
+            enrolmentId: row.id,
+            name: def.name,
+            startedOn: row.started_on,
+            endedOn: row.ended_at?.slice(0, 10) ?? null,
+        }))
+        return {
+            success: true,
+            data: { openWorkoutId: open, openEnrolmentId, settingsSaved: saved, programs, paused, past },
+        }
     })
 }
 
@@ -327,7 +341,7 @@ export async function saveTrainSet(input: {
             .maybeSingle()
         if (workoutError) throw new Error(workoutError.message)
         if (!workout) return dbFail('session not found')
-        if (workout.is_completed) return fail(FINISHED)
+        if (workout.is_completed) return fail(SESSION_FINISHED)
 
         const { data: sets, error: setsError } = await ctx.supabase
             .from('exercise_sets')
@@ -375,7 +389,7 @@ export async function saveTrainSet(input: {
     })
 }
 
-type Completion = { completed_at: string; completed_date: string; duration_minutes: number }
+type Completion = { completed_at: string; completed_date: string; duration_minutes: number | null }
 
 /**
  * Works out what the session did to the program and saves it in one step. `on` is the day the
@@ -456,7 +470,7 @@ export async function finishTrainSession(
                 scheduledDate: workout.scheduled_date,
                 setLoggedAts,
             })
-            completion = { completed_at, completed_date: completedDate, duration_minutes: durationMinutes }
+            completion = { completed_at, completed_date: completedDate, duration_minutes: knownDuration(setLoggedAts, durationMinutes) }
         }
         // The sets were saved one by one as they were logged.
         const saved = await saveResult(ctx, session, {
@@ -561,7 +575,7 @@ export async function discardTrainSession(workoutId: string): Promise<ActionResu
                 .eq('user_id', ctx.userId)
                 .maybeSingle()
             if (readError) throw new Error(readError.message)
-            if (kept) return kept.source === 'train' ? fail(FINISHED) : dbFail('session not found')
+            if (kept) return kept.source === 'train' ? fail(SESSION_FINISHED) : dbFail('session not found')
         }
         revalidatePath('/train')
         return { success: true, data: null }

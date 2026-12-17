@@ -3,8 +3,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { revalidatePath } from 'next/cache'
 import { createFakeSupabase, type FakeSupabase } from '@/lib/__tests__/helpers/fake-supabase'
 import { getProgram } from '@/lib/train/catalogue'
-import { restartInputs } from '@/lib/train/time-off'
-import { start } from '@/lib/train/runner'
+import { applyTimeOff, restartInputs } from '@/lib/train/time-off'
+import { prescribe, start } from '@/lib/train/runner'
 import type { ProgramDefinition } from '@/lib/train/format'
 
 const { current, closeMesocycle } = vi.hoisted(() => ({
@@ -450,6 +450,26 @@ describe('restartEnrolment', () => {
         })
         expect(row('e1').status).toBe('stopped')
         expect(row('en-2')).toMatchObject({ status: 'active', inputs: expectedInputs })
+    })
+    it('a rower away for three weeks starts over from the slowed rows, slowed once', async () => {
+        const state = { ...peteState(), cursor: 3, paces: { 'w1-speed': 110 }, lastSessionOn: '2026-11-24' }
+        setup({
+            program_enrolments: [enrolment({ program_key: 'pete-plan', domain: 'rower', inputs: peteInputs, state })],
+        })
+        expect((await restartEnrolment('e1', TODAY)).success).toBe(true)
+        const slowed = applyTimeOff(pete, state, TODAY).state.rowed
+        expect(slowed[0].seconds).toBe(2460) // 3 s per 500 m over 10 km
+        const saved = row('en-2').state
+        expect(saved).toEqual(start(pete, { bests: {}, rowed: slowed }))
+        const first = prescribe(pete, saved, { variant: 'full', loading: { step: 2.5, min: 20 } })
+        expect(first.items[0]).toMatchObject({ targetPace: 123 })
+        expect(applyTimeOff(pete, saved, TODAY).reason).toBeNull()
+    })
+    it('lifting is the same however long he was away', async () => {
+        const state = { ...madcowState(), lastSessionOn: '2026-11-01' }
+        setup({ program_enrolments: [enrolment({ state })] })
+        expect((await restartEnrolment('e1', TODAY)).success).toBe(true)
+        expect(row('en-2').inputs).toEqual(restartInputs(madcow, state, 0.9))
     })
     it('works on a paused program', async () => {
         setup({ program_enrolments: [enrolment({ status: 'paused' })] })

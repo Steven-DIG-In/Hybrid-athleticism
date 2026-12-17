@@ -8,8 +8,10 @@ import { guardUnload } from "@/components/workout/blank-session.state"
 import type { RowInput } from "@/lib/actions/train-sessions.helpers"
 import type { Prescription } from "@/lib/train/format"
 import { formatPace } from "@/lib/train/runner-rower"
+import { focusSoon } from "./focus"
 import {
     buildRowInput,
+    firstWrongRowField,
     initialRowFields,
     rowKind,
     shownMinutes,
@@ -91,7 +93,10 @@ export function RowForm({
             onSubmit={e => {
                 e.preventDefault()
                 setTried(true)
-                if ("input" in built && !busy) onSubmit(built.input)
+                if (busy) return
+                if ("input" in built) return onSubmit(built.input)
+                if (built.errors.hr || built.errors.effort) setMore(true)
+                focusSoon(`row-${firstWrongRowField(built.errors)}`)
             }}
             className="space-y-5"
         >

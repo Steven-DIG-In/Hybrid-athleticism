@@ -167,6 +167,8 @@ export function historyFrom(
 
 export const isDomain = (value: string): value is Domain => domainSchema.safeParse(value).success
 
+export const SESSION_NOT_FOUND = 'That session was not found.'
+
 const FRIENDLY: [string, string][] = [
     ['enrolment not found', 'That program was not found.'],
     ['enrolment not active', 'That program is not active.'],
@@ -174,7 +176,7 @@ const FRIENDLY: [string, string][] = [
     ['program already active', 'You already have an active program for this. Reload and try again.'],
     ['session still open', 'Finish or discard your open session first.'],
     ['session not correctable', 'This session can no longer be corrected.'],
-    ['session not found', 'That session was not found.'],
+    ['session not found', SESSION_NOT_FOUND],
     ['set not found', 'That set is not part of this session.'],
 ]
 
@@ -239,9 +241,11 @@ export type EnrolmentRow = {
     status: string
     state: unknown
     revision: number
+    started_on: string
+    ended_at: string | null
     created_at: string
 }
-const ENROLMENT_COLUMNS = 'id, program_key, program_version, domain, status, state, revision, created_at'
+const ENROLMENT_COLUMNS = 'id, program_key, program_version, domain, status, state, revision, started_on, ended_at, created_at'
 
 export async function loadEnrolments(ctx: Ctx): Promise<EnrolmentRow[]> {
     const { data, error } = await ctx.supabase

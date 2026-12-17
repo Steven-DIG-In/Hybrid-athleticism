@@ -9,10 +9,11 @@ import {
     dropKey,
     dropSentence,
     lastDoneSentence,
-    openProgramName,
+    pastLabel,
     restartKey,
     restartQuestion,
     restartSentence,
+    resumeSentence,
     statusLabel,
     stopQuestion,
 } from '../train-home.state'
@@ -57,13 +58,27 @@ describe('offers', () => {
     })
 })
 
-describe('openProgramName', () => {
-    const programs = [{ enrolmentId: 'e1', name: 'Madcow 5x5' }] as TrainHomeProgram[]
-    it('names the program if it is in the list', () => {
-        expect(openProgramName({ openEnrolmentId: 'e1', programs, paused: [] })).toBe('Madcow 5x5')
-        expect(openProgramName({ openEnrolmentId: 'p1', programs, paused: [{ enrolmentId: 'p1', name: 'The Pete Plan' }] })).toBe('The Pete Plan')
-        expect(openProgramName({ openEnrolmentId: 'gone', programs, paused: [] })).toBeNull()
-        expect(openProgramName({ openEnrolmentId: null, programs, paused: [] })).toBeNull()
+describe('resumeSentence', () => {
+    const home = (openEnrolmentId: string | null, name: string) => ({
+        openEnrolmentId, programs: [{ enrolmentId: 'e1', name }] as TrainHomeProgram[], paused: [],
+    })
+    it.each(['Madcow 5x5', 'The Pete Plan'])('names %s', name => {
+        expect(resumeSentence(home('e1', name))).toBe(
+            `${name}: you have a session open. Finish or discard it before you start another.`)
+    })
+    it('leaves the name out if the program is not in the list', () => {
+        expect(resumeSentence(home('gone', 'Madcow 5x5'))).toBe(
+            'You have a session open. Finish or discard it before you start another.')
+    })
+})
+
+describe('pastLabel', () => {
+    const past = (startedOn: string, endedOn: string | null) => pastLabel({ name: 'Madcow 5x5', startedOn, endedOn }, '2026-12-16')
+    it('gives the dates, with years only when not this year', () => {
+        expect(past('2026-11-03', '2026-12-14')).toBe('Madcow 5x5, 3 Nov to 14 Dec')
+        expect(past('2025-11-03', '2026-01-14')).toBe('Madcow 5x5, 3 Nov 2025 to 14 Jan')
+        expect(past('2025-03-03', '2025-06-14')).toBe('Madcow 5x5, 3 Mar 2025 to 14 Jun 2025')
+        expect(past('2026-11-03', null)).toBe('Madcow 5x5, from 3 Nov')
     })
 })
 
@@ -101,7 +116,7 @@ describe('program page', () => {
     it('asks before starting over or stopping, and says what really happens', () => {
         expect(restartQuestion(madcow)).toBe('Start over at 90% of your last weights?')
         expect(restartQuestion(pete)).toBe(
-            'Start over from the first session? Your targets are cleared. New ones come from the rows you entered at the start, with any slowing already applied for time off.')
+            'Start over from the first session? Your targets are cleared. New ones come from the rows you entered at the start, slowed for any full weeks away.')
         expect(stopQuestion('Madcow 5x5')).toBe('Stop Madcow 5x5? Its history stays. You can start it again from the catalogue.')
     })
     it('labels statuses and days', () => {

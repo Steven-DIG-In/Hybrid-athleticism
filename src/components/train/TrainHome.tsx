@@ -15,7 +15,7 @@ import type { ActionResult } from "@/lib/types/training.types"
 import { HomeCard } from "./HomeCard"
 import { LoadView } from "./LoadView"
 import { LoadedSettings } from "./SettingsScreen"
-import { openProgramName } from "./train-home.state"
+import { pastLabel, resumeSentence } from "./train-home.state"
 import { useAction } from "./use-action"
 import { useLoad } from "./use-load"
 
@@ -65,7 +65,6 @@ export function TrainHome() {
     return (
         <LoadView state={state} retry={retry}>
             {({ home, today }) => {
-                const openName = openProgramName(home)
                 const errorHasCard = home.programs.some(p => p.enrolmentId === actedOn)
                 return (
                     <div className="space-y-4">
@@ -78,8 +77,7 @@ export function TrainHome() {
                         {home.openWorkoutId && (
                             <div className="space-y-3 border border-cyan-500/40 bg-cyan-950/20 p-4">
                                 <p id={RESUME_ID} className="text-sm font-inter text-neutral-100">
-                                    {openName ? `You have a ${openName} session open.` : "You have a session open."}
-                                    {" "}Finish or discard it before you start another.
+                                    {resumeSentence(home)}
                                 </p>
                                 <Link href={`/train/session/${home.openWorkoutId}`} className={cn(buttonVariants(), "w-full h-14")}>
                                     Resume
@@ -125,6 +123,16 @@ export function TrainHome() {
                                 {home.paused.map(p => (
                                     <Link key={p.enrolmentId} href={`/train/programs/${p.enrolmentId}`} className={cn(ROW, "text-cyan-400")}>
                                         {p.name}
+                                    </Link>
+                                ))}
+                            </section>
+                        )}
+                        {home.past.length > 0 && (
+                            <section className="space-y-1">
+                                <h2 className="text-xs font-mono uppercase tracking-wider text-neutral-400">Past programs</h2>
+                                {home.past.map(p => (
+                                    <Link key={p.enrolmentId} href={`/train/programs/${p.enrolmentId}`} className={cn(ROW, "text-neutral-300 hover:text-white")}>
+                                        {pastLabel(p, today)}
                                     </Link>
                                 ))}
                             </section>

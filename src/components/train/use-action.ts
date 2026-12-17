@@ -17,7 +17,8 @@ export function useMounted() {
 
 type After<T> = {
     done: (data: T) => void | Promise<void>
-    failed?: () => void | Promise<void>
+    /** Gets the error as the action gave it. */
+    failed?: (error: string) => void | Promise<void>
     /** The screen is about to change: stay busy, so that a second tap does nothing. */
     leaves?: boolean
 }
@@ -44,7 +45,7 @@ export function useAction() {
             if (after.leaves) return
         } else {
             setError(loadErrorSentence(result.error))
-            await after.failed?.()
+            await after.failed?.(result.error)
         }
         if (!mounted.current) return
         inFlight.current = false

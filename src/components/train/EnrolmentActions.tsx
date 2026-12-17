@@ -9,6 +9,7 @@ import { localDateString } from "@/components/workout/blank-session.state"
 import { restartEnrolment, setEnrolmentStatus } from "@/lib/actions/train-programs.actions"
 import type { ProgramDefinition } from "@/lib/train/format"
 import { ConfirmPanel } from "./ConfirmPanel"
+import { focusSoon } from "./focus"
 import { isLive, restartQuestion, stopQuestion } from "./train-home.state"
 import { useAction } from "./use-action"
 
@@ -64,7 +65,10 @@ export function EnrolmentActions({
                 yes={restarting ? "Start over" : "Stop"}
                 no="Keep going"
                 onYes={restarting ? restart : () => changeStatus("stopped")}
-                onNo={() => ask(null)}
+                onNo={() => {
+                    ask(null)
+                    focusSoon(`train-${asking}`)
+                }}
                 busy={busy}
                 error={error}
                 takeFocus
@@ -82,8 +86,8 @@ export function EnrolmentActions({
             >
                 {status === "active" ? "Pause" : "Resume"}
             </Button>
-            <Button variant="outline" onClick={() => ask("restart")} disabled={busy} className="w-full">Start over</Button>
-            <Button variant="destructive" onClick={() => ask("stop")} disabled={busy} className="w-full">Stop</Button>
+            <Button id="train-restart" variant="outline" onClick={() => ask("restart")} disabled={busy} className="w-full">Start over</Button>
+            <Button id="train-stop" variant="destructive" onClick={() => ask("stop")} disabled={busy} className="w-full">Stop</Button>
         </div>
     )
 }

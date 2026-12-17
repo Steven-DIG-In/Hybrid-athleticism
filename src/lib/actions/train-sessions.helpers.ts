@@ -19,6 +19,7 @@ import type { WorkoutWithSets } from '@/lib/types/training.types'
 const MIN_PACE = 80
 const MAX_PACE = 240
 export const PACE_ERROR = 'That pace is not realistic. Use minutes and seconds, like 1:57.3.'
+export const SESSION_FINISHED = 'This session is already finished.'
 export const NOTHING_LOGGED = 'Log at least one set, or discard this session.'
 
 export type RowInput = {
@@ -54,6 +55,8 @@ export type TrainHome = {
     settingsSaved: boolean
     programs: TrainHomeProgram[]
     paused: { enrolmentId: string; name: string }[]
+    /** Stopped and finished programs, newest end first. Dates are YYYY-MM-DD. */
+    past: { enrolmentId: string; name: string; startedOn: string; endedOn: string | null }[]
 }
 export type TrainSessionView = {
     workout: WorkoutWithSets
@@ -151,6 +154,14 @@ export function resultFromSets(rx: Prescription, sets: LoggedSet[]): SessionResu
         tops[top.lift] = { reps: done.actual_reps, weight: asPlanned ? top.weight : done.actual_weight_kg }
     }
     return { kind: 'lifting', tops }
+}
+
+const LONGEST_LIFTING_MS = 4 * 3_600_000
+
+/** Sets logged more than 4 hours apart were not one stretch of training, so how long it took is unknown. */
+export function knownDuration(setLoggedAts: string[], minutes: number): number | null {
+    const times = setLoggedAts.map(t => Date.parse(t))
+    return Math.max(...times) - Math.min(...times) > LONGEST_LIFTING_MS ? null : minutes
 }
 
 const intervalReps = (rx: Prescription) => rx.items.flatMap(i => (i.kind === 'intervals' ? i.reps : []))

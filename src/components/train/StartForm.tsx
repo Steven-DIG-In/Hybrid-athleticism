@@ -9,9 +9,11 @@ import { callAction, localDateString } from "@/components/workout/blank-session.
 import { enrol, type ProgramStart } from "@/lib/actions/train-programs.actions"
 import { closeMesocycle } from "@/lib/actions/block-retrospective.actions"
 import type { Loading } from "@/lib/train/loading"
+import { focusSoon } from "./focus"
 import { PrescriptionView } from "./PrescriptionView"
 import {
     bestHint,
+    firstWrongFieldId,
     initialFields,
     liftField,
     liftLabel,
@@ -69,7 +71,11 @@ export function StartForm({ start, loading }: { start: ProgramStart; loading: Lo
     const submit = async () => {
         if (inFlight.current) return
         setTried(true)
-        if (!read.valid || !read.inputs) return
+        if (!read.valid || !read.inputs) {
+            const wrong = firstWrongFieldId(def, fields, read)
+            if (wrong) focusSoon(wrong)
+            return
+        }
         inFlight.current = true
         setSaving(true)
         setError(null)
