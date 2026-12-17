@@ -1,16 +1,16 @@
 "use client"
 
-import { useEffect, useRef, useState } from "react"
+import { useState } from "react"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { cn } from "@/lib/utils"
-import { callAction } from "@/components/workout/blank-session.state"
 import { saveTrainSettings } from "@/lib/actions/train-programs.actions"
 import { DOMAINS, type TrainSettings } from "@/lib/actions/train-programs.helpers"
 import type { Domain, Level } from "@/lib/train/format"
-import { DOMAIN_LABELS, LEVEL_LABELS, loadErrorSentence } from "./program-text"
+import { DOMAIN_LABELS, LEVEL_LABELS } from "./program-text"
 import { buildSettings, STEP_CHOICES } from "./settings-form.state"
 import { parseDecimal } from "./start-form.state"
+import { useAction } from "./use-action"
 
 const LEVELS = Object.keys(LEVEL_LABELS) as Level[]
 const DAYS = [1, 2, 3, 4, 5, 6, 7]
@@ -40,39 +40,19 @@ export function SettingsForm({ initial, onSaved }: { initial: TrainSettings; onS
     const [days, setDays] = useState(initial.daysPerWeek)
     const [levels, setLevels] = useState<Record<Domain, Level>>(initial.levels)
     const [stepText, setStepText] = useState(String(initial.weightStepKg))
-    const [error, setError] = useState<string | null>(null)
-    const [saving, setSaving] = useState(false)
-    const inFlight = useRef(false)
-    // Strict mode runs effects twice, so set on mount as well as clear on cleanup.
-    const mounted = useRef(false)
-    useEffect(() => {
-        mounted.current = true
-        return () => { mounted.current = false }
-    }, [])
+    const { run, busy, error, setError } = useAction()
 
-    const save = async () => {
-        if (inFlight.current) return
+    const save = () => {
         const built = buildSettings({ days, levels, stepText })
-        if ("error" in built) {
-            setError(built.error)
-            return
-        }
-        inFlight.current = true
-        setSaving(true)
-        setError(null)
-        const result = await callAction(() => saveTrainSettings(built.settings))
-        if (!mounted.current) return
-        inFlight.current = false
-        setSaving(false)
-        if (result.success) onSaved()
-        else setError(loadErrorSentence(result.error))
+        if ("error" in built) return setError(built.error)
+        void run(() => saveTrainSettings(built.settings), { done: onSaved })
     }
 
     const stepValue = parseDecimal(stepText)
 
     return (
         <form
-            onSubmit={e => { e.preventDefault(); void save() }}
+            onSubmit={e => { e.preventDefault(); save() }}
             className="space-y-6"
         >
             <fieldset className="space-y-2">
@@ -122,7 +102,7 @@ export function SettingsForm({ initial, onSaved }: { initial: TrainSettings; onS
             </fieldset>
 
             {error && <p id="train-settings-error" role="alert" className="text-sm font-inter text-red-400">{error}</p>}
-            <Button type="submit" disabled={saving} className="w-full h-14">{saving ? "Saving..." : "Save"}</Button>
+            <Button type="submit" disabled={busy} className="w-full h-14">{busy ? "Saving..." : "Save"}</Button>
         </form>
     )
 }

@@ -1,4 +1,5 @@
 import { roundToLoadable, type Loading } from './loading'
+import { num } from './numbers'
 import type {
   PrescribedItem,
   Prescription,
@@ -12,9 +13,6 @@ import type {
 
 type LiftItem = Extract<PrescribedItem, { kind: 'lift' }>
 type LiftState = ProgramState['lifts'][string]
-
-/** 285, 82.5, 80: no trailing zeros. */
-const fmt = (n: number) => String(Number(n.toFixed(2)))
 
 export function startLifting(def: ProgramDefinition, inputs: StartInputs): ProgramState {
   const lifts: ProgramState['lifts'] = {}
@@ -63,7 +61,7 @@ function whyLift(
   if (last.outcome === 'made') {
     const rise = roundToLoadable(ls.next, loading) - roundToLoadable(ls.current, loading)
     return rise > 0
-      ? `Up ${fmt(rise)} kg: you got all ${reps} last time.`
+      ? `Up ${num(rise)} kg: you got all ${reps} last time.`
       : 'Same on the bar: small steps are adding up.'
   }
   if (last.outcome === 'missed') return `Same weight: you got ${last.reps} of ${reps} last time.`
@@ -128,7 +126,7 @@ export function advanceLifting(
     const name = item.exerciseName
     const done = result.tops[item.lift]
     if (!done) {
-      reasons.push(`${name}: top set not done. The target stays at ${fmt(top.weight)} kg.`)
+      reasons.push(`${name}: top set not done. The target stays at ${num(top.weight)} kg.`)
       continue
     }
     const made = (weight: number) => {
@@ -139,8 +137,8 @@ export function advanceLifting(
       const shownNext = roundToLoadable(ls.next, rx.loading)
       reasons.push(
         shownNext > done.weight
-          ? `${name}: all ${top.reps} at ${fmt(done.weight)} kg. Next time ${fmt(shownNext)} kg.`
-          : `${name}: all ${top.reps} at ${fmt(done.weight)} kg. Still ${fmt(shownNext)} kg on the bar next time: small steps are adding up.`
+          ? `${name}: all ${top.reps} at ${num(done.weight)} kg. Next time ${num(shownNext)} kg.`
+          : `${name}: all ${top.reps} at ${num(done.weight)} kg. Still ${num(shownNext)} kg on the bar next time: small steps are adding up.`
       )
     }
     const enough = done.reps >= top.reps
@@ -154,14 +152,14 @@ export function advanceLifting(
       ls.misses += 1
       ls.last = { outcome: 'missed', reps: done.reps }
       reasons.push(
-        `${name}: ${done.reps} of ${top.reps} at ${fmt(done.weight)} kg. Same weight next time.`
+        `${name}: ${done.reps} of ${top.reps} at ${num(done.weight)} kg. Same weight next time.`
       )
     } else {
       ls.current = target
       ls.next = target
       ls.last = { outcome: 'held', reps: done.reps }
       reasons.push(
-        `${name}: ${done.reps} at ${fmt(done.weight)} kg, planned ${fmt(top.weight)} kg. The target stays at ${fmt(top.weight)} kg.`
+        `${name}: ${done.reps} at ${num(done.weight)} kg, planned ${num(top.weight)} kg. The target stays at ${num(top.weight)} kg.`
       )
     }
   }

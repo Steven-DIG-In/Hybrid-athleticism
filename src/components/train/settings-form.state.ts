@@ -5,7 +5,7 @@ import { parseDecimal } from './start-form.state'
 /** The jumps most plates allow. Anything else can be typed. */
 export const STEP_CHOICES = [1.25, 2.5, 5]
 
-export type SettingsFields = { days: number; levels: Record<Domain, Level>; stepText: string }
+type SettingsFields = { days: number; levels: Record<Domain, Level>; stepText: string }
 
 /** Parses the form; the limits come from validateSettings, so they live in one place. */
 export function buildSettings(f: SettingsFields): { settings: TrainSettings } | { error: string } {

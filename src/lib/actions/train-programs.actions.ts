@@ -4,18 +4,19 @@
  * Train: settings, the catalogue, and starting, pausing, restarting and stopping a program.
  *
  * Thin on purpose. The decisions (best guess, checks, coach history, error text) live in
- * train-programs.helpers.ts and the engine in src/lib/train. A new enrolment is saved only
- * through the train_enrol database function. Every change to an existing enrolment follows
- * one order: read it with its revision, check for an open session, then write filtered on
- * that revision. A change that landed in between matches no row and is refused.
+ * train-programs.helpers.ts, the shared reads in train-db.helpers.ts and the engine in
+ * src/lib/train. A new enrolment is saved only through the train_enrol database function.
+ * Every change to an existing enrolment follows one order: read it with its revision, check
+ * for an open session, then write filtered on that revision. A change that landed in between
+ * matches no row and is refused.
  */
 
 import { revalidatePath } from 'next/cache'
-import { createClient } from '@/lib/supabase/server'
 import type { ActionResult } from '@/lib/types/training.types'
 import type { Json } from '@/lib/types/database.types'
 import { recommend, COACHES, goalsFromProfile, type Athlete, type Recommendation } from '@/lib/train/coaches'
 import { CATALOGUE, getProgram } from '@/lib/train/catalogue'
+import { addDays, isRealDate } from '@/lib/train/dates'
 import {
     programStateSchema,
     type Domain,
@@ -23,49 +24,40 @@ import {
     type ProgramState,
     type StartInputs,
 } from '@/lib/train/format'
+import type { Loading } from '@/lib/train/loading'
 import { start } from '@/lib/train/runner'
 import { applyDrop, applyTimeOff, restartInputs } from '@/lib/train/time-off'
 import { closeMesocycle } from './block-retrospective.actions'
 import {
-    DOMAINS,
-    RESTART_FRACTION,
     UNIQUE_VIOLATION,
-    addDays,
+    hasOpenSession,
+    loadEnrolments,
+    loadLiveEnrolment,
+    loadSettings,
+    runSignedIn,
+    withDefinitions,
+    type Ctx,
+    type EnrolmentRow,
+} from './train-db.helpers'
+import {
+    DOMAINS,
+    PROGRAM_NOT_FOUND,
+    RESTART_FRACTION,
     bestFiveRep,
     dbFail,
     fail,
     friendlyTrainError,
-    hasOpenSession,
     historyFrom,
-    isRealDate,
-    loadEnrolment,
-    loadEnrolments,
-    loadSettings,
-    runSignedIn,
+    levelsBy,
+    loadingFrom,
     validateInputs,
     validateSettings,
-    withDefinitions,
     type BestGuess,
-    type Ctx,
-    type EnrolmentRow,
     type TrainSettings,
 } from './train-programs.helpers'
 
-const NOT_FOUND = 'That program was not found.'
-const ENDED = 'That program has ended. Start it again from the catalogue.'
 const CHANGED = friendlyTrainError('enrolment changed')
-
-const run = <T>(action: (ctx: Ctx) => Promise<ActionResult<T>>) => runSignedIn(createClient, action)
-
-/** The newest enrolment of each program (by created_at, later row wins a tie). */
-function latestPerProgram<T extends { row: EnrolmentRow }>(items: T[]): T[] {
-    const latest = new Map<string, T>()
-    for (const item of items) {
-        const seen = latest.get(item.row.program_key)
-        if (!seen || item.row.created_at >= seen.row.created_at) latest.set(item.row.program_key, item)
-    }
-    return [...latest.values()]
-}
+const RESUME_BLOCKED = 'Pause or stop your other program first.'
 
 /** The one an athlete would replace: the active enrolment of a domain, else a paused one. */
 function replaceable(items: { row: EnrolmentRow; def: ProgramDefinition }[], domain: string) {
@@ -96,18 +88,18 @@ async function writeEnrolment(
 }
 
 export async function getTrainSettings(): Promise<ActionResult<{ settings: TrainSettings; saved: boolean }>> {
-    return run(async ctx => ({ success: true, data: await loadSettings(ctx) }))
+    return runSignedIn(async ctx => ({ success: true, data: await loadSettings(ctx) }))
 }
 
 export async function saveTrainSettings(input: TrainSettings): Promise<ActionResult<null>> {
-    return run(async ctx => {
+    return runSignedIn(async ctx => {
         const problem = validateSettings(input)
         if (problem) return fail(problem)
         const { error } = await ctx.supabase.from('train_settings').upsert(
             {
                 user_id: ctx.userId,
                 days_per_week: input.daysPerWeek,
-                levels: { strength: input.levels.strength, rower: input.levels.rower },
+                levels: levelsBy(d => input.levels[d]),
                 weight_step_kg: input.weightStepKg,
             },
             { onConflict: 'user_id' },
@@ -118,11 +110,11 @@ export async function saveTrainSettings(input: TrainSettings): Promise<ActionRes
     })
 }
 
-export type CatalogueItem = { def: ProgramDefinition; rec: Recommendation; active: { enrolmentId: string } | null }
-export type CatalogueSection = { domain: Domain; coach: { name: string; intro: string }; items: CatalogueItem[] }
+type CatalogueItem = { def: ProgramDefinition; rec: Recommendation; active: { enrolmentId: string } | null }
+type CatalogueSection = { domain: Domain; coach: { name: string; intro: string }; items: CatalogueItem[] }
 
 export async function getCatalogue(): Promise<ActionResult<CatalogueSection[]>> {
-    return run(async ctx => {
+    return runSignedIn(async ctx => {
         const [{ settings }, { data: profile, error }, rows] = await Promise.all([
             loadSettings(ctx),
             ctx.supabase
@@ -151,7 +143,12 @@ export async function getCatalogue(): Promise<ActionResult<CatalogueSection[]>> 
             items: recommend(domain, athlete, CATALOGUE).flatMap(rec => {
                 const def = CATALOGUE.find(p => p.key === rec.programKey)
                 if (!def) return []
-                const mine = latestPerProgram(live.filter(l => l.row.program_key === def.key))[0]
+                // The newest one; the later row wins a tie.
+                const mine = live
+                    .filter(l => l.row.program_key === def.key)
+                    .reduce<(typeof live)[number] | null>(
+                        (newest, l) => (newest && l.row.created_at < newest.row.created_at ? newest : l), null,
+                    )
                 return [{ def, rec, active: mine ? { enrolmentId: mine.row.id } : null }]
             }),
         }))
@@ -164,41 +161,49 @@ export type ProgramStart = {
     bests: Record<string, BestGuess>
     replaces: { enrolmentId: string; name: string } | null
     oldBlock: { id: string; name: string; unlogged: number } | null
+    /** To preview the first session as the bar will load it. */
+    loading: Loading
 }
 
 export async function getProgramStart(key: string, today: string): Promise<ActionResult<ProgramStart>> {
-    return run(async ctx => {
+    return runSignedIn(async ctx => {
         const def = getProgram(key)
-        if (!def) return fail(NOT_FOUND)
+        if (!def) return fail(PROGRAM_NOT_FOUND)
         if (!isRealDate(today)) return fail('Invalid date')
 
-        const { settings } = await loadSettings(ctx)
         const since = `${addDays(today, -365)}T00:00:00.000Z`
-        const bests: Record<string, BestGuess> = {}
-        for (const [liftKey, lift] of Object.entries(def.lifts)) {
+        const loadSets = async (name: string, aliases: string[]) => {
             const { data, error } = await ctx.supabase
                 .from('exercise_sets')
                 .select('exercise_name, actual_reps, actual_weight_kg, logged_at')
                 .eq('user_id', ctx.userId)
-                .in('exercise_name', [lift.name, ...lift.aliases])
+                .in('exercise_name', [name, ...aliases])
                 .gte('logged_at', since)
                 .order('logged_at', { ascending: false })
                 .limit(1000)
             if (error) throw new Error(error.message)
-            bests[liftKey] = bestFiveRep(data ?? [], lift, today, settings.weightStepKg)
+            return data ?? []
         }
-
-        const target = replaceable(withDefinitions(await loadEnrolments(ctx)), def.domain)
-
-        const { data: block, error: blockError } = await ctx.supabase
-            .from('mesocycles')
-            .select('id, name')
-            .eq('user_id', ctx.userId)
-            .eq('is_active', true)
-            .order('created_at', { ascending: false })
-            .limit(1)
-            .maybeSingle()
+        const lifts = Object.entries(def.lifts)
+        const [{ settings }, sets, enrolments, { data: block, error: blockError }] = await Promise.all([
+            loadSettings(ctx),
+            Promise.all(lifts.map(([, lift]) => loadSets(lift.name, lift.aliases))),
+            loadEnrolments(ctx),
+            ctx.supabase
+                .from('mesocycles')
+                .select('id, name')
+                .eq('user_id', ctx.userId)
+                .eq('is_active', true)
+                .order('created_at', { ascending: false })
+                .limit(1)
+                .maybeSingle(),
+        ])
         if (blockError) throw new Error(blockError.message)
+        const bests = Object.fromEntries(
+            lifts.map(([key, lift], i) => [key, bestFiveRep(sets[i], lift, today, settings.weightStepKg)]),
+        )
+        const target = replaceable(withDefinitions(enrolments), def.domain)
+
         let oldBlock: ProgramStart['oldBlock'] = null
         if (block) {
             // closeMesocycle marks exactly the pending sessions as missed.
@@ -219,6 +224,7 @@ export async function getProgramStart(key: string, today: string): Promise<Actio
                 bests,
                 replaces: target ? { enrolmentId: target.row.id, name: target.def.name } : null,
                 oldBlock,
+                loading: loadingFrom(settings),
             },
         }
     })
@@ -239,9 +245,9 @@ export async function enrol(input: {
     replaceEnrolmentId?: string | null
     closeBlockId: string | null
 }): Promise<ActionResult<{ enrolmentId: string; blockError: string | null }>> {
-    return run(async ctx => {
+    return runSignedIn(async ctx => {
         const def = getProgram(input.programKey)
-        if (!def) return fail(NOT_FOUND)
+        if (!def) return fail(PROGRAM_NOT_FOUND)
         if (!isRealDate(input.startedOn)) return fail('Invalid start date')
         const problem = validateInputs(def, input.inputs ?? { bests: {}, rowed: [] })
         if (problem) return fail(problem)
@@ -288,14 +294,14 @@ export async function setEnrolmentStatus(
     id: string,
     status: 'active' | 'paused' | 'stopped',
 ): Promise<ActionResult<null>> {
-    return run(async ctx => {
+    return runSignedIn(async ctx => {
         if (status !== 'active' && status !== 'paused' && status !== 'stopped') {
             return fail('Choose active, paused or stopped.')
         }
         // 1. Read with the revision.
-        const row = await loadEnrolment(ctx, id)
-        if (!row) return fail(NOT_FOUND)
-        if (row.status !== 'active' && row.status !== 'paused') return fail(ENDED)
+        const live = await loadLiveEnrolment(ctx, id)
+        if (!live.success) return live
+        const row = live.data
 
         // 2. An open session blocks anything that would move the program under it.
         if (status !== 'active' && (await hasOpenSession(ctx, id))) return dbFail('session still open')
@@ -321,19 +327,17 @@ export async function setEnrolmentStatus(
     })
 }
 
-const RESUME_BLOCKED = 'Pause or stop your other program first.'
-
 export async function restartEnrolment(id: string, today: string): Promise<ActionResult<{ enrolmentId: string }>> {
-    return run(async ctx => {
+    return runSignedIn(async ctx => {
         if (!isRealDate(today)) return fail('Invalid start date')
-        const row = await loadEnrolment(ctx, id)
-        if (!row) return fail(NOT_FOUND)
-        if (row.status !== 'active' && row.status !== 'paused') return fail(ENDED)
+        const live = await loadLiveEnrolment(ctx, id)
+        if (!live.success) return live
+        const row = live.data
         if (await hasOpenSession(ctx, id)) return dbFail('session still open')
 
         const oldDef = getProgram(row.program_key, row.program_version)
         const newDef = getProgram(row.program_key)
-        if (!oldDef || !newDef) return fail(NOT_FOUND)
+        if (!oldDef || !newDef) return fail(PROGRAM_NOT_FOUND)
         // Worked out from the stored state, so the time off counts once. The new program has no last
         // session, so it is not counted again there.
         const { state } = applyTimeOff(oldDef, programStateSchema.parse(row.state), today)
@@ -358,14 +362,14 @@ export async function restartEnrolment(id: string, today: string): Promise<Actio
 }
 
 export async function acceptDrop(id: string, lift: string): Promise<ActionResult<null>> {
-    return run(async ctx => {
-        const row = await loadEnrolment(ctx, id)
-        if (!row) return fail(NOT_FOUND)
-        if (row.status !== 'active' && row.status !== 'paused') return fail(ENDED)
+    return runSignedIn(async ctx => {
+        const live = await loadLiveEnrolment(ctx, id)
+        if (!live.success) return live
+        const row = live.data
         if (await hasOpenSession(ctx, id)) return dbFail('session still open')
 
         const def = getProgram(row.program_key, row.program_version)
-        if (!def) return fail(NOT_FOUND)
+        if (!def) return fail(PROGRAM_NOT_FOUND)
         let next: ProgramState
         try {
             next = applyDrop(def, programStateSchema.parse(row.state), lift)

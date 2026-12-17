@@ -228,6 +228,7 @@ describe('getProgramStart', () => {
         expect(r.data.bests.deadlift).toEqual({ weight: null, older: null })
         expect(r.data.replaces).toBeNull()
         expect(r.data.oldBlock).toBeNull()
+        expect(r.data.loading).toEqual({ step: 5, min: 20 })
     })
     it('names the program it would replace, preferring the active one', async () => {
         setup({ program_enrolments: [enrolment({ id: 'p', status: 'paused' }), enrolment({ id: 'a' })] })

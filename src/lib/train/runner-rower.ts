@@ -9,13 +9,12 @@ import type {
   StartInputs,
 } from './format'
 import type { Loading } from './loading'
+import { metres, round1 } from './numbers'
 
 type Slot = SessionDef['slots'][number]
 type DistanceSlot = Extract<Slot, { kind: 'distance' }>
 
-const round1 = (n: number) => Math.round(n * 10) / 10
 const paceOf = (p: RowedPiece) => round1((p.seconds / p.meters) * 500)
-const km = (meters: number) => meters.toLocaleString('en-US')
 
 /** 117.3 -> "1:57.3". Rounds to 0.1 first so it never prints 60.0 seconds. */
 export function formatPace(sec: number): string {
@@ -68,7 +67,7 @@ function intervalsItem(
     kind: 'intervals',
     reps: slot.reps.map((r) => ({ ...r })),
     targetPace: paceOf(piece),
-    why: `First time: a pace you know you can hold, from your ${km(piece.meters)} m.`,
+    why: `First time: a pace you know you can hold, from your ${metres(piece.meters)}.`,
   }
 }
 

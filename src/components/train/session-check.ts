@@ -22,7 +22,7 @@ export function sessionNow(read: ActionResult<TrainSessionView>): Now {
 /** A refusal that means the session ended somewhere else. */
 export const isSessionOver = (error: string) => error === SESSION_FINISHED || error === SESSION_NOT_FOUND
 
-export type FinishAnswer = Ended | { kind: 'failed'; error: string; lost: boolean }
+type FinishAnswer = Ended | { kind: 'failed'; error: string; lost: boolean }
 
 /**
  * Finishes a session. `lost` means that an earlier Finish got no reply and may have been saved, so

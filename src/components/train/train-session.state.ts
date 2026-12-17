@@ -1,7 +1,7 @@
 import { inPlanOrder, NOTHING_LOGGED, plannedSets, validateSet } from '@/lib/actions/train-sessions.helpers'
 import type { Prescription } from '@/lib/train/format'
+import { num } from '@/lib/train/numbers'
 import type { ExerciseSet } from '@/lib/types/database.types'
-import { num } from './program-text'
 import { parseDecimal } from './start-form.state'
 
 /**
@@ -9,7 +9,7 @@ import { parseDecimal } from './start-form.state'
  * What he types stays text until `readSet`, so a half-typed number is never lost.
  */
 
-export type SetStatus = 'planned' | 'saving' | 'saved' | 'failed'
+type SetStatus = 'planned' | 'saving' | 'saved' | 'failed'
 type Texts = { weight: string; reps: string }
 
 export type TrainSet = {
@@ -141,7 +141,7 @@ export function dayToSend(set: TrainSet, read: { reps: number; weight: number },
     return same && isUnsaved(set) && set.day ? set.day : today
 }
 
-export type SetRead = { ok: true; reps: number; weight: number } | { ok: false; error: string }
+type SetRead = { ok: true; reps: number; weight: number } | { ok: false; error: string }
 
 export function readSet(set: Pick<TrainSet, 'weightText' | 'repsText'>): SetRead {
     const weight = parseDecimal(set.weightText)
@@ -197,7 +197,7 @@ export function finishQuestion(sets: TrainSet[]): string | null {
         : question
 }
 
-export type Correction =
+type Correction =
     | { ok: true; changes: { id: string; reps: number; weightKg: number }[] }
     | { ok: false; errors: Record<string, string> }
 

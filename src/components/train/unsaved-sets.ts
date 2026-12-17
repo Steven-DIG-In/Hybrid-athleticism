@@ -1,5 +1,5 @@
-import { isRealDate } from '@/lib/actions/train-programs.helpers'
 import { validateSet } from '@/lib/actions/train-sessions.helpers'
+import { isRealDate } from '@/lib/train/dates'
 import { isUnsaved, readSet, textsOf, type TrainSet } from './train-session.state'
 
 /**

@@ -1,0 +1,186 @@
+/**
+ * What the Train session actions read: the open session, one session with its program, whether
+ * it can be corrected, what was rowed, and the bests of a program. Server code: no component
+ * may import it.
+ */
+
+import type { ActionResult, WorkoutWithSets } from '@/lib/types/training.types'
+import type { Prescription, ProgramDefinition } from '@/lib/train/format'
+import { formatPace } from '@/lib/train/runner-rower'
+import { hasOpenSession, loadEnrolment, type Ctx, type EnrolmentRow } from './train-db.helpers'
+import { isLifting, rowInputFrom, sameJson, type EnrolmentPage, type RowInput } from './train-sessions.helpers'
+
+/** The one Train session this user has open, and the program it belongs to. */
+export async function loadOpenSession(ctx: Ctx): Promise<{ workoutId: string; enrolmentId: string | null } | null> {
+    const { data, error } = await ctx.supabase
+        .from('workouts')
+        .select('id, program_sessions(enrolment_id)')
+        .eq('user_id', ctx.userId)
+        .eq('source', 'train')
+        .eq('is_completed', false)
+        .limit(1)
+        .maybeSingle()
+    if (error) throw new Error(error.message)
+    if (!data) return null
+    // A workout has one program session, so it arrives as one object; the untyped client calls it a list.
+    const [session] = [data.program_sessions].flat()
+    return { workoutId: data.id, enrolmentId: session?.enrolment_id ?? null }
+}
+
+export type LoadedSession = {
+    row: {
+        id: string
+        prescription: unknown
+        state_before: unknown
+        state_after: unknown
+        outcome: unknown
+        reasons: unknown
+        finished_at: string | null
+    }
+    rx: Prescription
+    workout: WorkoutWithSets
+    enrolment: EnrolmentRow
+}
+
+/** A Train session of this user with its workout, sets and program, or null. */
+export async function loadSession(ctx: Ctx, workoutId: string): Promise<LoadedSession | null> {
+    const [session, workout] = await Promise.all([
+        ctx.supabase
+            .from('program_sessions')
+            .select('id, enrolment_id, prescription, state_before, state_after, outcome, reasons, finished_at')
+            .eq('workout_id', workoutId)
+            .eq('user_id', ctx.userId)
+            .maybeSingle(),
+        ctx.supabase
+            .from('workouts')
+            .select('*, exercise_sets (*)')
+            .eq('id', workoutId)
+            .eq('user_id', ctx.userId)
+            .eq('source', 'train')
+            .maybeSingle(),
+    ])
+    if (session.error) throw new Error(session.error.message)
+    if (workout.error) throw new Error(workout.error.message)
+    if (!session.data || !workout.data) return null
+
+    const enrolment = await loadEnrolment(ctx, session.data.enrolment_id)
+    if (!enrolment) return null
+    return {
+        row: session.data,
+        rx: session.data.prescription as unknown as Prescription,
+        workout: workout.data as WorkoutWithSets,
+        enrolment,
+    }
+}
+
+export const asReasons = (value: unknown): string[] => (Array.isArray(value) ? value.map(String) : [])
+
+/** The same conditions train_save_result enforces on a correction. */
+export async function isCorrectable(ctx: Ctx, { row, enrolment }: LoadedSession): Promise<boolean> {
+    if (!row.finished_at || enrolment.status !== 'active' || !sameJson(enrolment.state, row.state_after)) return false
+    const [open, { data: latest, error }] = await Promise.all([
+        hasOpenSession(ctx, enrolment.id),
+        ctx.supabase
+            .from('program_sessions')
+            .select('id')
+            .eq('enrolment_id', enrolment.id)
+            .eq('user_id', ctx.userId)
+            .not('finished_at', 'is', null)
+            .order('finished_at', { ascending: false })
+            .order('created_at', { ascending: false })
+            .limit(1)
+            .maybeSingle(),
+    ])
+    if (open) return false
+    if (error) throw new Error(error.message)
+    return latest?.id === row.id
+}
+
+/** What was rowed in a finished session. Nothing stops a workout having two logs, so it reads the first. */
+export async function loadRowInput(ctx: Ctx, { row, rx, workout }: LoadedSession): Promise<RowInput | null> {
+    if (!row.finished_at || isLifting(rx)) return null
+    const { data, error } = await ctx.supabase
+        .from('cardio_logs')
+        .select('duration_minutes, distance_km, avg_pace_sec_per_km, avg_heart_rate_bpm, perceived_effort_rpe')
+        .eq('workout_id', workout.id)
+        .eq('user_id', ctx.userId)
+        .order('created_at', { ascending: true })
+        .limit(1)
+    if (error) throw new Error(error.message)
+    return data?.[0] ? rowInputFrom(rx, row.outcome, data[0]) : null
+}
+
+/** Read back after a save, because one that another tab beat changes nothing. */
+export async function storedReasons(ctx: Ctx, { row }: LoadedSession): Promise<ActionResult<{ reasons: string[] }>> {
+    const { data, error } = await ctx.supabase
+        .from('program_sessions')
+        .select('reasons')
+        .eq('id', row.id)
+        .eq('user_id', ctx.userId)
+        .single()
+    if (error) throw new Error(error.message)
+    return { success: true, data: { reasons: asReasons(data.reasons) } }
+}
+
+type Best = EnrolmentPage['bests'][number]
+
+/** The day of a joined workout. It arrives as one object, though the untyped client calls it a list. */
+export const dayOf = (workout: unknown) => (workout as { completed_date: string | null }).completed_date ?? ''
+
+/** The heaviest set of each lift in this enrolment: one small read per lift, however long it runs. */
+export async function liftBests(ctx: Ctx, enrolmentId: string, def: ProgramDefinition): Promise<Best[]> {
+    const found = await Promise.all(
+        Object.values(def.lifts).map(async (lift): Promise<Best[]> => {
+            const { data, error } = await ctx.supabase
+                .from('exercise_sets')
+                .select(
+                    'actual_reps, actual_weight_kg, workouts!inner(completed_date, program_sessions!inner(enrolment_id, finished_at))',
+                )
+                .eq('user_id', ctx.userId)
+                .eq('exercise_name', lift.name)
+                .eq('workouts.program_sessions.enrolment_id', enrolmentId)
+                .not('workouts.program_sessions.finished_at', 'is', null)
+                .not('actual_weight_kg', 'is', null)
+                .gte('actual_reps', 1)
+                .order('actual_weight_kg', { ascending: false })
+                .order('actual_reps', { ascending: false })
+                .order('logged_at', { ascending: true })
+                .limit(1)
+                .maybeSingle()
+            if (error) throw new Error(error.message)
+            if (!data) return []
+            return [{
+                label: lift.name,
+                value: `${data.actual_weight_kg} kg × ${data.actual_reps}`,
+                date: dayOf(data.workouts),
+            }]
+        }),
+    )
+    return found.flat()
+}
+
+/** The fastest average of each interval session that was finished; the first time it was rowed, if equal. */
+export async function rowBests(ctx: Ctx, enrolmentId: string, def: ProgramDefinition): Promise<Best[]> {
+    const { data, error } = await ctx.supabase
+        .from('program_sessions')
+        .select('session_key, outcome, workouts!inner(completed_date)')
+        .eq('enrolment_id', enrolmentId)
+        .eq('user_id', ctx.userId)
+        .not('finished_at', 'is', null)
+        .order('finished_at', { ascending: true })
+    if (error) throw new Error(error.message)
+
+    const fastest = new Map<string, { pace: number; date: string }>()
+    for (const row of data ?? []) {
+        const outcome = row.outcome as { kind?: string; avgPace?: number | null; finished?: boolean } | null
+        if (outcome?.kind !== 'intervals' || !outcome.finished || outcome.avgPace == null) continue
+        const best = fastest.get(row.session_key)
+        if (!best || outcome.avgPace < best.pace) {
+            fastest.set(row.session_key, { pace: outcome.avgPace, date: dayOf(row.workouts) })
+        }
+    }
+    return [...def.sessions, ...def.optional].flatMap(s => {
+        const best = fastest.get(s.key)
+        return best ? [{ label: s.name, value: formatPace(best.pace), date: best.date }] : []
+    })
+}

@@ -1,6 +1,6 @@
 "use client"
 
-import { useEffect, useMemo, useRef, useState } from "react"
+import { useMemo, useRef, useState } from "react"
 import Link from "next/link"
 import { useRouter } from "next/navigation"
 import { Button } from "@/components/ui/button"
@@ -8,7 +8,6 @@ import { Input } from "@/components/ui/input"
 import { callAction, localDateString } from "@/components/workout/blank-session.state"
 import { enrol, type ProgramStart } from "@/lib/actions/train-programs.actions"
 import { closeMesocycle } from "@/lib/actions/block-retrospective.actions"
-import type { Loading } from "@/lib/train/loading"
 import { focusSoon } from "./focus"
 import { PrescriptionView } from "./PrescriptionView"
 import {
@@ -30,13 +29,14 @@ import {
     MAY_HAVE_STARTED,
     type StartFields,
 } from "./start-form.state"
+import { useMounted } from "./use-action"
 
 const LABEL = "block text-sm font-inter text-neutral-200"
 const HINT = "text-xs font-inter text-neutral-400"
 const ERROR = "text-sm font-inter text-red-400"
 
-export function StartForm({ start, loading }: { start: ProgramStart; loading: Loading }) {
-    const { def, bests, replaces, oldBlock } = start
+export function StartForm({ start }: { start: ProgramStart }) {
+    const { def, bests, replaces, oldBlock, loading } = start
     const router = useRouter()
     const [fields, setFields] = useState<StartFields>(() => initialFields(def, bests))
     const [closeBlock, setCloseBlock] = useState(true)
@@ -47,12 +47,7 @@ export function StartForm({ start, loading }: { start: ProgramStart; loading: Lo
     const [closing, setClosing] = useState(false)
     const [maybeStarted, setMaybeStarted] = useState(false)
     const inFlight = useRef(false)
-    // Strict mode runs effects twice, so set on mount as well as clear on cleanup.
-    const mounted = useRef(false)
-    useEffect(() => {
-        mounted.current = true
-        return () => { mounted.current = false }
-    }, [])
+    const mounted = useMounted()
 
     const read = useMemo(() => readStartForm(def, fields), [def, fields])
     const preview = useMemo(

@@ -1,0 +1,119 @@
+/**
+ * The database side that the Train actions share: the signed-in wrapper, and the reads of
+ * settings and enrolments. It pulls in server code, so no component may import it.
+ */
+
+import { createClient } from '@/lib/supabase/server'
+import type { ActionResult } from '@/lib/types/training.types'
+import { getProgram } from '@/lib/train/catalogue'
+import type { ProgramDefinition } from '@/lib/train/format'
+import {
+    PROGRAM_ENDED,
+    PROGRAM_NOT_FOUND,
+    SAVE_FAILED,
+    defaultSettings,
+    fail,
+    settingsFromRow,
+    type TrainSettings,
+} from './train-programs.helpers'
+
+export const UNIQUE_VIOLATION = '23505'
+
+export type Ctx = { supabase: Awaited<ReturnType<typeof createClient>>; userId: string }
+
+/** Signs the user in, runs the action, and turns anything thrown into a plain sentence. */
+export async function runSignedIn<T>(action: (ctx: Ctx) => Promise<ActionResult<T>>): Promise<ActionResult<T>> {
+    try {
+        const supabase = await createClient()
+        const { data: { user }, error } = await supabase.auth.getUser()
+        if (error || !user) return fail('Not authenticated')
+        return await action({ supabase, userId: user.id })
+    } catch (e) {
+        console.error('Train action failed:', e)
+        return fail(SAVE_FAILED)
+    }
+}
+
+export async function loadSettings(ctx: Ctx): Promise<{ settings: TrainSettings; saved: boolean }> {
+    const { data: saved, error } = await ctx.supabase
+        .from('train_settings')
+        .select('days_per_week, levels, weight_step_kg')
+        .eq('user_id', ctx.userId)
+        .maybeSingle()
+    if (error) throw new Error(error.message)
+    if (saved) return { settings: settingsFromRow(saved), saved: true }
+
+    const { data: profile, error: profileError } = await ctx.supabase
+        .from('profiles')
+        .select('available_days')
+        .eq('id', ctx.userId)
+        .maybeSingle()
+    if (profileError) throw new Error(profileError.message)
+    return { settings: defaultSettings(profile?.available_days ?? null), saved: false }
+}
+
+export type EnrolmentRow = {
+    id: string
+    program_key: string
+    program_version: number
+    domain: string
+    status: string
+    state: unknown
+    revision: number
+    started_on: string
+    ended_at: string | null
+    created_at: string
+}
+const ENROLMENT_COLUMNS = 'id, program_key, program_version, domain, status, state, revision, started_on, ended_at, created_at'
+
+export async function loadEnrolments(ctx: Ctx): Promise<EnrolmentRow[]> {
+    const { data, error } = await ctx.supabase
+        .from('program_enrolments')
+        .select(ENROLMENT_COLUMNS)
+        .eq('user_id', ctx.userId)
+    if (error) throw new Error(error.message)
+    return (data ?? []) as EnrolmentRow[]
+}
+
+export async function loadEnrolment(ctx: Ctx, id: string): Promise<EnrolmentRow | null> {
+    const { data, error } = await ctx.supabase
+        .from('program_enrolments')
+        .select(ENROLMENT_COLUMNS)
+        .eq('id', id)
+        .eq('user_id', ctx.userId)
+        .maybeSingle()
+    if (error) throw new Error(error.message)
+    return (data as EnrolmentRow | null) ?? null
+}
+
+/** An enrolment that can still be changed, or the sentence that says why not. */
+export async function loadLiveEnrolment(ctx: Ctx, id: string): Promise<ActionResult<EnrolmentRow>> {
+    const row = await loadEnrolment(ctx, id)
+    if (!row) return fail(PROGRAM_NOT_FOUND)
+    if (row.status !== 'active' && row.status !== 'paused') return fail(PROGRAM_ENDED)
+    return { success: true, data: row }
+}
+
+/** Enrolments whose definition still exists. One that does not is reported and left out. */
+export function withDefinitions(rows: EnrolmentRow[]): { row: EnrolmentRow; def: ProgramDefinition }[] {
+    return rows.flatMap(row => {
+        const def = getProgram(row.program_key, row.program_version)
+        if (!def) {
+            console.error(`Train: enrolment ${row.id} has no program definition (${row.program_key} v${row.program_version})`)
+            return []
+        }
+        return [{ row, def }]
+    })
+}
+
+export async function hasOpenSession(ctx: Ctx, enrolmentId: string): Promise<boolean> {
+    const { data, error } = await ctx.supabase
+        .from('program_sessions')
+        .select('id')
+        .eq('enrolment_id', enrolmentId)
+        .eq('user_id', ctx.userId)
+        .is('finished_at', null)
+        .limit(1)
+    if (error) throw new Error(error.message)
+    return (data ?? []).length > 0
+}

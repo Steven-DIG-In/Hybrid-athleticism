@@ -1,5 +1,15 @@
-import type { Domain, Level, PrescribedItem, ProgramDefinition, RampSet, SessionDef, Slot } from '@/lib/train/format'
+import {
+    domainSchema,
+    type Domain,
+    type Level,
+    type PrescribedItem,
+    type ProgramDefinition,
+    type RampSet,
+    type SessionDef,
+    type Slot,
+} from '@/lib/train/format'
 import type { Recommendation } from '@/lib/train/coaches'
+import { metres, num } from '@/lib/train/numbers'
 import { formatPace } from '@/lib/train/runner-rower'
 import { NO_CONNECTION } from '@/components/workout/blank-session.state'
 
@@ -14,7 +24,10 @@ export const LEVEL_LABELS: Record<Level, string> = {
     advanced: 'Advanced',
 }
 
-export const DOMAIN_LABELS: Record<Domain, string> = { strength: 'Strength', rower: 'Rower' }
+/** A domain's own name with a capital: "Strength", "Rower". */
+export const DOMAIN_LABELS = Object.fromEntries(
+    domainSchema.options.map((d) => [d, d[0].toUpperCase() + d.slice(1)]),
+) as Record<Domain, string>
 
 const VERDICT_LABELS: Record<Recommendation['verdict'], string> = {
     recommended: 'Recommended',
@@ -46,9 +59,6 @@ export function safeReturnTo(raw: string | string[] | undefined): string {
     return raw.startsWith('/train/') && !raw.startsWith('//') ? raw : '/train'
 }
 
-/** 12.5 -> "12.5", 77.50 -> "77.5": no trailing zeros. */
-export const num = (n: number) => String(Number(n.toFixed(2)))
-export const metres = (m: number) => `${m.toLocaleString('en-US')} m`
 const km = (m: number) => num(m / 1000)
 
 /** 210 -> "3:30". */
@@ -108,8 +118,8 @@ export const programNotes = (def: ProgramDefinition): string[] =>
 /** "Train" at the home screen, "Back" anywhere else. */
 export const backLabel = (returnTo: string) => (returnTo === '/train' ? 'Train' : 'Back')
 
-export type TextBlock = { title: string | null; lines: string[] }
-export type SessionText = { key: string; name: string; hard: boolean; blocks: TextBlock[] }
+type TextBlock = { title: string | null; lines: string[] }
+type SessionText = { key: string; name: string; hard: boolean; blocks: TextBlock[] }
 
 function describeRamp(def: ProgramDefinition, slot: Extract<Slot, { kind: 'ramp' }>): TextBlock {
     const sets = slot.sets
@@ -137,7 +147,7 @@ export function describeSession(def: ProgramDefinition, session: SessionDef): Se
     return { key: session.key, name: session.name, hard: session.hard, blocks }
 }
 
-export type PrescribedText = { title: string; lines: string[]; why: string }
+type PrescribedText = { title: string; lines: string[]; why: string }
 
 /** A prescription item as sets, weights, rests and target; the `why` line stays separate. */
 export function describePrescribed(item: PrescribedItem): PrescribedText {

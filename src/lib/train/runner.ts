@@ -10,8 +10,6 @@ import type {
 import { advanceRower, prescribeRower, startRower } from './runner-rower'
 import { advanceLifting, prescribeLifting, startLifting } from './runner-lifting'
 
-export type { Prescription, SessionResult, StartInputs } from './format'
-
 const hasRowerSlots = (def: ProgramDefinition) =>
   [...def.sessions, ...def.optional].some((s) => s.slots.some((x) => x.kind !== 'ramp'))
 

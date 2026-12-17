@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 import { getProgram } from '@/lib/train/catalogue'
+import { isRealDate } from '@/lib/train/dates'
 import type { ProgramDefinition } from '@/lib/train/format'
 import {
     BAR_KG,
@@ -7,7 +8,6 @@ import {
     defaultSettings,
     friendlyTrainError,
     historyFrom,
-    isRealDate,
     loadingFrom,
     validateInputs,
     validateSettings,

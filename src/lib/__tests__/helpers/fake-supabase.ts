@@ -88,6 +88,10 @@ export function createFakeSupabase(options: FakeSupabaseOptions = {}) {
                     out[child] = rowsOf(child).filter(c => c.workout_id === out.id)
                 }
             }
+            // One program session per workout, so PostgREST embeds it as one object, or null.
+            if (table === 'workouts' && columns.includes('program_sessions')) {
+                out.program_sessions = rowsOf('program_sessions').find(p => p.workout_id === out.id) ?? null
+            }
             return out
         }
 

@@ -13,6 +13,7 @@ import type {
     SessionResult,
 } from '@/lib/train/format'
 import type { Loading } from '@/lib/train/loading'
+import { round1, round2 } from '@/lib/train/numbers'
 import type { ExerciseSet } from '@/lib/types/database.types'
 import type { WorkoutWithSets } from '@/lib/types/training.types'
 
@@ -79,8 +80,6 @@ export type EnrolmentPage = {
     bests: { label: string; value: string; date: string }[]
 }
 
-const round1 = (n: number) => Math.round(n * 10) / 10
-const round2 = (n: number) => Math.round(n * 100) / 100
 const within = (n: number, min: number, max: number) => Number.isFinite(n) && n >= min && n <= max
 
 /** 'm:ss.t' to seconds per 500 m. A comma counts as a decimal point: phones type one. */
@@ -106,7 +105,7 @@ export function validateSet(reps: number, weightKg: number): string | null {
     return null
 }
 
-export type PlannedSet = {
+type PlannedSet = {
     lift: string
     exerciseName: string
     setNumber: number
@@ -178,7 +177,7 @@ export function estimateRowMinutes(rx: Prescription, pace: number): number {
 }
 
 /** What train_save_result writes to cardio_logs. */
-export type CardioLog = {
+type CardioLog = {
     cardio_type: 'INTERVALS' | 'STEADY' | 'HARD_DISTANCE' | 'EASY'
     duration_minutes: number
     distance_km: number | null
@@ -186,7 +185,7 @@ export type CardioLog = {
     avg_heart_rate_bpm: number | null
     perceived_effort_rpe: number | null
 }
-export type SessionOutcome =
+type SessionOutcome =
     | { ok: true; result: SessionResult; cardio: CardioLog | null }
     | { ok: false; error: string }
 

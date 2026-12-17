@@ -289,6 +289,13 @@ describe('startTrainSession', () => {
         expect(calls('train_start_session')).toHaveLength(1)
     })
 
+    it('returns the open session even when the program cannot be read', async () => {
+        setup()
+        const id = await begin()
+        fake.failNext('program_enrolments', 'select')
+        expect(await begin()).toBe(id)
+    })
+
     it('is not stopped by someone else\'s open session, a finished one or a blank one', async () => {
         const w = { user_id: 'u1', source: 'train', is_completed: false, name: 'x', scheduled_date: MON }
         setup({ workouts: [{ ...w, id: 'x1', user_id: 'u2' }, { ...w, id: 'x2', is_completed: true }, { ...w, id: 'x3', source: 'blank' }] })
@@ -1077,8 +1084,10 @@ describe('isolation from the old planner', () => {
         expect(new Set(fake.writes.map(w => w.table))).toEqual(new Set(['exercise_sets']))
     })
 
-    it('does not import the actions that complete workouts, move blocks or change maxes', () => {
-        const source = readFileSync(join(process.cwd(), 'src/lib/actions/train-sessions.actions.ts'), 'utf8')
+    it.each([
+        'train-sessions.actions', 'train-session-reads.helpers', 'train-session-save.helpers', 'train-db.helpers',
+    ])('%s does not import the actions that complete workouts, move blocks or change maxes', file => {
+        const source = readFileSync(join(process.cwd(), `src/lib/actions/${file}.ts`), 'utf8')
         expect(source).not.toMatch(/from '[^']*(workout\.actions|block-pointer|recalibrat|training-maxes|\/ai\/)/)
     })
 })

@@ -6,8 +6,8 @@ import {
     type RowInput,
 } from '@/lib/actions/train-sessions.helpers'
 import type { Prescription } from '@/lib/train/format'
+import { metres, num, round2 } from '@/lib/train/numbers'
 import { formatPace } from '@/lib/train/runner-rower'
-import { metres, num } from './program-text'
 import { METRES_ERROR, parseDecimal, parseMeters, parseTime } from './start-form.state'
 
 /** State of the row form, for logging and for correcting. Everything typed is text until `buildRowInput`. */
@@ -33,8 +33,6 @@ export function rowKind(rx: Prescription): 'intervals' | 'distance' | 'easy' {
     if (rx.items.some(i => i.kind === 'intervals')) return 'intervals'
     return rx.items.some(i => i.kind === 'distance') ? 'distance' : 'easy'
 }
-
-const round2 = (n: number) => Math.round(n * 100) / 100
 
 /** 41.28 minutes -> "41:17"; from an hour on "1:02:30". */
 function timeText(minutes: number): string {

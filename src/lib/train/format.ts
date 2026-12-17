@@ -3,29 +3,29 @@ import type { Loading } from './loading'
 
 export const domainSchema = z.enum(['strength', 'rower'])
 export const levelSchema = z.enum(['beginner', 'intermediate', 'advanced'])
-export const goalSchema = z.enum(['strength', 'muscle', 'fitness', 'endurance'])
+const goalSchema = z.enum(['strength', 'muscle', 'fitness', 'endurance'])
 
-export const rampSetSchema = z.object({
+const rampSetSchema = z.object({
   of: z.enum(['current', 'next']),
   fraction: z.number().gt(0).lte(1),
   reps: z.number().int().positive(),
   progresses: z.literal(true).optional(),
 })
 
-export const rampSlotSchema = z.object({
+const rampSlotSchema = z.object({
   kind: z.literal('ramp'),
   lift: z.string().min(1),
   sets: z.array(rampSetSchema).min(1),
 })
 
-export const intervalsSlotSchema = z.object({
+const intervalsSlotSchema = z.object({
   kind: z.literal('intervals'),
   reps: z
     .array(z.object({ meters: z.number().positive(), restSec: z.number().min(0) }))
     .min(1),
 })
 
-export const distanceSlotSchema = z.object({
+const distanceSlotSchema = z.object({
   kind: z.literal('distance'),
   minMeters: z.number().positive(),
   maxMeters: z.number().positive().nullable(),
@@ -36,13 +36,13 @@ export const distanceSlotSchema = z.object({
   note: z.string(),
 })
 
-export const slotSchema = z.discriminatedUnion('kind', [
+const slotSchema = z.discriminatedUnion('kind', [
   rampSlotSchema,
   intervalsSlotSchema,
   distanceSlotSchema,
 ])
 
-export const sessionDefSchema = z.object({
+const sessionDefSchema = z.object({
   key: z.string().min(1),
   name: z.string().min(1),
   hard: z.boolean(),
@@ -50,7 +50,7 @@ export const sessionDefSchema = z.object({
   slots: z.array(slotSchema).min(1),
 })
 
-export const liftDefSchema = z.object({
+const liftDefSchema = z.object({
   name: z.string().min(1),
   aliases: z.array(z.string()),
   /** Saved with every set, so history groups Train work like any other. */
@@ -58,7 +58,7 @@ export const liftDefSchema = z.object({
   step: z.number().positive(),
 })
 
-export const timeOffSchema = z.discriminatedUnion('kind', [
+const timeOffSchema = z.discriminatedUnion('kind', [
   z.object({
     kind: z.literal('offer-restart'),
     afterDays: z.number().positive(),
@@ -131,7 +131,7 @@ export const programSchema = z
     }
   })
 
-export const liftStateSchema = z.object({
+const liftStateSchema = z.object({
   current: z.number(),
   next: z.number(),
   misses: z.number().int().min(0),
@@ -140,7 +140,7 @@ export const liftStateSchema = z.object({
     .nullable(),
 })
 
-export const rowedPieceSchema = z.object({
+const rowedPieceSchema = z.object({
   meters: z.number().positive(),
   seconds: z.number().positive(),
 })
@@ -160,7 +160,6 @@ export type RampSet = z.infer<typeof rampSetSchema>
 export type Slot = z.infer<typeof slotSchema>
 export type SessionDef = z.infer<typeof sessionDefSchema>
 export type LiftDef = z.infer<typeof liftDefSchema>
-export type TimeOff = z.infer<typeof timeOffSchema>
 export type ProgramDefinition = z.infer<typeof programSchema>
 export type LiftState = z.infer<typeof liftStateSchema>
 export type RowedPiece = z.infer<typeof rowedPieceSchema>

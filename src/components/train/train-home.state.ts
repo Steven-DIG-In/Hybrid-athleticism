@@ -1,9 +1,10 @@
 import type { EnrolmentPage, TrainHome, TrainHomeProgram } from '@/lib/actions/train-sessions.helpers'
+import { daysBetween } from '@/lib/train/dates'
 import type { ProgramDefinition } from '@/lib/train/format'
 import { roundToLoadable } from '@/lib/train/loading'
+import { num } from '@/lib/train/numbers'
 import { formatPace } from '@/lib/train/runner-rower'
-import { applyTimeOff, daysBetween } from '@/lib/train/time-off'
-import { num } from './program-text'
+import { applyTimeOff } from '@/lib/train/time-off'
 import { shortDate } from './start-form.state'
 
 /** The words and numbers of the home screen and the program page. */

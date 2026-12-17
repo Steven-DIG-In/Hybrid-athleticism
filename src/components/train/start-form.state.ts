@@ -1,5 +1,6 @@
 import type { Loading } from '@/lib/train/loading'
 import type { Prescription, ProgramDefinition, RowedPiece, StartInputs } from '@/lib/train/format'
+import { round1 } from '@/lib/train/numbers'
 import { prescribe, start } from '@/lib/train/runner'
 import { BAR_KG, validateInputs, type BestGuess } from '@/lib/actions/train-programs.helpers'
 import type { ProgramStart } from '@/lib/actions/train-programs.actions'
@@ -46,7 +47,7 @@ export function parseTime(raw: string): number | null {
     if (!/^\d{1,3}$/.test(minutes) || !/^\d{1,2}$/.test(hours)) return null
     if (parts.length === 3 && !/^[0-5]\d$/.test(minutes)) return null
     const total = Number(hours) * 3600 + Number(minutes) * 60 + Number(seconds)
-    return Math.round(total * 10) / 10
+    return round1(total)
 }
 
 const LIFT_ERROR = 'Enter a number of kilograms, like 62.5.'
@@ -80,7 +81,7 @@ export function buildInputs(fields: StartFields): { inputs: StartInputs } | { er
     return Object.keys(errors).length > 0 ? { errors } : { inputs: { bests, rowed } }
 }
 
-export type StartRead = {
+type StartRead = {
     /** Set once every field parses; the ranges may still be wrong (see formError). */
     inputs: StartInputs | null
     errors: Record<string, string>
@@ -148,7 +149,7 @@ export function shortDate(date: string): string {
     return `${day} ${MONTHS[month - 1]}`
 }
 
-export const NOTHING_LOGGED = 'No sets of 1 to 10 reps logged in the last year. Enter your best guess.'
+const NOTHING_LOGGED = 'No sets of 1 to 10 reps logged in the last year. Enter your best guess.'
 
 export function bestHint(guess: BestGuess | undefined): string {
     if (guess?.weight != null) {
@@ -180,7 +181,7 @@ export const blockNotClosedSentence = (programName: string, blockName: string) =
 
 export const MAY_HAVE_STARTED = 'It may have started all the same. Check Train before trying again.'
 
-export type StartOutcome =
+type StartOutcome =
     | { kind: 'ignore' }
     | { kind: 'done' }
     | { kind: 'block' }
@@ -201,7 +202,7 @@ export function startOutcome(
     return result.data.blockError ? { kind: 'block' } : { kind: 'done' }
 }
 
-export type CloseRetryOutcome = { kind: 'ignore' } | { kind: 'done' } | { kind: 'failed' }
+type CloseRetryOutcome = { kind: 'ignore' } | { kind: 'done' } | { kind: 'failed' }
 
 /** Try again on a block that did not close. "Block already closed" means an earlier reply was lost. */
 export function closeRetryOutcome(result: ActionResult<unknown>, stillHere: boolean): CloseRetryOutcome {

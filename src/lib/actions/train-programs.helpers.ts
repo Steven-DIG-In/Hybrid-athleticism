@@ -1,13 +1,10 @@
 /**
- * Behind the Train actions. First the pure decisions: the best-guess weights, input checks,
- * settings checks, coach history and error text. Then the signed-in wrapper and the reads
- * that the program and session actions share.
- * Screens may import from here, so Supabase appears only as a type.
+ * Pure decisions behind the Train program actions: the best-guess weights, input checks,
+ * settings checks, coach history and error text.
+ * No Supabase and no Next in here, so screens may import it. The reads are in train-db.helpers.ts.
  */
 
-import type { createClient } from '@/lib/supabase/server'
-import type { ActionResult } from '@/lib/types/training.types'
-import { getProgram } from '@/lib/train/catalogue'
+import { addDays } from '@/lib/train/dates'
 import {
     domainSchema,
     levelSchema,
@@ -18,41 +15,25 @@ import {
     type StartInputs,
 } from '@/lib/train/format'
 import type { Loading } from '@/lib/train/loading'
+import { metres, round6 } from '@/lib/train/numbers'
 
 export const BAR_KG = 20
-export const MAX_LIFT_KG = 500
+const MAX_LIFT_KG = 500
 export const RESTART_FRACTION = 0.9
-export const DOMAINS: Domain[] = ['strength', 'rower']
+export const DOMAINS: Domain[] = domainSchema.options
 
 export type TrainSettings = { daysPerWeek: number; levels: Record<Domain, Level>; weightStepKg: number }
 export type BestGuess = { weight: number | null; older: { weight: number; date: string } | null }
-export type SetRow = {
+type SetRow = {
     exercise_name: string
     actual_reps: number | null
     actual_weight_kg: number | null
     logged_at: string | null
 }
 
-const DAY_MS = 86_400_000
-
-export function isRealDate(value: string): boolean {
-    const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value)
-    if (!m) return false
-    const [y, mo, d] = [Number(m[1]), Number(m[2]), Number(m[3])]
-    const back = new Date(Date.UTC(y, mo - 1, d))
-    return back.getUTCFullYear() === y && back.getUTCMonth() === mo - 1 && back.getUTCDate() === d
-}
-
-/** `YYYY-MM-DD` shifted by whole days, counted in UTC so clock changes cannot move it. */
-export function addDays(date: string, days: number): string {
-    const [y, m, d] = date.split('-').map(Number)
-    return new Date(Date.UTC(y, m - 1, d) + days * DAY_MS).toISOString().slice(0, 10)
-}
-
 export const loadingFrom = (settings: TrainSettings): Loading => ({ step: settings.weightStepKg, min: BAR_KG })
 
-const floorToStep = (weight: number, step: number) =>
-    Math.round(Math.floor(weight / step + 1e-9) * step * 1e6) / 1e6
+const floorToStep = (weight: number, step: number) => round6(Math.floor(weight / step + 1e-9) * step)
 
 /**
  * What the athlete could lift for 5 reps. Only finished sets of 1-10 reps count; longer sets
@@ -105,17 +86,21 @@ export function validateInputs(def: ProgramDefinition, inputs: StartInputs): str
     for (const p of rowed) {
         const pace = ok(p.seconds) ? (p.seconds / p.meters) * 500 : NaN
         if (!(pace >= 80 && pace <= 240)) {
-            return `Check the time for ${p.meters.toLocaleString('en-US')} m: that pace is not realistic.`
+            return `Check the time for ${metres(p.meters)}: that pace is not realistic.`
         }
     }
     return null
 }
 
+/** One level for each domain there is. */
+export const levelsBy = (pick: (domain: Domain) => Level): Record<Domain, Level> =>
+    Object.fromEntries(DOMAINS.map(d => [d, pick(d)])) as Record<Domain, Level>
+
 export function defaultSettings(availableDays: number | null): TrainSettings {
     const days = availableDays == null || !Number.isFinite(availableDays) ? 4 : Math.round(availableDays)
     return {
         daysPerWeek: Math.min(7, Math.max(1, days)),
-        levels: { strength: 'intermediate', rower: 'intermediate' },
+        levels: levelsBy(() => 'intermediate'),
         weightStepKg: 2.5,
     }
 }
@@ -136,13 +121,12 @@ export function validateSettings(input: TrainSettings): string | null {
 /** Settings as saved: levels missing or unknown fall back to intermediate. */
 export function settingsFromRow(row: { days_per_week: number; levels: unknown; weight_step_kg: number }): TrainSettings {
     const levels = (row.levels && typeof row.levels === 'object' ? row.levels : {}) as Record<string, unknown>
-    const level = (d: Domain): Level => {
-        const parsed = levelSchema.safeParse(levels[d])
-        return parsed.success ? parsed.data : 'intermediate'
-    }
     return {
         daysPerWeek: row.days_per_week,
-        levels: { strength: level('strength'), rower: level('rower') },
+        levels: levelsBy(d => {
+            const parsed = levelSchema.safeParse(levels[d])
+            return parsed.success ? parsed.data : 'intermediate'
+        }),
         weightStepKg: Number(row.weight_step_kg),
     }
 }
@@ -165,12 +149,13 @@ export function historyFrom(
     )
 }
 
-export const isDomain = (value: string): value is Domain => domainSchema.safeParse(value).success
-
 export const SESSION_NOT_FOUND = 'That session was not found.'
+export const PROGRAM_NOT_FOUND = 'That program was not found.'
+export const PROGRAM_ENDED = 'That program has ended. Start it again from the catalogue.'
+export const SAVE_FAILED = 'Could not save. Try again.'
 
 const FRIENDLY: [string, string][] = [
-    ['enrolment not found', 'That program was not found.'],
+    ['enrolment not found', PROGRAM_NOT_FOUND],
     ['enrolment not active', 'That program is not active.'],
     ['enrolment changed', 'Your program changed on another screen. Reload and try again.'],
     ['program already active', 'You already have an active program for this. Reload and try again.'],
@@ -184,109 +169,8 @@ export function friendlyTrainError(message: string): string {
     const hit = FRIENDLY.find(([raw]) => message.includes(raw))
     if (hit) return hit[1]
     console.error('Train database error:', message)
-    return 'Could not save. Try again.'
-}
-
-type Supabase = Awaited<ReturnType<typeof createClient>>
-export type Ctx = { supabase: Supabase; userId: string }
-
-const SAVE_FAILED = 'Could not save. Try again.'
-export const UNIQUE_VIOLATION = '23505'
-
-/**
- * Signs the user in, runs the action, and turns anything thrown into a plain sentence.
- * The client is passed in, so that this file never pulls server code into a screen.
- */
-export async function runSignedIn<T>(
-    connect: () => Promise<Supabase>,
-    action: (ctx: Ctx) => Promise<ActionResult<T>>,
-): Promise<ActionResult<T>> {
-    try {
-        const supabase = await connect()
-        const { data: { user }, error } = await supabase.auth.getUser()
-        if (error || !user) return { success: false, error: 'Not authenticated' }
-        return await action({ supabase, userId: user.id })
-    } catch (e) {
-        console.error('Train action failed:', e)
-        return { success: false, error: SAVE_FAILED }
-    }
+    return SAVE_FAILED
 }
 
 export const fail = (error: string): { success: false; error: string } => ({ success: false, error })
 export const dbFail = (message: string) => fail(friendlyTrainError(message))
-
-export async function loadSettings(ctx: Ctx): Promise<{ settings: TrainSettings; saved: boolean }> {
-    const { data: saved, error } = await ctx.supabase
-        .from('train_settings')
-        .select('days_per_week, levels, weight_step_kg')
-        .eq('user_id', ctx.userId)
-        .maybeSingle()
-    if (error) throw new Error(error.message)
-    if (saved) return { settings: settingsFromRow(saved), saved: true }
-
-    const { data: profile, error: profileError } = await ctx.supabase
-        .from('profiles')
-        .select('available_days')
-        .eq('id', ctx.userId)
-        .maybeSingle()
-    if (profileError) throw new Error(profileError.message)
-    return { settings: defaultSettings(profile?.available_days ?? null), saved: false }
-}
-
-export type EnrolmentRow = {
-    id: string
-    program_key: string
-    program_version: number
-    domain: string
-    status: string
-    state: unknown
-    revision: number
-    started_on: string
-    ended_at: string | null
-    created_at: string
-}
-const ENROLMENT_COLUMNS = 'id, program_key, program_version, domain, status, state, revision, started_on, ended_at, created_at'
-
-export async function loadEnrolments(ctx: Ctx): Promise<EnrolmentRow[]> {
-    const { data, error } = await ctx.supabase
-        .from('program_enrolments')
-        .select(ENROLMENT_COLUMNS)
-        .eq('user_id', ctx.userId)
-    if (error) throw new Error(error.message)
-    return (data ?? []) as EnrolmentRow[]
-}
-
-/** Enrolments whose definition still exists. One that does not is reported and left out. */
-export function withDefinitions(rows: EnrolmentRow[]): { row: EnrolmentRow; def: ProgramDefinition }[] {
-    return rows.flatMap(row => {
-        const def = getProgram(row.program_key, row.program_version)
-        if (!def) {
-            console.error(`Train: enrolment ${row.id} has no program definition (${row.program_key} v${row.program_version})`)
-            return []
-        }
-        return [{ row, def }]
-    })
-}
-
-export async function hasOpenSession(ctx: Ctx, enrolmentId: string): Promise<boolean> {
-    const { data, error } = await ctx.supabase
-        .from('program_sessions')
-        .select('id')
-        .eq('enrolment_id', enrolmentId)
-        .eq('user_id', ctx.userId)
-        .is('finished_at', null)
-        .limit(1)
-    if (error) throw new Error(error.message)
-    return (data ?? []).length > 0
-}
-
-export async function loadEnrolment(ctx: Ctx, id: string): Promise<EnrolmentRow | null> {
-    const { data, error } = await ctx.supabase
-        .from('program_enrolments')
-        .select(ENROLMENT_COLUMNS)
-        .eq('id', id)
-        .eq('user_id', ctx.userId)
-        .maybeSingle()
-    if (error) throw new Error(error.message)
-    return (data as EnrolmentRow | null) ?? null
-}
