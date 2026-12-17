@@ -27,17 +27,19 @@ import {
 import { browserStorage, keepUnsaved, restoreUnsaved } from "./unsaved-sets"
 import { useMounted } from "./use-action"
 import type { useFinish } from "./use-finish"
+import type { Feel } from "./FeelingPicker"
 
 const FINISH_ID = "train-finish"
 const LIFT_ID = "train-lift"
 const said = (error: string) => (error === NO_CONNECTION ? "No connection." : error)
 
 /** Logs a lifting session one lift at a time: the numbers of each set are typed, and its tick saves them. */
-export function LiftingLogger({ view, finishing, recheck }: {
+export function LiftingLogger({ view, finishing, recheck, feel }: {
     view: TrainSessionView
     finishing: ReturnType<typeof useFinish>
     /** Reads the session again after a refusal that says it has ended. */
     recheck: () => Promise<void>
+    feel: Feel
 }) {
     const { rx, workout } = view
     const [sets, dispatch] = useReducer(trainSetsReducer, view, v =>
@@ -150,6 +152,7 @@ export function LiftingLogger({ view, finishing, recheck }: {
                         </li>
                     ))}
                 </ol>
+                {feel(lift.lift, `How did ${lift.exerciseName} feel?`)}
             </section>
 
             <nav aria-label="Lifts" className="grid" style={{ gridTemplateColumns: `repeat(${lifts.length}, minmax(0, 1fr))` }}>

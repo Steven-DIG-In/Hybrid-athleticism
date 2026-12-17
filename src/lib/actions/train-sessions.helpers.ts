@@ -13,6 +13,7 @@ import type {
     SessionResult,
 } from '@/lib/train/format'
 import type { Loading } from '@/lib/train/loading'
+import type { Feeling, Feelings } from './train-feelings.helpers'
 import { round1, round2 } from '@/lib/train/numbers'
 import type { PlannedSession } from '@/lib/train/schedule'
 import type { ExerciseSet } from '@/lib/types/database.types'
@@ -98,6 +99,8 @@ export type TrainSessionView = {
     reasons: string[]
     /** What was typed for a finished row, to fill the correction form. */
     cardio: RowInput | null
+    /** How its lifts and the whole session felt. Null when that could not be read: it is then not asked. */
+    feelings: Feelings | null
 }
 export type EnrolmentPage = {
     def: ProgramDefinition
@@ -105,7 +108,11 @@ export type EnrolmentPage = {
     /** To show weights as the bar will. */
     loading: Loading
     status: string
-    history: { workoutId: string; date: string; name: string; variant: string; reasons: string[] }[]
+    history: {
+        workoutId: string; date: string; name: string; variant: string; reasons: string[]
+        /** How the whole session felt, if he said. */
+        feeling: Feeling | null
+    }[]
     bests: { label: string; value: string; date: string }[]
     /** The weekdays picked for its kind of training. Null when they could not be read. */
     days: number[] | null

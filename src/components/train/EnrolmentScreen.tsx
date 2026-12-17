@@ -3,6 +3,7 @@
 import { useCallback } from "react"
 import Link from "next/link"
 import { localDateString } from "@/components/workout/blank-session.state"
+import { FACES } from "@/lib/actions/train-feelings.helpers"
 import { getEnrolmentPage } from "@/lib/actions/train-sessions.actions"
 import type { EnrolmentPage } from "@/lib/actions/train-sessions.helpers"
 import type { ActionResult } from "@/lib/types/training.types"
@@ -30,6 +31,30 @@ function Numbers({ title, rows }: { title: string; rows: { label: string; value:
                 ))}
             </dl>
         </section>
+    )
+}
+
+function PastSession({ session: s, today }: { session: EnrolmentPage["history"][number]; today: string }) {
+    const face = FACES.find(f => f.face === s.feeling?.face)
+    return (
+        <Link
+            href={`/train/session/${s.workoutId}`}
+            className="block min-h-11 border border-[#222222] bg-[#0a0a0a] px-4 py-3 space-y-1 hover:bg-white/5"
+        >
+            <span className="flex items-baseline justify-between gap-3 text-sm font-space-grotesk font-semibold">
+                {s.name}
+                <span className="shrink-0 text-xs font-inter font-normal text-neutral-400">{dayLabel(s.date, today)}</span>
+            </span>
+            {s.variant === "short" && <span className="block text-xs font-inter text-amber-300">Rough day</span>}
+            {s.feeling && (
+                <span className="flex gap-2 text-sm font-inter text-neutral-200">
+                    {face && <span role="img" aria-label={`Felt ${face.label.toLowerCase()}`}>{face.emoji}</span>}
+                    {/* Two lines here; the session itself has the whole note. */}
+                    <span className="min-w-0 break-words line-clamp-2">{s.feeling.note}</span>
+                </span>
+            )}
+            {s.reasons[0] && <span className="block text-sm font-inter text-neutral-300">{s.reasons[0]}</span>}
+        </Link>
     )
 }
 
@@ -71,21 +96,7 @@ export function EnrolmentScreen({ enrolmentId }: { enrolmentId: string }) {
                             <h2 className={HEADING}>Past sessions</h2>
                             {history.length === 0 && <p className="text-sm font-inter text-neutral-300">No sessions yet.</p>}
                             <ul className="space-y-2">
-                                {history.map(s => (
-                                    <li key={s.workoutId}>
-                                        <Link
-                                            href={`/train/session/${s.workoutId}`}
-                                            className="block min-h-11 border border-[#222222] bg-[#0a0a0a] px-4 py-3 space-y-1 hover:bg-white/5"
-                                        >
-                                            <span className="flex items-baseline justify-between gap-3 text-sm font-space-grotesk font-semibold">
-                                                {s.name}
-                                                <span className="shrink-0 text-xs font-inter font-normal text-neutral-400">{dayLabel(s.date, today)}</span>
-                                            </span>
-                                            {s.variant === "short" && <span className="block text-xs font-inter text-amber-300">Rough day</span>}
-                                            {s.reasons[0] && <span className="block text-sm font-inter text-neutral-300">{s.reasons[0]}</span>}
-                                        </Link>
-                                    </li>
-                                ))}
+                                {history.map(s => <li key={s.workoutId}><PastSession session={s} today={today} /></li>)}
                             </ul>
                         </section>
 

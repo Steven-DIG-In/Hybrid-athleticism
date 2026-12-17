@@ -27,6 +27,7 @@ import {
     saveTrainSet,
     startTrainSession,
 } from '../train-sessions.actions'
+import { saveTrainFeeling } from '../train-feelings.actions'
 
 const madcow = getProgram('madcow-5x5') as ProgramDefinition
 const pete = getProgram('pete-plan') as ProgramDefinition
@@ -1454,8 +1455,8 @@ describe('getEnrolmentPage', () => {
         expect(page.loading).toEqual(loading)
         expect(page.state).toEqual(find('program_enrolments', 'e1').state)
         expect(page.history).toEqual([
-            { workoutId: second, date: '2026-12-16', name: 'B, light', variant: 'full', reasons: session(second).reasons },
-            { workoutId: first, date: MON, name: 'A, medium', variant: 'full', reasons: session(first).reasons },
+            { workoutId: second, date: '2026-12-16', name: 'B, light', variant: 'full', reasons: session(second).reasons, feeling: null },
+            { workoutId: first, date: MON, name: 'A, medium', variant: 'full', reasons: session(first).reasons, feeling: null },
         ])
         expect(page.bests).toEqual([
             { label: 'Back Squat', value: '92.5 kg × 8', date: '2026-12-16' },
@@ -1543,6 +1544,70 @@ describe('what a failed read says', () => {
         fake.failNext('workouts', 'select')
         expect(await saveTrainSet({ workoutId: id, setId: 's', reps: 5, weightKg: 45, today: MON }))
             .toEqual(error('Could not save. Try again.'))
+    })
+})
+
+describe('how it felt', () => {
+    const feel = (workoutId: string, over: Record<string, unknown> = {}) =>
+        saveTrainFeeling({ workoutId, part: 'squat', face: 4, note: '', ...over } as any)
+
+    it('saves a lift and the session apart, and reads both back', async () => {
+        setup()
+        const id = await begin()
+        expect(ok(await getTrainSession(id)).feelings).toEqual({})
+        ok(await feel(id, { note: '  Left knee tight 🦵 ' }))
+        ok(await feel(id, { part: 'session', face: 2 }))
+        expect(ok(await getTrainSession(id)).feelings).toEqual({
+            squat: { face: 4, note: 'Left knee tight 🦵' }, session: { face: 2, note: '' },
+        })
+    })
+
+    it('a second answer replaces the first, and an empty one takes it away', async () => {
+        setup()
+        const id = await begin()
+        ok(await feel(id))
+        ok(await feel(id, { face: null, note: 'only a note' }))
+        expect(fake.rows('train_feelings')).toHaveLength(1)
+        expect(fake.rows('train_feelings')[0]).toMatchObject({ user_id: 'u1', face: null, note: 'only a note' })
+        ok(await feel(id, { face: null, note: '   ' }))
+        expect(fake.rows('train_feelings')).toEqual([])
+    })
+
+    it('can be said after the session, and changes nothing about the program', async () => {
+        setup()
+        const id = await finishedA()
+        const before = structuredClone([fake.rows('program_enrolments'), fake.rows('program_sessions'), fake.rows('exercise_sets')])
+        ok(await feel(id, { part: 'session', face: 1, note: 'Slept badly' }))
+        expect([fake.rows('program_enrolments'), fake.rows('program_sessions'), fake.rows('exercise_sets')]).toEqual(before)
+        expect(ok(await getEnrolmentPage('e1')).history[0].feeling).toEqual({ face: 1, note: 'Slept badly' })
+    })
+
+    it('a lift is not shown as how the session felt', async () => {
+        setup()
+        const id = await finishedA()
+        ok(await feel(id))
+        expect(ok(await getEnrolmentPage('e1')).history[0].feeling).toBeNull()
+    })
+
+    it('refuses a lift that is not in the session, a wrong face, a long note and someone else\'s session', async () => {
+        setup()
+        const id = await begin()
+        for (const bad of [{ part: 'deadlift' }, { part: '' }, { face: 6 }, { face: 2.5 }, { note: 'x'.repeat(1001) }]) {
+            expect((await feel(id, bad)).success, JSON.stringify(bad).slice(0, 30)).toBe(false)
+        }
+        fake.rows('program_sessions')[0].user_id = 'u2'
+        expect(await feel(id)).toEqual(error('That session was not found.'))
+        expect(fake.rows('train_feelings')).toEqual([])
+    })
+
+    it('never keeps him from training: a failed read hides it and nothing else', async () => {
+        vi.spyOn(console, 'error').mockImplementation(() => {})
+        setup()
+        const id = await finishedA()
+        const { client } = fake
+        current.client = { ...client, from: (t: string) => { if (t === 'train_feelings') throw new Error('no table'); return client.from(t) } }
+        expect(ok(await getTrainSession(id)).feelings).toBeNull()
+        expect(ok(await getEnrolmentPage('e1')).history[0]).toMatchObject({ workoutId: id, feeling: null })
     })
 })
 

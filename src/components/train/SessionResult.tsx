@@ -6,11 +6,13 @@ import { buttonVariants } from "@/components/ui/button"
 import { cn } from "@/lib/utils"
 
 /** What the session did to the program. `justSaved` is the answer to Finish or a correction, with the way out. */
-export function SessionResult({ reasons, note, justSaved = false }: {
+export function SessionResult({ reasons, note, justSaved = false, children }: {
     reasons: string[]
     /** Something to know about the save itself, said first. */
     note?: string
     justSaved?: boolean
+    /** Between the answer and the way out. */
+    children?: React.ReactNode
 }) {
     const heading = useRef<HTMLHeadingElement>(null)
     // The button he pressed is gone, so move to the answer.
@@ -31,6 +33,7 @@ export function SessionResult({ reasons, note, justSaved = false }: {
                     ))}
                 </ul>
             </section>
+            {children}
             {justSaved && <Link href="/train" className={cn(buttonVariants(), "w-full h-14")}>Done</Link>}
         </div>
     )

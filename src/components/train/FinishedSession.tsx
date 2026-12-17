@@ -3,17 +3,23 @@
 import { useState } from "react"
 import { Button } from "@/components/ui/button"
 import { localDateString } from "@/components/workout/blank-session.state"
+import { SESSION_PART } from "@/lib/actions/train-feelings.helpers"
 import { isLifting, type TrainSessionView } from "@/lib/actions/train-sessions.helpers"
 import { LiftingCorrection } from "./LiftingCorrection"
 import { CountsMark, LiftSections } from "./LiftSections"
 import { RowCorrection } from "./RowCorrection"
 import { rowLogLines } from "./row-log.state"
 import { SessionResult } from "./SessionResult"
+import { SESSION_QUESTION, type Feel } from "./FeelingPicker"
 import { dayLabel } from "./train-home.state"
 import { setLabel, setsFromSession } from "./train-session.state"
 
 /** A finished session: its log, what it changed, and a way to correct it while the program still allows that. */
-export function FinishedSession({ view, onCorrected }: { view: TrainSessionView; onCorrected: (reasons: string[]) => void }) {
+export function FinishedSession({ view, onCorrected, feel }: {
+    view: TrainSessionView
+    onCorrected: (reasons: string[]) => void
+    feel: Feel
+}) {
     const { rx, workout, cardio, reasons, correctable } = view
     const [correcting, setCorrecting] = useState(false)
     const [today] = useState(() => localDateString())
@@ -30,7 +36,11 @@ export function FinishedSession({ view, onCorrected }: { view: TrainSessionView;
             </p>
             <SessionResult reasons={reasons} />
             {lifting ? (
-                <LiftSections rx={rx} sets={setsFromSession(rx, workout.exercise_sets, { correcting: true })}>
+                <LiftSections
+                    rx={rx}
+                    sets={setsFromSession(rx, workout.exercise_sets, { correcting: true })}
+                    after={({ lift, exerciseName }) => feel(lift, `How did ${exerciseName} feel?`)}
+                >
                     {set => (
                         <div>
                             <CountsMark set={set} />
@@ -49,6 +59,7 @@ export function FinishedSession({ view, onCorrected }: { view: TrainSessionView;
                     ))}
                 </ul>
             )}
+            {feel(SESSION_PART, SESSION_QUESTION)}
             {correctable && (
                 <Button variant="outline" onClick={() => setCorrecting(true)} className="w-full h-14">Correct</Button>
             )}

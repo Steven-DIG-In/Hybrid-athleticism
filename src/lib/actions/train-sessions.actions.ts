@@ -45,11 +45,13 @@ import {
     describeFinished,
     isCorrectable,
     liftBests,
+    loadFeelings,
     loadFinished,
     loadOpenSession,
     loadOpenSet,
     loadRowInput,
     loadSession,
+    loadSessionFeelings,
     planEnrolment,
     rowBests,
     storedReasons,
@@ -266,7 +268,11 @@ export async function getTrainSession(workoutId: string): Promise<ActionResult<T
         const session = await loadSession(ctx, workoutId)
         if (!session) return dbFail('session not found')
         const { row, rx, workout, enrolment } = session
-        const [correctable, cardio] = await Promise.all([isCorrectable(ctx, session), loadRowInput(ctx, session)])
+        const [correctable, cardio, feelings] = await Promise.all([
+            isCorrectable(ctx, session),
+            loadRowInput(ctx, session),
+            readOrNull('how it felt', loadFeelings(ctx, workoutId)),
+        ])
         return {
             success: true,
             data: {
@@ -279,6 +285,7 @@ export async function getTrainSession(workoutId: string): Promise<ActionResult<T
                 correctable,
                 reasons: asReasons(row.reasons),
                 cardio,
+                feelings,
             },
         }
     })
@@ -499,6 +506,7 @@ export async function getEnrolmentPage(id: string): Promise<ActionResult<Enrolme
             readOrNull('the days', loadTrainDays(ctx)),
         ])
         if (sessions.error) throw new Error(sessions.error.message)
+        const felt = await readOrNull('how it felt', loadSessionFeelings(ctx, (sessions.data ?? []).map(s => s.workout_id)))
 
         return {
             success: true,
@@ -513,6 +521,7 @@ export async function getEnrolmentPage(id: string): Promise<ActionResult<Enrolme
                     name: (s.prescription as unknown as Prescription).name,
                     variant: s.variant,
                     reasons: asReasons(s.reasons),
+                    feeling: felt?.[s.workout_id] ?? null,
                 })),
                 bests,
                 days: days && days[def.domain],

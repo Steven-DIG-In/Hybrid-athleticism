@@ -2780,6 +2780,42 @@ export type Database = {
         }
         Relationships: []
       }
+      train_feelings: {
+        Row: {
+          face: number | null
+          note: string
+          part: string
+          updated_at: string
+          user_id: string
+          workout_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          face?: number | null
+          note?: string
+          part: string
+          updated_at?: string
+          user_id: string
+          workout_id: string
+        }
+        Update: {
+          face?: number | null
+          note?: string
+          part?: string
+          updated_at?: string
+          user_id?: string
+          workout_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "train_feelings_workout_id_fkey"
+            columns: ["workout_id"]
+            isOneToOne: false
+            referencedRelation: "workouts"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       train_settings: {
         Row: {
           days_per_week: number

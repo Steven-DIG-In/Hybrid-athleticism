@@ -5,6 +5,7 @@ import Link from "next/link"
 import { buttonVariants } from "@/components/ui/button"
 import { cn } from "@/lib/utils"
 import { callAction } from "@/components/workout/blank-session.state"
+import { NO_FEELING, SESSION_PART } from "@/lib/actions/train-feelings.helpers"
 import { getTrainSession } from "@/lib/actions/train-sessions.actions"
 import { isLifting, type TrainSessionView } from "@/lib/actions/train-sessions.helpers"
 import { DiscardSession } from "./DiscardSession"
@@ -15,6 +16,8 @@ import { RowLogger } from "./RowLogger"
 import { ignoredNote, sessionNow, type Ended } from "./session-check"
 import { SessionResult } from "./SessionResult"
 import { browserStorage, forgetUnsaved } from "./unsaved-sets"
+import { FeelingPicker, SESSION_QUESTION, type Feel } from "./FeelingPicker"
+import { useFeelings } from "./use-feelings"
 import { useFinish } from "./use-finish"
 import { useLoad } from "./use-load"
 
@@ -37,7 +40,12 @@ function EndedNote({ children }: { children: string }) {
 type Read = () => ReturnType<typeof getTrainSession>
 
 /** The session while it is open. */
-function OpenSession({ view, read, onEnded }: { view: TrainSessionView; read: Read; onEnded: (ended: Ended) => void }) {
+function OpenSession({ view, read, onEnded, feel }: {
+    view: TrainSessionView
+    read: Read
+    onEnded: (ended: Ended) => void
+    feel: Feel
+}) {
     const finishing = useFinish({ workoutId: view.workout.id, read, onEnded })
     const recheck = async () => {
         const now = sessionNow(await read())
@@ -47,7 +55,7 @@ function OpenSession({ view, read, onEnded }: { view: TrainSessionView; read: Re
         <>
             <DiscardSession workoutId={view.workout.id} recheck={recheck} />
             {isLifting(view.rx)
-                ? <LiftingLogger view={view} finishing={finishing} recheck={recheck} />
+                ? <LiftingLogger view={view} finishing={finishing} recheck={recheck} feel={feel} />
                 : <RowLogger view={view} finishing={finishing} />}
         </>
     )
@@ -65,6 +73,26 @@ export function SessionScreen({ workoutId }: { workoutId: string }) {
     const { state, retry } = useLoad(read)
     /** How it ended, once it has ended or was corrected here. */
     const [ended, setEnded] = useState<Ended | null>(null)
+    const feelings = useFeelings(workoutId)
+    const feelIn = (view: TrainSessionView): Feel => function feel(part, question) {
+        if (!view.feelings) return null
+        const entry = feelings.changed[part]
+        return (
+            <FeelingPicker
+                key={part}
+                question={question}
+                feeling={entry?.feeling ?? view.feelings[part] ?? NO_FEELING}
+                entry={entry}
+                onChange={(feeling, pauseMs) => feelings.change(part, feeling, pauseMs)}
+                onRetry={feelings.retry}
+            />
+        )
+    }
+    const end = (how: Ended) => {
+        setEnded(how)
+        // The lifts are about to leave the screen, and with them any word that one was not saved.
+        feelings.retry()
+    }
     const corrected = (reasons: string[]) => setEnded({ kind: "saved", reasons })
 
     return (
@@ -78,14 +106,16 @@ export function SessionScreen({ workoutId }: { workoutId: string }) {
                         <h1 className="text-xl font-space-grotesk font-bold">{view.rx.name}</h1>
                     </div>
                     {ended?.kind === "saved" && (
-                        <SessionResult reasons={ended.reasons} note={ended.numbersIgnored && ignoredNote(true)} justSaved />
+                        <SessionResult reasons={ended.reasons} note={ended.numbersIgnored && ignoredNote(true)} justSaved>
+                            {feelIn(view)(SESSION_PART, SESSION_QUESTION)}
+                        </SessionResult>
                     )}
                     {ended?.kind === "finished" && (
                         <>
                             <EndedNote>
                                 {ended.numbersIgnored ? ignoredNote(ended.view.correctable) : "This session was saved."}
                             </EndedNote>
-                            <FinishedSession view={ended.view} onCorrected={corrected} />
+                            <FinishedSession view={ended.view} onCorrected={corrected} feel={feelIn(ended.view)} />
                         </>
                     )}
                     {ended?.kind === "gone" && (
@@ -95,8 +125,8 @@ export function SessionScreen({ workoutId }: { workoutId: string }) {
                         </>
                     )}
                     {!ended && (view.finished
-                        ? <FinishedSession view={view} onCorrected={corrected} />
-                        : <OpenSession view={view} read={read} onEnded={setEnded} />)}
+                        ? <FinishedSession view={view} onCorrected={corrected} feel={feelIn(view)} />
+                        : <OpenSession view={view} read={read} onEnded={end} feel={feelIn(view)} />)}
                 </div>
             )}
         </LoadView>

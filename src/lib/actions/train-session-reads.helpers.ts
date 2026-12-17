@@ -11,6 +11,7 @@ import { domainSchema, programStateSchema, type Domain, type Prescription, type 
 import { formatPace } from '@/lib/train/runner-rower'
 import { planSessions } from '@/lib/train/schedule'
 import { hasOpenSession, loadEnrolment, type Ctx, type EnrolmentRow, type StoredMove } from './train-db.helpers'
+import { SESSION_PART, feelingFromRow, type Feeling, type Feelings } from './train-feelings.helpers'
 import { dbFail, fail } from './train-programs.helpers'
 import {
     PLAN_DAYS,
@@ -153,6 +154,30 @@ export async function loadRowInput(ctx: Ctx, { row, rx, workout }: LoadedSession
         .limit(1)
     if (error) throw new Error(error.message)
     return data?.[0] ? rowInputFrom(rx, row.outcome, data[0]) : null
+}
+
+/** How the lifts and the whole of one session felt. */
+export async function loadFeelings(ctx: Ctx, workoutId: string): Promise<Feelings> {
+    const { data, error } = await ctx.supabase
+        .from('train_feelings')
+        .select('part, face, note')
+        .eq('workout_id', workoutId)
+        .eq('user_id', ctx.userId)
+    if (error) throw new Error(error.message)
+    return Object.fromEntries((data ?? []).map(row => [row.part, feelingFromRow(row)]))
+}
+
+/** How whole sessions felt, by workout. */
+export async function loadSessionFeelings(ctx: Ctx, workoutIds: string[]): Promise<Record<string, Feeling>> {
+    if (workoutIds.length === 0) return {}
+    const { data, error } = await ctx.supabase
+        .from('train_feelings')
+        .select('workout_id, face, note')
+        .eq('user_id', ctx.userId)
+        .eq('part', SESSION_PART)
+        .in('workout_id', workoutIds)
+    if (error) throw new Error(error.message)
+    return Object.fromEntries((data ?? []).map(row => [row.workout_id, feelingFromRow(row)]))
 }
 
 /** Read back after a save, because one that another tab beat changes nothing. */

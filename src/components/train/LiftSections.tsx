@@ -7,10 +7,13 @@ export function LiftSections({
     rx,
     sets,
     children,
+    after,
 }: {
     rx: Prescription
     sets: TrainSet[]
     children: (set: TrainSet) => ReactNode
+    /** What comes under the sets of a lift. */
+    after?: (lift: { lift: string; exerciseName: string }) => ReactNode
 }) {
     return (
         <div className="space-y-4">
@@ -23,6 +26,7 @@ export function LiftSections({
                     <ol className="space-y-2">
                         {sets.filter(s => s.item === i).map(s => <li key={s.id}>{children(s)}</li>)}
                     </ol>
+                    {after?.(item)}
                 </section>
             ))}
         </div>
