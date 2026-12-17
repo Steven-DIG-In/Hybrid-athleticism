@@ -284,7 +284,7 @@ describe('rower runner: nothing is mutated', () => {
 })
 
 describe('rower runner: after time off', () => {
-  const SLOWER = 'Hold 2:05.2. That is slower than last time, because you were away.'
+  const SLOWER = 'Hold 2:05.2, then row the last one as fast as you can. The target is slower than last time because you were away.'
   const item = (st: ProgramState, key?: string) => {
     const found = rx(st, key).items[0]
     if (found.kind !== 'intervals') throw new Error('expected intervals')
@@ -318,7 +318,7 @@ describe('rower runner: after time off', () => {
     const st = back()
     const { state } = advance(pete(), st, rx(st), done(124), '2026-11-23')
     expect(item(state, 'w1-speed').why).toBe('Hold your last average, 2:04.0, then row the last one as fast as you can.')
-    expect(item(state, 'w1-endurance').why).toBe('Hold 2:13.0. That is slower than last time, because you were away.')
+    expect(item(state, 'w1-endurance').why).toBe('Hold 2:13.0, then row the last one as fast as you can. The target is slower than last time because you were away.')
   })
   it('keeps its first-time sentence when there was no pace to slow', () => {
     expect(item(back(), 'w2-speed').why).toBe('First time: a pace you know you can hold, from your 5,000 m.')

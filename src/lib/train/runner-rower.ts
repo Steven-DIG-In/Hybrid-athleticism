@@ -60,7 +60,7 @@ function intervalsItem(
       targetPace: stored,
       // A pace slowed for time off is not one he has rowed.
       why: state.slowed?.includes(session.key)
-        ? `Hold ${formatPace(stored)}. That is slower than last time, because you were away.`
+        ? `Hold ${formatPace(stored)}, then row the last one as fast as you can. The target is slower than last time because you were away.`
         : `Hold your last average, ${formatPace(stored)}, then row the last one as fast as you can.`,
     }
   }

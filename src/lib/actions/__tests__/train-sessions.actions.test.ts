@@ -248,7 +248,7 @@ describe('startTrainSession', () => {
         expect(slowed.paces['w1-speed']).toBe(112)
         expect(args.p_session.state_before).toEqual(slowed)
         expect(args.p_session.prescription.items[0]).toMatchObject({
-            targetPace: 112, why: 'Hold 1:52.0. That is slower than last time, because you were away.',
+            targetPace: 112, why: 'Hold 1:52.0, then row the last one as fast as you can. The target is slower than last time because you were away.',
         })
         expect(args.p_workout.modality).toBe('CARDIO')
         expect(args.p_sets).toEqual([])
