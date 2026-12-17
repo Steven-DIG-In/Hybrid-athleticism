@@ -1,5 +1,23 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { createFakeSupabase } from '@/lib/__tests__/helpers/fake-supabase'
+import { createFakeSupabase as createBareFake, type FakeSupabaseOptions } from '@/lib/__tests__/helpers/fake-supabase'
+
+/**
+ * Every set and log belongs to a workout in the database (foreign key). The history reads
+ * join that workout, so a fixture that names a workout_id without a row for it is not a
+ * state the database can be in. Any missing parent is added here as a programmed workout.
+ */
+function createFakeSupabase(options: FakeSupabaseOptions = {}) {
+    const tables = { ...(options.tables ?? {}) }
+    const workouts = [...(tables.workouts ?? [])]
+    const known = new Set(workouts.map(w => w.id))
+    for (const child of [...(tables.exercise_sets ?? []), ...(tables.cardio_logs ?? [])]) {
+        if (child.workout_id && !known.has(child.workout_id)) {
+            known.add(child.workout_id)
+            workouts.push({ id: child.workout_id, user_id: 'u1', source: 'programmed' })
+        }
+    }
+    return createBareFake({ ...options, tables: { ...tables, workouts } })
+}
 
 const { generateStructuredResponse, garminSevenDayTrends } = vi.hoisted(() => ({
     generateStructuredResponse: vi.fn(),
@@ -82,6 +100,80 @@ describe('loadRankingContext', () => {
         ])
         expect(ctx.block).toMatchObject({
             blockName: 'Block 7', weekNumber: 3, sessionsThisWeek: 2, completedThisWeek: 1,
+        })
+    })
+
+    describe('Train sessions never reach the scoring history', () => {
+        const parent = (id: string, source: string, modality = 'LIFTING') => ({
+            id, user_id: 'u1', name: id, modality, source, scheduled_date: '2026-10-20', is_completed: true,
+        })
+
+        it('leaves a Train set out of what is sent, and keeps blank and programmed history', async () => {
+            const { client } = createFakeSupabase({
+                tables: {
+                    workouts: [lifting, parent('tr', 'train'), parent('bl', 'blank'), parent('pr', 'programmed')],
+                    exercise_sets: [
+                        set({}),
+                        set({ id: 'train-set', workout_id: 'tr', logged_at: '2026-10-21T18:00:00.000Z', actual_weight_kg: 777 }),
+                        set({ id: 'blank-set', workout_id: 'bl', logged_at: '2026-10-20T18:00:00.000Z', actual_weight_kg: 90 }),
+                        set({ id: 'prog-set', workout_id: 'pr', logged_at: '2026-10-19T18:00:00.000Z', actual_weight_kg: 85 }),
+                    ],
+                },
+            })
+            const ctx = await loadRankingContext(client as never, 'u1', 'b1')
+            expect(ctx.history.map(h => h.detail)).toEqual([
+                '1 sets, 5 total reps, top 90kg',
+                '1 sets, 5 total reps, top 85kg',
+            ])
+            expect(buildRankingUserPrompt(ctx, new Date('2026-11-02T20:00:00Z'))).not.toContain('777')
+        })
+
+        it('does not let Train sets use up the 500-row limit', async () => {
+            const trainSets = Array.from({ length: 500 }, (_, i) =>
+                set({ id: `t${i}`, workout_id: 'tr', logged_at: '2026-10-25T18:00:00.000Z' }))
+            const { client } = createFakeSupabase({
+                tables: {
+                    workouts: [lifting, parent('tr', 'train'), parent('bl', 'blank')],
+                    exercise_sets: [set({}), ...trainSets, set({ id: 'blank-set', workout_id: 'bl', logged_at: '2026-10-20T18:00:00.000Z', actual_weight_kg: 90 })],
+                },
+            })
+            expect((await loadRankingContext(client as never, 'u1', 'b1')).history).toEqual([
+                { date: '2026-10-20', label: 'Back Squat', detail: '1 sets, 5 total reps, top 90kg' },
+            ])
+        })
+
+        it('leaves a Train rowing log out of cardio history, and keeps blank and programmed logs', async () => {
+            const row = (id: string, source: string) => parent(id, source, 'CARDIO')
+            const { client } = createFakeSupabase({
+                tables: {
+                    workouts: [{ ...lifting, modality: 'CARDIO' }, row('tr', 'train'), row('bl', 'blank'), row('pr', 'programmed')],
+                    cardio_logs: [
+                        cardioLog({ workout_id: 'b1', logged_at: '2026-11-02T08:00:00.000Z', raw_data_json: { sport: 'rowing', laps: [] } }),
+                        cardioLog({ workout_id: 'tr', logged_at: '2026-10-30T08:00:00.000Z', distance_km: 9.9, raw_data_json: { sport: 'rowing' } }),
+                        cardioLog({ workout_id: 'bl', logged_at: '2026-10-27T08:00:00.000Z', distance_km: 6, raw_data_json: { sport: 'rowing' } }),
+                        cardioLog({ workout_id: 'pr', logged_at: '2026-10-26T08:00:00.000Z', distance_km: 5, raw_data_json: { sport: 'rowing' } }),
+                    ],
+                },
+            })
+            const ctx = await loadRankingContext(client as never, 'u1', 'b1')
+            expect(ctx.history.map(h => h.date)).toEqual(['2026-10-27', '2026-10-26'])
+            expect(JSON.stringify(ctx.history)).not.toContain('9.9')
+        })
+
+        it('does not let Train rowing logs use up the cardio row limit', async () => {
+            const trainLogs = Array.from({ length: 100 }, (_, i) =>
+                cardioLog({ workout_id: 'tr', logged_at: '2026-10-30T08:00:00.000Z', id: `t${i}`, raw_data_json: { sport: 'rowing' } }))
+            const { client } = createFakeSupabase({
+                tables: {
+                    workouts: [{ ...lifting, modality: 'CARDIO' }, parent('tr', 'train', 'CARDIO'), parent('bl', 'blank', 'CARDIO')],
+                    cardio_logs: [
+                        cardioLog({ workout_id: 'b1', logged_at: '2026-11-02T08:00:00.000Z', raw_data_json: { sport: 'rowing', laps: [] } }),
+                        ...trainLogs,
+                        cardioLog({ workout_id: 'bl', logged_at: '2026-10-27T08:00:00.000Z', raw_data_json: { sport: 'rowing' } }),
+                    ],
+                },
+            })
+            expect((await loadRankingContext(client as never, 'u1', 'b1')).history.map(h => h.date)).toEqual(['2026-10-27'])
         })
     })
 

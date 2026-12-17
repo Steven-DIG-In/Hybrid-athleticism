@@ -40,8 +40,6 @@ const blankWorkout = {
 const topSet = (workoutId: string) => ({
     id: `s-${workoutId}`, workout_id: workoutId, user_id: 'u1', exercise_name: 'Back Squat', set_number: 1,
     target_weight_kg: 100, target_reps: 5, actual_weight_kg: 120, actual_reps: 8, is_amrap: true,
-    // What PostgREST returns for `workouts(source)` on the set's own workout.
-    workouts: { source: workoutId === 't1' ? 'train' : 'programmed' },
 })
 
 function seed(extra: Record<string, Record<string, unknown>[]> = {}) {

@@ -118,7 +118,17 @@ export function createFakeSupabase(options: FakeSupabaseOptions = {}) {
                 return { data: stored, error: null }
             }
 
-            const matched = rowsOf(table).filter(r => preds.every(p => p(r)))
+            // A read that asks for the parent (`workouts(...)`, `workouts!inner(...)`) gets it joined
+            // on workout_id before filtering, so a filter on `workouts.source` is judged against
+            // the real parent and a select that never asks for it gets nothing. A parent already
+            // seeded on the row is kept as is. `!inner` drops a row whose parent is missing.
+            const joinsParent = op === 'select' && /\bworkouts\b/.test(columns) && table !== 'workouts'
+            const inner = columns.includes('workouts!inner')
+            const candidates = joinsParent
+                ? rowsOf(table).map(r =>
+                    'workouts' in r ? r : { ...r, workouts: rowsOf('workouts').find(w => w.id === r.workout_id) ?? null })
+                : rowsOf(table)
+            const matched = candidates.filter(r => preds.every(p => p(r)) && !(inner && r.workouts == null))
 
             if (op === 'update') {
                 writes.push({ table, op, payload })

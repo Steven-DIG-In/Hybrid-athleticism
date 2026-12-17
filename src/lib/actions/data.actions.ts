@@ -44,7 +44,7 @@ interface RecentWorkoutRow {
     exercise_sets: Array<{ id: string }> | null
 }
 
-/** The last 7 completed workouts, blank or programmed. Rows are shaped by RecentWorkoutRow. */
+/** The last 7 completed workouts of any source (programmed, blank or Train). Rows are shaped by RecentWorkoutRow. */
 function recentCompletedWorkouts(supabase: Awaited<ReturnType<typeof createClient>>, userId: string) {
     return supabase
         .from('workouts')

@@ -122,6 +122,38 @@ describe('createFakeSupabase embedded-resource filters', () => {
     })
 })
 
+describe('createFakeSupabase parent join', () => {
+    const tables = {
+        workouts: [{ id: 'w1', source: 'blank' }, { id: 'w2', source: 'train' }],
+        exercise_sets: [
+            { id: 's1', workout_id: 'w1' }, { id: 's2', workout_id: 'w2' }, { id: 's3', workout_id: 'gone' },
+        ],
+    }
+    const ids = async (q: PromiseLike<unknown>) =>
+        ((await q) as { data: Array<{ id: string }> }).data.map(r => r.id)
+
+    it('filters on the parent only when the select asks for it', async () => {
+        const { client } = createFakeSupabase({ tables })
+        expect(await ids(client.from('exercise_sets').select('id, workouts!inner(source)').neq('workouts.source', 'train')))
+            .toEqual(['s1'])
+        expect(await ids(client.from('exercise_sets').select('id').neq('workouts.source', 'train'))).toEqual([])
+    })
+
+    it('returns the joined parent, and drops a row with no parent under !inner only', async () => {
+        const { client } = createFakeSupabase({ tables })
+        const inner = (await client.from('exercise_sets').select('id, workouts!inner(source)').order('id')) as any
+        expect(inner.data.map((r: any) => [r.id, r.workouts.source])).toEqual([['s1', 'blank'], ['s2', 'train']])
+        const outer = (await client.from('exercise_sets').select('id, workouts(source)').eq('id', 's3')) as any
+        expect(outer.data).toEqual([{ id: 's3', workout_id: 'gone', workouts: null }])
+    })
+
+    it('does not join for updates, so a write never carries the parent into the table', async () => {
+        const fake = createFakeSupabase({ tables })
+        await fake.client.from('exercise_sets').update({ x: 1 }).eq('id', 's1').select('id, workouts(source)')
+        expect('workouts' in fake.rows('exercise_sets')[0]).toBe(false)
+    })
+})
+
 describe('createFakeSupabase rpc', () => {
     it('runs the handler against the tables and records the call', async () => {
         const fake = createFakeSupabase({

@@ -193,8 +193,11 @@ export async function loadRankingContext(
         const names = [...new Set(sets.map(s => s.exerciseName))]
         const { data: past, error: pastErr } = await supabase
             .from('exercise_sets')
-            .select('workout_id, exercise_name, set_number, actual_reps, actual_weight_kg, rir_actual, is_pr, logged_at')
+            .select('workout_id, exercise_name, set_number, actual_reps, actual_weight_kg, rir_actual, is_pr, logged_at, workouts!inner(source)')
             .eq('user_id', userId)
+            // Train work is its own programme: it is not this athlete's off-programme history,
+            // and filtering here keeps it from using up the row limit.
+            .neq('workouts.source', 'train')
             .in('exercise_name', names)
             .neq('workout_id', workoutId)
             .not('actual_reps', 'is', null)
@@ -229,8 +232,9 @@ export async function loadRankingContext(
 
         const { data: past, error: pastErr } = await supabase
             .from('cardio_logs')
-            .select('logged_at, duration_minutes, distance_km, avg_pace_sec_per_km, avg_heart_rate_bpm, raw_data_json')
+            .select('logged_at, duration_minutes, distance_km, avg_pace_sec_per_km, avg_heart_rate_bpm, raw_data_json, workouts!inner(source)')
             .eq('user_id', userId)
+            .neq('workouts.source', 'train')
             .neq('workout_id', workoutId)
             .gte('logged_at', since)
             .lte('logged_at', until)
