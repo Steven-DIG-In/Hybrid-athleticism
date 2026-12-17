@@ -59,10 +59,11 @@ No scores across programs, no limits on running several, no changes to programs 
 His words: "Need a how did it feel after each movement and at the end of the workout. With notes as well." and
 "I don't have 5kgs jump available - can go I have 4 x 1.25kgs then straight to 2 x5kgs".
 
-1. **Weights his plates can make.** The app assumes every 2.5 kg step can be loaded. He has four 1.25 kg plates, two
+1. **Weights his plates can make.** Steven, 2026-12-17: solve this in the equipment stage, with the filters. The app assumes every 2.5 kg step can be loaded. He has four 1.25 kg plates, two
    5 kg plates and no 2.5 kg plates, so each side can add 1.25 or 2.5 kg, then nothing until 5. On a 20 kg bar, if his
-   bigger plates go up in fives, 27.5, 37.5, 47.5 and so on to 77.5 cannot be loaded. To confirm: bar weight and his bigger plates.
-   - Settings hold the bar and the plates he owns; the app offers only weights those can make, and the next jump is the
+   bigger plates go up in fives, 27.5, 37.5, 47.5 and so on to 77.5 cannot be loaded. He has a 15 kg and a 20 kg bar.
+   Still to ask: his plates above 5 kg, and which bar he uses for which lift.
+   - Settings hold the bars and the plates he owns; the app offers only weights those can make, and the next jump is the
      next weight that can be made. The exact target is still stored, so small steps still add up.
    - Why it matters: a top set below the target counts as neither made nor missed, so a target he cannot load would
      hold that lift at the same weight.
@@ -71,8 +72,8 @@ His words: "Need a how did it feel after each movement and at the end of the wor
    Needs somewhere to be saved, so a database change he has to approve.
 
 ## Order of work
-0. The two corrections above, before the filters: they affect every lifting session.
-1. Filters and the new facts, on the two programs there are now.
+0. How did it feel, with notes.
+1. Filters and the new facts, on the two programs there are now. Equipment includes his bars and plates (correction 1).
 2. Weeks with an end and timed pieces, then the four rowing plans.
 3. StrongLifts.
 4. Kettlebell shelf and Prep Strong!.
