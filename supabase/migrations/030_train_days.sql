@@ -5,8 +5,9 @@
 -- training (strength, rower), not to one enrolment, so they outlive a change of program.
 --
 -- Changes no existing table or row. Apply this before deploying the code that reads it:
--- the Train home page cannot load without the table. Apply it as ONE TRANSACTION
--- (psql: --single-transaction), so the table never exists without its row security.
+-- without the table Train still works, but the days stay hidden and every read logs an
+-- error. Apply it as ONE TRANSACTION (psql: --single-transaction), so the table never
+-- exists without its row security.
 
 -- ─── train_days ──────────────────────────────────────────────────────────────
 CREATE TABLE public.train_days (
