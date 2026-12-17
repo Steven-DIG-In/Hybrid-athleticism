@@ -1,0 +1,489 @@
+/* eslint-disable @typescript-eslint/no-explicit-any */
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { revalidatePath } from 'next/cache'
+import { createFakeSupabase, type FakeSupabase } from '@/lib/__tests__/helpers/fake-supabase'
+import { getProgram } from '@/lib/train/catalogue'
+import { restartInputs } from '@/lib/train/time-off'
+import { start } from '@/lib/train/runner'
+import type { ProgramDefinition } from '@/lib/train/format'
+
+const { current, closeMesocycle } = vi.hoisted(() => ({
+    current: { client: null as unknown },
+    closeMesocycle: vi.fn(),
+}))
+
+vi.mock('next/cache', () => ({ revalidatePath: vi.fn() }))
+vi.mock('@/lib/supabase/server', () => ({ createClient: vi.fn(async () => current.client) }))
+vi.mock('../block-retrospective.actions', () => ({ closeMesocycle }))
+
+import {
+    acceptDrop,
+    enrol,
+    getCatalogue,
+    getProgramStart,
+    getTrainSettings,
+    restartEnrolment,
+    saveTrainSettings,
+    setEnrolmentStatus,
+} from '../train-programs.actions'
+
+const madcow = getProgram('madcow-5x5') as ProgramDefinition
+const pete = getProgram('pete-plan') as ProgramDefinition
+const TODAY = '2026-12-16'
+const bests = { squat: 100, bench: 80, row: 70, press: 50, deadlift: 120 }
+const madcowState = () => start(madcow, { bests, rowed: [] })
+const peteInputs = { bests: {}, rowed: [{ meters: 10000, seconds: 2400 }] }
+const peteState = () => start(pete, peteInputs)
+
+/** Mimics train_enrol: the same checks, in the same order, on the same tables. */
+const trainEnrol = (args: Record<string, any>, api: { userId: string | null; rows: (t: string) => any[] }) => {
+    const rows = api.rows('program_enrolments')
+    if (args.p_replace) {
+        const old = rows.find(r => r.id === args.p_replace && r.user_id === api.userId && r.domain === args.p_domain)
+        if (!old) throw new Error('enrolment not found')
+        if (rows.some(r => r.domain === args.p_domain && r.status === 'active' && r.id !== old.id)) {
+            throw new Error('program already active')
+        }
+        if (old.status !== 'active' && old.status !== 'paused') throw new Error('enrolment not active')
+        if (api.rows('program_sessions').some(s => s.enrolment_id === old.id && !s.finished_at)) {
+            throw new Error('session still open')
+        }
+        old.status = 'stopped'
+    } else if (rows.some(r => r.domain === args.p_domain && r.status === 'active')) {
+        throw new Error('program already active')
+    }
+    const id = `en-${rows.length + 1}`
+    rows.push({
+        id, user_id: api.userId, program_key: args.p_program_key, program_version: args.p_program_version,
+        domain: args.p_domain, status: 'active', inputs: args.p_inputs, state: args.p_state, revision: 0,
+        started_on: args.p_started_on, created_at: `2026-12-16T10:00:0${rows.length}Z`,
+    })
+    return id
+}
+
+const enrolment = (over: Record<string, unknown> = {}) => ({
+    id: 'e1', user_id: 'u1', program_key: 'madcow-5x5', program_version: 1, domain: 'strength',
+    status: 'active', inputs: { bests, rowed: [] }, state: madcowState(), revision: 3,
+    started_on: '2026-12-01', ended_at: null, created_at: '2026-12-01T08:00:00Z', ...over,
+})
+const openSession = { id: 'ps1', user_id: 'u1', enrolment_id: 'e1', finished_at: null }
+
+let fake: FakeSupabase
+/** `onFrom` runs when a table is first asked for, so a test can change a row between two steps. */
+function setup(tables: Record<string, any[]> = {}, onFrom?: (table: string) => void, userId: string | null = 'u1') {
+    fake = createFakeSupabase({ userId, tables, rpcs: { train_enrol: trainEnrol as never } })
+    current.client = onFrom
+        ? { ...fake.client, from: (t: string) => { onFrom(t); return fake.client.from(t) } }
+        : fake.client
+    return fake
+}
+const row = (id: string): any => fake.rows('program_enrolments').find(r => r.id === id)
+
+beforeEach(() => {
+    vi.mocked(revalidatePath).mockClear()
+    closeMesocycle.mockReset()
+    closeMesocycle.mockResolvedValue({ success: true, data: { retrospectiveMesocycleId: 'm1' } })
+})
+afterEach(() => vi.restoreAllMocks())
+
+describe('not signed in', () => {
+    it('every action returns an error and writes nothing', async () => {
+        setup({}, undefined, null)
+        const results = await Promise.all([
+            getTrainSettings(),
+            saveTrainSettings({ daysPerWeek: 3, levels: { strength: 'beginner', rower: 'beginner' }, weightStepKg: 2.5 }),
+            getCatalogue(),
+            getProgramStart('madcow-5x5', TODAY),
+            enrol({ programKey: 'madcow-5x5', inputs: { bests, rowed: [] }, startedOn: TODAY, replaceEnrolmentId: null, closeBlockId: null }),
+            setEnrolmentStatus('e1', 'paused'),
+            restartEnrolment('e1', TODAY),
+            acceptDrop('e1', 'squat'),
+        ])
+        for (const r of results) expect(r).toEqual({ success: false, error: 'Not authenticated' })
+        expect(fake.writes).toEqual([])
+        expect(fake.rpcCalls).toEqual([])
+    })
+})
+
+describe('settings', () => {
+    it('unsaved: days from the profile, intermediate, 2.5 kg, saved false', async () => {
+        setup({ profiles: [{ id: 'u1', available_days: 5 }] })
+        expect(await getTrainSettings()).toEqual({
+            success: true,
+            data: {
+                saved: false,
+                settings: { daysPerWeek: 5, levels: { strength: 'intermediate', rower: 'intermediate' }, weightStepKg: 2.5 },
+            },
+        })
+    })
+    it('unsaved with no profile days gives 4', async () => {
+        setup({ profiles: [{ id: 'u1', available_days: null }] })
+        const r = await getTrainSettings()
+        expect(r.success && r.data.settings.daysPerWeek).toBe(4)
+    })
+    it('saved settings come back with saved true', async () => {
+        setup({
+            profiles: [{ id: 'u1', available_days: 5 }],
+            train_settings: [{ user_id: 'u1', days_per_week: 3, levels: { strength: 'beginner' }, weight_step_kg: 1.25 }],
+        })
+        expect(await getTrainSettings()).toEqual({
+            success: true,
+            data: { saved: true, settings: { daysPerWeek: 3, levels: { strength: 'beginner', rower: 'intermediate' }, weightStepKg: 1.25 } },
+        })
+    })
+    it('saving upserts train_settings and never writes to profiles', async () => {
+        setup({ profiles: [{ id: 'u1', available_days: 5 }] })
+        const r = await saveTrainSettings({ daysPerWeek: 3, levels: { strength: 'beginner', rower: 'advanced' }, weightStepKg: 5 })
+        expect(r).toEqual({ success: true, data: null })
+        expect(fake.rows('train_settings')).toEqual([
+            { id: expect.any(String), user_id: 'u1', days_per_week: 3, levels: { strength: 'beginner', rower: 'advanced' }, weight_step_kg: 5 },
+        ])
+        expect(fake.wrote('profiles')).toBe(false)
+        expect(revalidatePath).toHaveBeenCalledWith('/train')
+        // saving again replaces the row rather than adding one
+        await saveTrainSettings({ daysPerWeek: 2, levels: { strength: 'beginner', rower: 'advanced' }, weightStepKg: 5 })
+        expect(fake.rows('train_settings')).toHaveLength(1)
+        expect(fake.rows('train_settings')[0].days_per_week).toBe(2)
+    })
+    it('refuses invalid settings with one sentence and writes nothing', async () => {
+        setup()
+        const r = await saveTrainSettings({ daysPerWeek: 9, levels: { strength: 'beginner', rower: 'advanced' }, weightStepKg: 5 })
+        expect(r).toEqual({ success: false, error: 'Days per week must be a whole number from 1 to 7.' })
+        expect(fake.writes).toEqual([])
+    })
+    it('a failed save returns the plain sentence, not the database text', async () => {
+        setup()
+        vi.spyOn(console, 'error').mockImplementation(() => {})
+        fake.failNext('train_settings', 'upsert', { message: 'relation "train_settings" does not exist' })
+        const r = await saveTrainSettings({ daysPerWeek: 3, levels: { strength: 'beginner', rower: 'advanced' }, weightStepKg: 5 })
+        expect(r).toEqual({ success: false, error: 'Could not save. Try again.' })
+    })
+})
+
+describe('getCatalogue', () => {
+    const profile = { id: 'u1', available_days: 4, equipment_list: ['barbell_rack', 'rower'], session_duration_minutes: 60, goal_archetype: 'strength_focus' }
+    it('returns both coaches with every program and a recommendation', async () => {
+        setup({ profiles: [profile] })
+        const r = await getCatalogue()
+        expect(r.success).toBe(true)
+        if (!r.success) return
+        expect(r.data.map(d => d.domain)).toEqual(['strength', 'rower'])
+        expect(r.data[0].coach.name).toBe('Strength coach')
+        expect(r.data[0].items[0].def.key).toBe('madcow-5x5')
+        expect(r.data[0].items[0].rec).toMatchObject({ programKey: 'madcow-5x5', verdict: 'recommended' })
+        expect(r.data[0].items[0].active).toBeNull()
+        expect(r.data[1].items[0].def.key).toBe('pete-plan')
+    })
+    it('with no equipment saved the program is not a fit', async () => {
+        setup({ profiles: [{ ...profile, equipment_list: null, session_duration_minutes: null }] })
+        const r = await getCatalogue()
+        expect(r.success && r.data[0].items[0].rec.verdict).toBe('not-now')
+    })
+    it('marks an active or paused program, and nothing else', async () => {
+        setup({ profiles: [profile], program_enrolments: [enrolment(), enrolment({ id: 'e2', program_key: 'pete-plan', domain: 'rower', status: 'paused', state: peteState() })] })
+        const r = await getCatalogue()
+        expect(r.success && r.data[0].items[0].active).toEqual({ enrolmentId: 'e1' })
+        expect(r.success && r.data[1].items[0].active).toEqual({ enrolmentId: 'e2' })
+    })
+    it('a stopped program is remembered; one started over is not', async () => {
+        setup({ profiles: [profile], program_enrolments: [enrolment({ status: 'stopped', ended_at: 'x' })] })
+        let r = await getCatalogue()
+        expect(r.success && r.data[0].items[0].rec.reasons).toContain('You stopped this one before.')
+        setup({ profiles: [profile], program_enrolments: [
+            enrolment({ status: 'stopped', ended_at: 'x' }),
+            enrolment({ id: 'e2', created_at: '2026-12-10T08:00:00Z' }),
+        ] })
+        r = await getCatalogue()
+        expect(r.success && r.data[0].items[0].rec.reasons).not.toContain('You stopped this one before.')
+    })
+    it('leaves out an enrolment whose program is missing, and says so', async () => {
+        const spy = vi.spyOn(console, 'error').mockImplementation(() => {})
+        setup({ profiles: [profile], program_enrolments: [enrolment({ id: 'e9', program_key: 'gone', status: 'stopped' })] })
+        const r = await getCatalogue()
+        expect(r.success).toBe(true)
+        expect(spy).toHaveBeenCalled()
+    })
+})
+
+describe('getProgramStart', () => {
+    const sq = (name: string, reps: number, kg: number, day: string, id = `${name}${day}`) => ({
+        id, user_id: 'u1', workout_id: 'w', exercise_name: name, set_number: 1, actual_reps: reps, actual_weight_kg: kg, logged_at: `${day}T10:00:00Z`,
+    })
+    it('guesses each lift from the last 28 days, using the saved step', async () => {
+        setup({
+            train_settings: [{ user_id: 'u1', days_per_week: 4, levels: {}, weight_step_kg: 5 }],
+            exercise_sets: [
+                sq('Back Squat', 8, 90, '2026-12-01'),
+                sq('Back Squat (FSL)', 5, 200, '2026-12-01'),
+                sq('Bench Press', 5, 80, '2026-10-01'),
+                { ...sq('Back Squat', 5, 300, '2026-12-01', 'other'), user_id: 'someone-else' },
+            ],
+        })
+        const r = await getProgramStart('madcow-5x5', TODAY)
+        expect(r.success).toBe(true)
+        if (!r.success) return
+        expect(r.data.def.key).toBe('madcow-5x5')
+        expect(r.data.bests.squat).toEqual({ weight: 95, older: null })
+        expect(r.data.bests.bench).toEqual({ weight: null, older: { weight: 80, date: '2026-10-01' } })
+        expect(r.data.bests.deadlift).toEqual({ weight: null, older: null })
+        expect(r.data.replaces).toBeNull()
+        expect(r.data.oldBlock).toBeNull()
+    })
+    it('names the program it would replace, preferring the active one', async () => {
+        setup({ program_enrolments: [enrolment({ id: 'p', status: 'paused' }), enrolment({ id: 'a' })] })
+        const r = await getProgramStart('madcow-5x5', TODAY)
+        expect(r.success && r.data.replaces).toEqual({ enrolmentId: 'a', name: madcow.name })
+    })
+    it('reports the active block and how many sessions closing it marks missed', async () => {
+        setup({
+            mesocycles: [{ id: 'm1', user_id: 'u1', name: 'Block 3', is_active: true }, { id: 'm0', user_id: 'u1', name: 'Old', is_active: false }],
+            session_inventory: [
+                { id: 'i1', user_id: 'u1', mesocycle_id: 'm1', status: 'pending' },
+                { id: 'i2', user_id: 'u1', mesocycle_id: 'm1', status: 'pending' },
+                { id: 'i3', user_id: 'u1', mesocycle_id: 'm1', status: 'completed' },
+                { id: 'i4', user_id: 'u1', mesocycle_id: 'm0', status: 'pending' },
+            ],
+        })
+        const r = await getProgramStart('pete-plan', TODAY)
+        expect(r.success && r.data.oldBlock).toEqual({ id: 'm1', name: 'Block 3', unlogged: 2 })
+    })
+    it('an unknown program is not found', async () => {
+        setup()
+        expect(await getProgramStart('nope', TODAY)).toEqual({ success: false, error: 'That program was not found.' })
+    })
+})
+
+describe('enrol', () => {
+    const input = (over: Record<string, unknown> = {}) => ({
+        programKey: 'madcow-5x5', inputs: { bests, rowed: [] }, startedOn: TODAY, replaceEnrolmentId: null, closeBlockId: null, ...over,
+    })
+    it('calls train_enrol with the state from start(), ignoring any state the client sends', async () => {
+        setup()
+        const r = await enrol({ ...input(), state: { cursor: 99 } } as never)
+        expect(r).toEqual({ success: true, data: { enrolmentId: 'en-1', blockError: null } })
+        expect(fake.rpcCalls).toHaveLength(1)
+        expect(fake.rpcCalls[0].name).toBe('train_enrol')
+        expect(fake.rpcCalls[0].args).toEqual({
+            p_program_key: 'madcow-5x5', p_program_version: madcow.version, p_domain: 'strength',
+            p_inputs: { bests, rowed: [] }, p_state: madcowState(), p_started_on: TODAY, p_replace: undefined,
+        })
+        expect(revalidatePath).toHaveBeenCalledWith('/train')
+        expect(revalidatePath).not.toHaveBeenCalledWith('/dashboard')
+    })
+    it('saves only the inputs the program uses', async () => {
+        setup()
+        await enrol(input({ inputs: { bests: { ...bests, curl: 40 }, rowed: [{ meters: 5000, seconds: 1200 }] } }))
+        expect(fake.rpcCalls[0].args.p_inputs).toEqual({ bests, rowed: [] })
+    })
+    it('a rower enrolment saves its rowed pieces', async () => {
+        setup()
+        const r = await enrol({ ...input({ programKey: 'pete-plan', inputs: peteInputs }) })
+        expect(r.success).toBe(true)
+        expect(fake.rpcCalls[0].args.p_inputs).toEqual(peteInputs)
+        expect(fake.rpcCalls[0].args.p_state).toEqual(peteState())
+    })
+    it('refuses an unknown program, a bad date, and bad inputs before any call', async () => {
+        setup()
+        expect(await enrol(input({ programKey: 'nope' }))).toEqual({ success: false, error: 'That program was not found.' })
+        expect(await enrol(input({ startedOn: '2026-02-30' }))).toEqual({ success: false, error: 'Invalid start date' })
+        expect(await enrol(input({ inputs: { bests: { ...bests, squat: 5 }, rowed: [] } }))).toEqual({
+            success: false, error: 'Enter the most you can lift for 5 reps on Back Squat, between 20 and 500 kg.',
+        })
+        expect(fake.rpcCalls).toEqual([])
+    })
+    it('refuses when a program is active in the domain and no replacement was named', async () => {
+        setup({ program_enrolments: [enrolment({ id: 'old', program_key: 'other', status: 'active' })] })
+        const r = await enrol(input())
+        expect(r).toEqual({ success: false, error: 'You already have an active program for this. Reload and try again.' })
+        expect(fake.rpcCalls).toEqual([])
+    })
+    it('replaces the named program in the same call', async () => {
+        setup({ program_enrolments: [enrolment({ id: 'old' })] })
+        const r = await enrol(input({ replaceEnrolmentId: 'old' }))
+        expect(r.success).toBe(true)
+        expect(fake.rpcCalls[0].args.p_replace).toBe('old')
+        expect(row('old').status).toBe('stopped')
+    })
+    it('shows the plain text when the database refuses the replacement', async () => {
+        setup({ program_enrolments: [enrolment({ id: 'old' })], program_sessions: [{ ...openSession, enrolment_id: 'old' }] })
+        const r = await enrol(input({ replaceEnrolmentId: 'old' }))
+        expect(r).toEqual({ success: false, error: 'Finish or discard your open session first.' })
+        expect(row('old').status).toBe('active')
+        expect(closeMesocycle).not.toHaveBeenCalled()
+    })
+    it('closes the old block after enrolling, and revalidates the dashboard', async () => {
+        setup()
+        const order: string[] = []
+        closeMesocycle.mockImplementation(async () => {
+            order.push(`close after ${fake.rpcCalls.length} rpc`)
+            return { success: true, data: { retrospectiveMesocycleId: 'm1' } }
+        })
+        const r = await enrol(input({ closeBlockId: 'm1' }))
+        expect(r).toEqual({ success: true, data: { enrolmentId: 'en-1', blockError: null } })
+        expect(closeMesocycle).toHaveBeenCalledWith('m1')
+        expect(order).toEqual(['close after 1 rpc'])
+        expect(revalidatePath).toHaveBeenCalledWith('/dashboard')
+    })
+    it('if closing the block fails the enrolment stands and blockError says why', async () => {
+        setup()
+        closeMesocycle.mockResolvedValue({ success: false, error: 'Block not found' })
+        const r = await enrol(input({ closeBlockId: 'm1' }))
+        expect(r).toEqual({ success: true, data: { enrolmentId: 'en-1', blockError: 'Block not found' } })
+        expect(fake.rows('program_enrolments')).toHaveLength(1)
+        expect(revalidatePath).toHaveBeenCalledWith('/train')
+        expect(revalidatePath).not.toHaveBeenCalledWith('/dashboard')
+    })
+    it('does not close the block when enrolling fails', async () => {
+        setup({ program_enrolments: [enrolment({ id: 'old' })] })
+        await enrol(input({ closeBlockId: 'm1' }))
+        expect(closeMesocycle).not.toHaveBeenCalled()
+    })
+})
+
+describe('setEnrolmentStatus', () => {
+    it('pauses: one filtered update that bumps the revision', async () => {
+        setup({ program_enrolments: [enrolment()] })
+        expect(await setEnrolmentStatus('e1', 'paused')).toEqual({ success: true, data: null })
+        expect(row('e1')).toMatchObject({ status: 'paused', revision: 4, ended_at: null })
+        expect(fake.writes.filter(w => w.op === 'update')).toEqual([
+            { table: 'program_enrolments', op: 'update', payload: { status: 'paused', revision: 4 } },
+        ])
+        expect(revalidatePath).toHaveBeenCalledWith('/train')
+    })
+    it('stops: sets ended_at', async () => {
+        setup({ program_enrolments: [enrolment()] })
+        await setEnrolmentStatus('e1', 'stopped')
+        expect(row('e1')).toMatchObject({ status: 'stopped', revision: 4 })
+        expect(typeof row('e1').ended_at).toBe('string')
+    })
+    it('refuses pause and stop while a session is open, and writes nothing', async () => {
+        setup({ program_enrolments: [enrolment()], program_sessions: [openSession] })
+        for (const s of ['paused', 'stopped'] as const) {
+            expect(await setEnrolmentStatus('e1', s)).toEqual({ success: false, error: 'Finish or discard your open session first.' })
+        }
+        expect(fake.writes).toEqual([])
+    })
+    it('a finished session does not block', async () => {
+        setup({ program_enrolments: [enrolment()], program_sessions: [{ ...openSession, finished_at: '2026-12-10T10:00:00Z' }] })
+        expect((await setEnrolmentStatus('e1', 'paused')).success).toBe(true)
+    })
+    it('resumes a paused program', async () => {
+        setup({ program_enrolments: [enrolment({ status: 'paused' })] })
+        expect((await setEnrolmentStatus('e1', 'active')).success).toBe(true)
+        expect(row('e1')).toMatchObject({ status: 'active', revision: 4 })
+    })
+    it('refuses to resume when another program in the domain is active', async () => {
+        setup({ program_enrolments: [enrolment({ status: 'paused' }), enrolment({ id: 'e2', program_key: 'other' })] })
+        expect(await setEnrolmentStatus('e1', 'active')).toEqual({ success: false, error: 'Pause or stop your other program first.' })
+        expect(row('e1').status).toBe('paused')
+    })
+    it('maps the database unique violation on resume to the same sentence', async () => {
+        setup({ program_enrolments: [enrolment({ status: 'paused' })] })
+        fake.failNext('program_enrolments', 'update', { message: 'duplicate key value', code: '23505' })
+        expect(await setEnrolmentStatus('e1', 'active')).toEqual({ success: false, error: 'Pause or stop your other program first.' })
+    })
+    it('a stopped program cannot be resumed or changed', async () => {
+        setup({ program_enrolments: [enrolment({ status: 'stopped', ended_at: 'x' })] })
+        for (const s of ['active', 'paused', 'stopped'] as const) {
+            expect(await setEnrolmentStatus('e1', s)).toEqual({ success: false, error: 'That program has ended. Start it again from the catalogue.' })
+        }
+        expect(fake.writes).toEqual([])
+    })
+    it('only touches the signed-in user\'s enrolment', async () => {
+        setup({ program_enrolments: [enrolment({ user_id: 'someone-else' })] })
+        expect(await setEnrolmentStatus('e1', 'paused')).toEqual({ success: false, error: 'That program was not found.' })
+    })
+    it('refuses when the row changed after it was read (revision first, open-session check second, update third)', async () => {
+        const order: string[] = []
+        setup({ program_enrolments: [enrolment()] }, table => {
+            order.push(table)
+            if (table === 'program_sessions') row('e1').revision = 4 // another screen saved in between
+        })
+        expect(await setEnrolmentStatus('e1', 'paused')).toEqual({
+            success: false, error: 'Your program changed on another screen. Reload and try again.',
+        })
+        expect(row('e1')).toMatchObject({ status: 'active', revision: 4 })
+        expect(order.slice(0, 3)).toEqual(['program_enrolments', 'program_sessions', 'program_enrolments'])
+        expect(revalidatePath).not.toHaveBeenCalled()
+    })
+})
+
+describe('restartEnrolment', () => {
+    it('replaces the old enrolment in one train_enrol call, at 0.9 of next weights', async () => {
+        const state = madcowState()
+        setup({ program_enrolments: [enrolment({ state })] })
+        const r = await restartEnrolment('e1', TODAY)
+        expect(r).toEqual({ success: true, data: { enrolmentId: 'en-2' } })
+        const expectedInputs = restartInputs(madcow, state, 0.9)
+        expect(fake.rpcCalls).toHaveLength(1)
+        expect(fake.rpcCalls[0].args).toEqual({
+            p_program_key: 'madcow-5x5', p_program_version: madcow.version, p_domain: 'strength',
+            p_inputs: expectedInputs, p_state: start(madcow, expectedInputs), p_started_on: TODAY, p_replace: 'e1',
+        })
+        expect(row('e1').status).toBe('stopped')
+        expect(row('en-2')).toMatchObject({ status: 'active', inputs: expectedInputs })
+    })
+    it('works on a paused program', async () => {
+        setup({ program_enrolments: [enrolment({ status: 'paused' })] })
+        expect((await restartEnrolment('e1', TODAY)).success).toBe(true)
+    })
+    it('is refused while a session is open, with no call', async () => {
+        setup({ program_enrolments: [enrolment()], program_sessions: [openSession] })
+        expect(await restartEnrolment('e1', TODAY)).toEqual({ success: false, error: 'Finish or discard your open session first.' })
+        expect(fake.rpcCalls).toEqual([])
+    })
+    it('is refused for a stopped program and a bad date', async () => {
+        setup({ program_enrolments: [enrolment({ status: 'stopped' })] })
+        expect(await restartEnrolment('e1', TODAY)).toEqual({ success: false, error: 'That program has ended. Start it again from the catalogue.' })
+        setup({ program_enrolments: [enrolment()] })
+        expect(await restartEnrolment('e1', 'yesterday')).toEqual({ success: false, error: 'Invalid start date' })
+        expect(fake.rpcCalls).toEqual([])
+    })
+})
+
+describe('acceptDrop', () => {
+    const missed = () => {
+        const s = madcowState()
+        s.lifts.squat.misses = 3
+        return s
+    }
+    it('drops the lift, saving the new state and bumping the revision', async () => {
+        const s = missed()
+        setup({ program_enrolments: [enrolment({ state: s })] })
+        expect(await acceptDrop('e1', 'squat')).toEqual({ success: true, data: null })
+        const saved = row('e1')
+        expect(saved.revision).toBe(4)
+        expect(saved.state.lifts.squat).toMatchObject({ misses: 0, current: saved.state.lifts.squat.next })
+        expect(saved.state.lifts.squat.next).toBeCloseTo(s.lifts.squat.next * 0.8, 5)
+        expect(saved.state.lifts.bench).toEqual(s.lifts.bench)
+        expect(revalidatePath).toHaveBeenCalledWith('/train')
+    })
+    it('refuses a lift with no drop on offer', async () => {
+        setup({ program_enrolments: [enrolment()] })
+        const r = await acceptDrop('e1', 'squat')
+        expect(r.success).toBe(false)
+        expect(fake.writes).toEqual([])
+    })
+    it('refuses while a session is open', async () => {
+        setup({ program_enrolments: [enrolment({ state: missed() })], program_sessions: [openSession] })
+        expect(await acceptDrop('e1', 'squat')).toEqual({ success: false, error: 'Finish or discard your open session first.' })
+        expect(fake.writes).toEqual([])
+    })
+    it('refuses when the row changed after it was read', async () => {
+        const order: string[] = []
+        setup({ program_enrolments: [enrolment({ state: missed() })] }, table => {
+            order.push(table)
+            if (table === 'program_sessions') row('e1').revision = 4
+        })
+        expect(await acceptDrop('e1', 'squat')).toEqual({
+            success: false, error: 'Your program changed on another screen. Reload and try again.',
+        })
+        expect(row('e1').state.lifts.squat.misses).toBe(3)
+        expect(order.slice(0, 3)).toEqual(['program_enrolments', 'program_sessions', 'program_enrolments'])
+    })
+    it('refuses an ended program', async () => {
+        setup({ program_enrolments: [enrolment({ state: missed(), status: 'stopped' })] })
+        expect((await acceptDrop('e1', 'squat')).success).toBe(false)
+        expect(fake.writes).toEqual([])
+    })
+})
