@@ -62,6 +62,8 @@ export type TrainHome = {
     days: Record<Domain, number[]>
     /** Every session finished from Monday to Sunday of this week, of any program. */
     doneThisWeek: { date: string; domain: Domain }[]
+    /** False when the days or this week's sessions could not be read. Both are then empty. */
+    daysKnown: boolean
 }
 export type TrainSessionView = {
     workout: WorkoutWithSets
@@ -82,8 +84,8 @@ export type EnrolmentPage = {
     status: string
     history: { workoutId: string; date: string; name: string; variant: string; reasons: string[] }[]
     bests: { label: string; value: string; date: string }[]
-    /** The weekdays picked for its kind of training. */
-    days: number[]
+    /** The weekdays picked for its kind of training. Null when they could not be read. */
+    days: number[] | null
 }
 
 const within = (n: number, min: number, max: number) => Number.isFinite(n) && n >= min && n <= max

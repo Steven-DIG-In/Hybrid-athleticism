@@ -33,7 +33,7 @@ function Numbers({ title, rows }: { title: string; rows: { label: string; value:
     )
 }
 
-/** One program he is on, or was: numbers, bests, past sessions, its days, and pausing or stopping it. */
+/** One program he is on, or was: numbers, bests, its days, past sessions, and pausing or stopping it. */
 export function EnrolmentScreen({ enrolmentId }: { enrolmentId: string }) {
     const load = useCallback(async (): Promise<ActionResult<{ page: EnrolmentPage; today: string }>> => {
         const result = await getEnrolmentPage(enrolmentId)
@@ -65,6 +65,8 @@ export function EnrolmentScreen({ enrolmentId }: { enrolmentId: string }) {
                             <Numbers title="Bests in this program" rows={bests.map(b => ({ ...b, date: dayLabel(b.date, today) }))} />
                         )}
 
+                        {isLive(status) && page.days && <EnrolmentDays def={def} initial={page.days} />}
+
                         <section className="space-y-2">
                             <h2 className={HEADING}>Past sessions</h2>
                             {history.length === 0 && <p className="text-sm font-inter text-neutral-300">No sessions yet.</p>}
@@ -87,7 +89,6 @@ export function EnrolmentScreen({ enrolmentId }: { enrolmentId: string }) {
                             </ul>
                         </section>
 
-                        {isLive(status) && <EnrolmentDays def={def} initial={page.days} />}
                         <EnrolmentActions enrolmentId={enrolmentId} def={def} status={status} onChanged={refresh} />
                     </div>
                 )

@@ -127,24 +127,26 @@ export function TrainHome() {
                                     </section>
                                 )}
                             </>
-                        ) : home.programs.length > 0 && (
+                        ) : (
                             <>
                                 {home.programs.map(p => card(p))}
-                                <div className="text-sm font-inter text-neutral-300">
-                                    <p>Want to see your week? Pick days for each program.</p>
-                                    <ul className="flex flex-wrap gap-x-4">
-                                        {home.programs.map(p => (
-                                            <li key={p.enrolmentId}>
-                                                <Link
-                                                    href={`/train/programs/${p.enrolmentId}${DAYS_HASH}`}
-                                                    className="inline-flex items-center min-h-11 text-cyan-400 underline underline-offset-4"
-                                                >
-                                                    {p.name}
-                                                </Link>
-                                            </li>
-                                        ))}
-                                    </ul>
-                                </div>
+                                {groups.offerDays && (
+                                    <div className="text-sm font-inter text-neutral-300">
+                                        <p>Want to see your week? Pick days for each program.</p>
+                                        <ul className="flex flex-wrap gap-x-4">
+                                            {home.programs.map(p => (
+                                                <li key={p.enrolmentId}>
+                                                    <Link
+                                                        href={`/train/programs/${p.enrolmentId}${DAYS_HASH}`}
+                                                        className="inline-flex items-center min-h-11 text-cyan-400 underline underline-offset-4"
+                                                    >
+                                                        {p.name}
+                                                    </Link>
+                                                </li>
+                                            ))}
+                                        </ul>
+                                    </div>
+                                )}
                             </>
                         )}
 

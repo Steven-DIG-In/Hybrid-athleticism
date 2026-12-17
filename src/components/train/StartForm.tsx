@@ -30,6 +30,7 @@ import {
     MAY_HAVE_STARTED,
     type StartFields,
 } from "./start-form.state"
+import { changedDays } from "./train-days.state"
 import { useMounted } from "./use-action"
 
 const LABEL = "block text-sm font-inter text-neutral-200"
@@ -42,7 +43,7 @@ export function StartForm({ start }: { start: ProgramStart }) {
     const [fields, setFields] = useState<StartFields>(() => initialFields(def, bests))
     // Closing a block cannot be undone here, so after his first program he has to choose it.
     const [closeBlock, setCloseBlock] = useState(firstProgram)
-    const [days, setDays] = useState(start.days)
+    const [days, setDays] = useState(start.days ?? [])
     const [tried, setTried] = useState(false)
     const [saving, setSaving] = useState(false)
     const [error, setError] = useState<string | null>(null)
@@ -84,7 +85,7 @@ export function StartForm({ start }: { start: ProgramStart }) {
                 startedOn: localDateString(),
                 replaceEnrolmentId: replaces?.enrolmentId ?? null,
                 closeBlockId: oldBlock && closeBlock ? oldBlock.id : null,
-                days,
+                days: changedDays(days, start.days),
             })
         )
         const outcome = startOutcome(result, mounted.current)
@@ -218,7 +219,7 @@ export function StartForm({ start }: { start: ProgramStart }) {
                 </section>
             )}
 
-            <DaysPicker def={def} days={days} onChange={setDays} />
+            {start.days && <DaysPicker def={def} days={days} onChange={setDays} />}
 
             {tried && read.formError && <p role="alert" className={ERROR}>{read.formError}</p>}
             {error && (

@@ -16,7 +16,7 @@ export function EnrolmentDays({ def, initial }: { def: ProgramDefinition; initia
     const [saved, setSaved] = useState(initial)
     const [days, setDays] = useState(initial)
     const [justSaved, setJustSaved] = useState(false)
-    const { run, busy, error } = useAction()
+    const { run, busy, error, setError } = useAction()
     const section = useRef<HTMLDivElement>(null)
 
     // The page has loaded by now, which is too late for the browser to find the place in the link.
@@ -25,6 +25,7 @@ export function EnrolmentDays({ def, initial }: { def: ProgramDefinition; initia
     }, [])
 
     const pick = (next: number[]) => {
+        setError(null)
         setJustSaved(false)
         setDays(next)
     }

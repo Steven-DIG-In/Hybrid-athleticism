@@ -56,12 +56,28 @@ export async function loadSettings(ctx: Ctx): Promise<{ settings: TrainSettings;
     return { settings: defaultSettings(profile?.available_days ?? null), saved: false }
 }
 
+/**
+ * For what training does not need, such as the days: a read that fails is logged and gives null,
+ * so that it never keeps him from his session.
+ */
+export async function readOrNull<T>(what: string, read: Promise<T>): Promise<T | null> {
+    try {
+        return await read
+    } catch (e) {
+        console.error(`Train: could not read ${what}, carrying on without:`, e)
+        return null
+    }
+}
+
+/** One list of weekdays for each kind of training there is. */
+export const daysBy = (pick: (domain: Domain) => number[]): Record<Domain, number[]> =>
+    Object.fromEntries(DOMAINS.map(d => [d, pick(d)])) as Record<Domain, number[]>
+
 /** The weekdays picked for each kind of training. None picked is an empty list. */
 export async function loadTrainDays(ctx: Ctx): Promise<Record<Domain, number[]>> {
     const { data, error } = await ctx.supabase.from('train_days').select('domain, days').eq('user_id', ctx.userId)
     if (error) throw new Error(error.message)
-    const daysOf = (domain: Domain) => cleanDays(data?.find(r => r.domain === domain)?.days) ?? []
-    return Object.fromEntries(DOMAINS.map(d => [d, daysOf(d)])) as Record<Domain, number[]>
+    return daysBy(domain => cleanDays(data?.find(r => r.domain === domain)?.days) ?? [])
 }
 
 /** Takes days that went through cleanDays. Returns the database's error text, or null. */

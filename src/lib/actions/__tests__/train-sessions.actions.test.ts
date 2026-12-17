@@ -1196,11 +1196,11 @@ describe('getTrainHome', () => {
     it('says when settings were never saved', async () => {
         setup({ train_settings: [], program_enrolments: [], profiles: [{ id: 'u1', available_days: 3 }] })
         expect(ok(await getTrainHome(MON))).toEqual({ openWorkoutId: null, openEnrolmentId: null, settingsSaved: false, programs: [], paused: [], past: [],
-            days: { strength: [], rower: [] }, doneThisWeek: [],
+            days: { strength: [], rower: [] }, doneThisWeek: [], daysKnown: true,
         })
     })
 
-    it.each(['program_enrolments', 'workouts', 'train_settings', 'train_days', 'program_sessions'])('a failed read of %s is an error, not an empty page', async table => {
+    it.each(['program_enrolments', 'workouts', 'train_settings'])('a failed read of %s is an error, not an empty page', async table => {
         vi.spyOn(console, 'error').mockImplementation(() => {})
         setup()
         fake.failNext(table, 'select')
@@ -1215,6 +1215,24 @@ describe('getTrainHome', () => {
             ],
         })
         expect(ok(await getTrainHome(MON)).days).toEqual({ strength: [1, 3, 5], rower: [] })
+    })
+
+    it.each([
+        ['the days', 'train_days'], ['the sessions of this week', 'program_sessions'],
+    ])('when %s cannot be read he can still train: no days, and it says they are not known', async (_, table) => {
+        const log = vi.spyOn(console, 'error').mockImplementation(() => {})
+        setup({ train_days: [{ user_id: 'u1', domain: 'strength', days: [1, 3, 5] }] })
+        await finishedA()
+        expect(ok(await getTrainHome(MON))).toMatchObject({
+            daysKnown: true, days: { strength: [1, 3, 5] }, doneThisWeek: [{ date: MON, domain: 'strength' }],
+        })
+        expect(log).not.toHaveBeenCalled()
+
+        fake.failNext(table, 'select')
+        const home = ok(await getTrainHome(MON))
+        expect(home).toMatchObject({ daysKnown: false, days: { strength: [], rower: [] }, doneThisWeek: [] })
+        expect(home.programs.map(p => p.enrolmentId)).toEqual(['e1', 'e2'])
+        expect(log).toHaveBeenCalledTimes(1)
     })
 
     it('lists what was finished from Monday to Sunday of this week, whatever the program', async () => {
@@ -1333,6 +1351,16 @@ describe('getEnrolmentPage', () => {
         setup({ train_days: [{ user_id: 'u1', domain: 'rower', days: [2, 4] }] })
         expect(ok(await getEnrolmentPage('e2')).days).toEqual([2, 4])
         expect(ok(await getEnrolmentPage('e1')).days).toEqual([])
+    })
+
+    it('when the days cannot be read the page still opens, with null and not an empty list', async () => {
+        const log = vi.spyOn(console, 'error').mockImplementation(() => {})
+        setup({ train_days: [{ user_id: 'u1', domain: 'strength', days: [1] }] })
+        fake.failNext('train_days', 'select')
+        const page = ok(await getEnrolmentPage('e1'))
+        expect(page.days).toBeNull()
+        expect(page.def.key).toBe('madcow-5x5')
+        expect(log).toHaveBeenCalledTimes(1)
     })
 
     it('shows at most 50 sessions', async () => {

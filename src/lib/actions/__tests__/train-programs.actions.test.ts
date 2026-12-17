@@ -320,6 +320,15 @@ describe('getProgramStart', () => {
         expect(await days('madcow-5x5')).toEqual([1, 3, 5])
         expect(await days('pete-plan')).toEqual([])
     })
+    it('when the days cannot be read he can still start, with null and not an empty list', async () => {
+        const log = vi.spyOn(console, 'error').mockImplementation(() => {})
+        setup({ train_days: [daysRow('strength', [1, 3, 5])] })
+        fake.failNext('train_days', 'select')
+        const r = await getProgramStart('madcow-5x5', TODAY)
+        expect(r.success && r.data.def.key).toBe('madcow-5x5')
+        expect(r.success && r.data.days).toBeNull()
+        expect(log).toHaveBeenCalledTimes(1)
+    })
     it('an unknown program is not found', async () => {
         setup()
         expect(await getProgramStart('nope', TODAY)).toEqual({ success: false, error: 'That program was not found.' })

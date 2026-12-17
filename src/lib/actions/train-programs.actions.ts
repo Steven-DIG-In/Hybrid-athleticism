@@ -35,6 +35,7 @@ import {
     loadLiveEnrolment,
     loadSettings,
     loadTrainDays,
+    readOrNull,
     runSignedIn,
     withDefinitions,
     writeTrainDays,
@@ -185,8 +186,8 @@ export type ProgramStart = {
     firstProgram: boolean
     /** To preview the first session as the bar will load it. */
     loading: Loading
-    /** The weekdays already picked for this kind of training. */
-    days: number[]
+    /** The weekdays already picked for this kind of training. Null when they could not be read. */
+    days: number[] | null
 }
 
 export async function getProgramStart(key: string, today: string): Promise<ActionResult<ProgramStart>> {
@@ -213,7 +214,7 @@ export async function getProgramStart(key: string, today: string): Promise<Actio
             loadSettings(ctx),
             Promise.all(lifts.map(([, lift]) => loadSets(lift.name, lift.aliases))),
             loadEnrolments(ctx),
-            loadTrainDays(ctx),
+            readOrNull('the days', loadTrainDays(ctx)),
             ctx.supabase
                 .from('mesocycles')
                 .select('id, name')
@@ -251,7 +252,7 @@ export async function getProgramStart(key: string, today: string): Promise<Actio
                 oldBlock,
                 firstProgram: enrolments.length === 0,
                 loading: loadingFrom(settings),
-                days: days[def.domain],
+                days: days && days[def.domain],
             },
         }
     })

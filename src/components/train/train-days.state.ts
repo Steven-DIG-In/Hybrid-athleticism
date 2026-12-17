@@ -12,7 +12,7 @@ export const shortDay = (day: number) => WEEKDAYS[day - 1].slice(0, 3)
 /** The end of a link that should open a program's page at its day picker. */
 export const DAYS_HASH = '#days'
 
-type Home = Pick<TrainHome, 'programs' | 'days' | 'doneThisWeek'>
+type Home = Pick<TrainHome, 'programs' | 'days' | 'doneThisWeek' | 'daysKnown'>
 
 type StripItem = { domain: Domain; text: string; planned: boolean; done: boolean }
 export type StripDay = { label: string; isToday: boolean; items: StripItem[] }
@@ -47,7 +47,8 @@ function nextDay(days: number[], weekday: number): string | null {
 }
 
 type ProgramGroups =
-    | { mode: 'plain' }
+    /** `offerDays`: he has a program and is known to have no days for it, so they are worth suggesting. */
+    | { mode: 'plain'; offerDays: boolean }
     | {
         mode: 'days'
         today: TrainHomeProgram[]
@@ -57,7 +58,9 @@ type ProgramGroups =
     }
 
 export function groupPrograms(home: Home, today: string): ProgramGroups {
-    if (home.programs.every(p => home.days[p.domain].length === 0)) return { mode: 'plain' }
+    if (home.programs.every(p => home.days[p.domain].length === 0)) {
+        return { mode: 'plain', offerDays: home.daysKnown && home.programs.length > 0 }
+    }
 
     const weekday = isoWeekday(today)
     const doneToday = home.doneThisWeek.filter(d => d.date === today).map(d => d.domain)
@@ -81,3 +84,7 @@ export const toggleDay = (days: number[], day: number): number[] =>
 
 /** Both lists sorted, as saved days and toggleDay give them. */
 export const sameDays = (a: number[], b: number[]): boolean => a.length === b.length && a.every((d, i) => d === b[i])
+
+/** What the start form sends: the days he changed, or nothing when he left them or they could not be read. */
+export const changedDays = (picked: number[], saved: number[] | null): number[] | undefined =>
+    saved === null || sameDays(picked, saved) ? undefined : picked

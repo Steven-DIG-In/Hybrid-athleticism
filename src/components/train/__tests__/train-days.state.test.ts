@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { Domain } from '@/lib/train/format'
 import type { TrainHome, TrainHomeProgram } from '@/lib/actions/train-sessions.helpers'
-import { groupPrograms, sameDays, spokenDay, toggleDay, weekStrip } from '../train-days.state'
+import { changedDays, groupPrograms, sameDays, spokenDay, toggleDay, weekStrip } from '../train-days.state'
 
 const MON = '2026-12-14'
 const WED = '2026-12-16'
@@ -12,9 +12,9 @@ const program = (enrolmentId: string, domain: Domain) => ({ enrolmentId, domain,
 const lift = program('madcow', 'strength')
 const row = program('pete', 'rower')
 
-type Home = Pick<TrainHome, 'programs' | 'days' | 'doneThisWeek'>
+type Home = Pick<TrainHome, 'programs' | 'days' | 'doneThisWeek' | 'daysKnown'>
 const home = (over: Partial<Home> = {}): Home => ({
-    programs: [lift, row], days: { strength: [1, 3, 5], rower: [2, 4] }, doneThisWeek: [], ...over,
+    programs: [lift, row], days: { strength: [1, 3, 5], rower: [2, 4] }, doneThisWeek: [], daysKnown: true, ...over,
 })
 const done = (date: string, domain: Domain) => ({ date, domain })
 
@@ -75,9 +75,14 @@ describe('spokenDay', () => {
 
 describe('groupPrograms', () => {
     it('plain when no active program has days', () => {
-        expect(groupPrograms(home({ days: { strength: [], rower: [] } }), WED)).toEqual({ mode: 'plain' })
-        expect(groupPrograms(home({ programs: [] }), WED)).toEqual({ mode: 'plain' })
-        expect(groupPrograms(home({ programs: [row], days: { strength: [1], rower: [] } }), WED)).toEqual({ mode: 'plain' })
+        const plain = { mode: 'plain', offerDays: true }
+        expect(groupPrograms(home({ days: { strength: [], rower: [] } }), WED)).toEqual(plain)
+        expect(groupPrograms(home({ programs: [row], days: { strength: [1], rower: [] } }), WED)).toEqual(plain)
+    })
+    it('offers to pick days only when there is a program, and only when it is known that he has none', () => {
+        const none = { strength: [], rower: [] }
+        expect(groupPrograms(home({ programs: [] }), WED)).toEqual({ mode: 'plain', offerDays: false })
+        expect(groupPrograms(home({ days: none, daysKnown: false }), WED)).toEqual({ mode: 'plain', offerDays: false })
     })
     it('today\'s program, and the other with its next day', () => {
         expect(groupPrograms(home(), WED)).toEqual({
@@ -128,6 +133,16 @@ describe('the picker', () => {
         expect(toggleDay([1, 5], 3)).toEqual([1, 3, 5])
         expect(toggleDay([1, 3, 5], 3)).toEqual([1, 5])
         expect(toggleDay([], 7)).toEqual([7])
+    })
+    it('the start form sends days only when he changed them', () => {
+        expect(changedDays([1, 3], [1, 3])).toBeUndefined()
+        expect(changedDays([], [])).toBeUndefined()
+        expect(changedDays([1], [1, 3])).toEqual([1])
+        expect(changedDays([], [1, 3])).toEqual([])
+    })
+    it('days that could not be read are never sent', () => {
+        expect(changedDays([], null)).toBeUndefined()
+        expect(changedDays([1], null)).toBeUndefined()
     })
     it('knows whether anything changed', () => {
         expect(sameDays([1, 3], [1, 3])).toBe(true)

@@ -26,10 +26,12 @@ import { computeBlankCompletion } from './blank-session.helpers'
 import { isWeightPR } from './pr-detection.helpers'
 import {
     UNIQUE_VIOLATION,
+    daysBy,
     loadEnrolment,
     loadEnrolments,
     loadSettings,
     loadTrainDays,
+    readOrNull,
     runSignedIn,
     withDefinitions,
 } from './train-db.helpers'
@@ -74,8 +76,8 @@ export async function getTrainHome(today: string): Promise<ActionResult<TrainHom
             loadSettings(ctx),
             loadEnrolments(ctx),
             loadOpenSession(ctx),
-            loadTrainDays(ctx),
-            loadDoneThisWeek(ctx, today),
+            readOrNull('the days', loadTrainDays(ctx)),
+            readOrNull('the sessions of this week', loadDoneThisWeek(ctx, today)),
         ])
         const loading = loadingFrom(settings)
         const withStatus = (status: string) => {
@@ -118,8 +120,10 @@ export async function getTrainHome(today: string): Promise<ActionResult<TrainHom
             startedOn: row.started_on,
             endedOn: row.ended_at?.slice(0, 10) ?? null,
         }))
+        // Half of it would mislead: a session he has done would show as still to do.
+        const week = days && finished ? { days, finished } : null
         // The kind of training comes from the programs already read, so this needs no further read.
-        const doneThisWeek = finished.flatMap(({ date, enrolmentId }) => {
+        const doneThisWeek = (week?.finished ?? []).flatMap(({ date, enrolmentId }) => {
             const domain = domainSchema.safeParse(rows.find(r => r.id === enrolmentId)?.domain)
             return domain.success ? [{ date, domain: domain.data }] : []
         })
@@ -132,8 +136,9 @@ export async function getTrainHome(today: string): Promise<ActionResult<TrainHom
                 programs,
                 paused,
                 past,
-                days,
+                days: week?.days ?? daysBy(() => []),
                 doneThisWeek,
+                daysKnown: week !== null,
             },
         }
     })
@@ -443,7 +448,7 @@ export async function getEnrolmentPage(id: string): Promise<ActionResult<Enrolme
                 .limit(HISTORY_LIMIT),
             def.domain === 'rower' ? rowBests(ctx, id, def) : liftBests(ctx, id, def),
             loadSettings(ctx),
-            loadTrainDays(ctx),
+            readOrNull('the days', loadTrainDays(ctx)),
         ])
         if (sessions.error) throw new Error(sessions.error.message)
 
@@ -462,7 +467,7 @@ export async function getEnrolmentPage(id: string): Promise<ActionResult<Enrolme
                     reasons: asReasons(s.reasons),
                 })),
                 bests,
-                days: days[def.domain],
+                days: days && days[def.domain],
             },
         }
     })
