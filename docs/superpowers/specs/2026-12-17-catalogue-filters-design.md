@@ -39,11 +39,18 @@ At the top of the catalogue, filled in from his settings. Changing one here does
 | Filter | Choices | How a program matches |
 |---|---|---|
 | Kind | Strength, Rower, Kettlebell | Any of the ticked ones |
+| Goal | Strength, Muscle, Fitness, Endurance | It shares at least one ticked goal (Steven, 2026-12-19: in step 1) |
 | Experience | Beginner, Intermediate, Advanced | The program covers that level; it can cover two |
-| Time per session | 30, 45, 60 minutes, any | Its longest core session fits |
-| Days a week | 2 to 7 | Its fewest days fit |
-| Equipment | On: only what I have kit for | All required kit is there; optional kit never counts. Comes with the equipment stage (step 2), not step 1 |
+| Time per session | A range: from (any, 30, 45, 60) to (30, 45, 60, 90, any) minutes | Its time range overlaps yours (Steven, 2026-12-19, replacing "its longest core session fits") |
+| Days a week | 1 to 7 | Its fewest days fit |
+| Equipment | On: only what I have kit for | Step 2, the equipment stage |
 
+- A program whose sessions can run past the top of his range still matches, and says so: "Some sessions run to 70
+  minutes, past your 60." Each program page has **Short on time**: how to shorten its sessions and what to keep, from
+  the source where it says, marked as ours where it does not. The Rough day button stays as it is.
+- Rowing targets (2k, 5k) join the goals when the Concept2 plans arrive (step 4).
+- Why the changes: `docs/superpowers/research/2026-12-19-catalogue-filters-personas.md`. No source states session
+  minutes, so a cut on the longest session rested on our own estimates and left two of six personas with nothing.
 - Programs that do not match are never silently hidden. They sit in a folded list, "Not a match (3)", each with its
   reason: "Sessions run to 70 minutes, and you picked 60."
 - Each card shows level, days, minutes and length. A fact the source does not state is marked "our estimate".
