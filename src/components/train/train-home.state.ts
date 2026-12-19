@@ -2,7 +2,7 @@ import type { EnrolmentPage, TrainHome, TrainHomeProgram } from '@/lib/actions/t
 import { daysBetween } from '@/lib/train/dates'
 import type { Domain, Prescription, ProgramDefinition, ProgramState } from '@/lib/train/format'
 import { roundToLoadable } from '@/lib/train/loading'
-import { metres, num } from '@/lib/train/numbers'
+import { clock, metres, num } from '@/lib/train/numbers'
 import { currentWeek, nextSessionKey, usesCardioSlots } from '@/lib/train/runner'
 import { formatPace } from '@/lib/train/runner-rower'
 import { applyTimeOff } from '@/lib/train/time-off'
@@ -89,10 +89,11 @@ export function currentNumbers(
 ): { rows: { label: string; value: string }[]; note: string | null } {
     const now = isLive(status) ? applyTimeOff(def, state, today) : { state, reason: null }
     if (usesCardioSlots(def)) {
-        const { lastTest, shapes } = now.state
+        const { lastTest, shapes, targetFiveK } = now.state
         return {
             note: now.reason,
             rows: [
+                ...(targetFiveK ? [{ label: 'Target 5K', value: `${clock(targetFiveK)} (${clock(targetFiveK / 5)} per km)` }] : []),
                 ...(lastTest ? [{ label: `${metres(lastTest.meters)} test`, value: formatPace(lastTest.seconds) }] : []),
                 ...Object.entries(shapes ?? {}).map(([key, m]) => ({
                     label: shapeLabel(key),

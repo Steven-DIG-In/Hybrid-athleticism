@@ -19,6 +19,7 @@ import {
 const madcow = getProgram('madcow-5x5') as ProgramDefinition
 const pete = getProgram('pete-plan', 1) as ProgramDefinition
 const concept2 = getProgram('concept2-2k-12-week') as ProgramDefinition
+const couch = getProgram('nhs-couch-to-5k') as ProgramDefinition
 const squat = madcow.lifts.squat
 const press = madcow.lifts.press
 const TODAY = '2026-12-16'
@@ -274,5 +275,23 @@ describe('a program that ends', () => {
 
     it('Pete Plan still asks for rows', () => {
         expect(validateInputs(pete, { bests: {}, rowed: [] })).toBe('Enter between 1 and 3 recent rows.')
+    })
+})
+
+describe('validateInputs and a target 5K', () => {
+    const SENTENCE = 'Enter a 5K time between 12:00 and 60:00, like 28:00.'
+    const withTarget = (targetFiveK: number | null | undefined) => validateInputs(couch, { bests: {}, rowed: [], targetFiveK })
+    it('accepts none', () => {
+        expect(withTarget(null)).toBeNull()
+        expect(withTarget(undefined)).toBeNull()
+    })
+    it('accepts 12:00 to 60:00 and 28:00', () => {
+        for (const t of [720, 1680, 3600]) expect(withTarget(t)).toBeNull()
+    })
+    it.each([600, 719, 3601, 0, -5, NaN, Infinity])('refuses %s', (t) => {
+        expect(withTarget(t)).toBe(SENTENCE)
+    })
+    it('refuses a non-number', () => {
+        expect(withTarget('1680' as never)).toBe(SENTENCE)
     })
 })

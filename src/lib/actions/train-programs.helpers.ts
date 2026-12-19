@@ -68,6 +68,8 @@ export function bestFiveRep(sets: SetRow[], lift: LiftDef, today: string, step =
 const liftSentence = (name: string) =>
     `Enter the most you can lift for 5 reps on ${name}, between ${BAR_KG} and ${MAX_LIFT_KG} kg.`
 
+export const TARGET_SENTENCE = 'Enter a 5K time between 12:00 and 60:00, like 28:00.'
+
 const ok = (n: unknown): n is number => typeof n === 'number' && Number.isFinite(n)
 
 /** One plain sentence for the first thing wrong with the start inputs, or null. */
@@ -75,6 +77,9 @@ export function validateInputs(def: ProgramDefinition, inputs: StartInputs): str
     for (const [key, lift] of Object.entries(def.lifts)) {
         const v = inputs.bests?.[key]
         if (!ok(v) || v < BAR_KG || v > MAX_LIFT_KG) return liftSentence(lift.name)
+    }
+    if (inputs.targetFiveK != null && !(ok(inputs.targetFiveK) && inputs.targetFiveK >= 720 && inputs.targetFiveK <= 3600)) {
+        return TARGET_SENTENCE
     }
     if (!needsRows(def)) return null
 

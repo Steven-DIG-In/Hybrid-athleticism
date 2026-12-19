@@ -16,11 +16,17 @@ import { NO_CONNECTION } from '@/components/workout/blank-session.state'
 export type StartFields = {
     lifts: Record<string, string>
     rows: { meters: string; time: string }[]
+    /** Only for a program that asks for a target 5K. Blank is none. */
+    targetFiveK?: string
 }
 
 export const MAX_ROWS = 3
 export const liftField = (key: string) => `lift:${key}`
 export const rowField = (index: number, part: 'meters' | 'time') => `row:${index}:${part}`
+export const targetField = 'target-5k'
+export const TARGET_LABEL = 'Target 5K time (optional)'
+export const TARGET_HINT = 'Like 28:00. It shows your 5K race pace on the 400 m repeats.'
+const TARGET_ERROR = 'Enter the time as m:ss, like 28:00.'
 
 /** "62,5" and "62.5" both give 62.5. Blank, words and negatives give null. */
 export function parseDecimal(raw: string): number | null {
@@ -78,7 +84,16 @@ export function buildInputs(fields: StartFields): { inputs: StartInputs } | { er
         if (meters !== null && seconds !== null) rowed.push({ meters, seconds })
     })
 
-    return Object.keys(errors).length > 0 ? { errors } : { inputs: { bests, rowed } }
+    let targetFiveK: number | undefined
+    if (fields.targetFiveK !== undefined && fields.targetFiveK.trim() !== '') {
+        const seconds = parseTime(fields.targetFiveK)
+        if (seconds === null) errors[targetField] = TARGET_ERROR
+        else targetFiveK = seconds
+    }
+
+    return Object.keys(errors).length > 0
+        ? { errors }
+        : { inputs: { bests, rowed, ...(targetFiveK !== undefined ? { targetFiveK } : {}) } }
 }
 
 type StartRead = {
@@ -124,6 +139,11 @@ export function firstWrongFieldId(def: ProgramDefinition, fields: StartFields, r
         if (fails({ meters, seconds: (meters / 500) * 120 })) return id(rowField(i, 'meters'))
         if (fails({ meters, seconds })) return id(rowField(i, 'time'))
     }
+    if (read.inputs.targetFiveK != null) {
+        const others = Object.fromEntries(Object.keys(def.lifts).map((k) => [k, BAR_KG]))
+        const alone = { bests: others, rowed: [GOOD_ROW, GOOD_ROW], targetFiveK: read.inputs.targetFiveK }
+        if (validateInputs(def, alone)) return id(targetField)
+    }
     // Each row is fine by itself: together they lack a long one.
     return id(rowField(0, 'meters'))
 }
@@ -138,7 +158,11 @@ export function initialFields(def: ProgramDefinition, bests: Record<string, Best
     const lifts = Object.fromEntries(
         Object.keys(def.lifts).map((key) => [key, bests[key]?.weight != null ? String(bests[key].weight) : ''])
     )
-    return { lifts, rows: needsRows(def) ? [{ meters: '', time: '' }] : [] }
+    return {
+        lifts,
+        rows: needsRows(def) ? [{ meters: '', time: '' }] : [],
+        ...(def.askTargetFiveK ? { targetFiveK: '' } : {}),
+    }
 }
 
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']

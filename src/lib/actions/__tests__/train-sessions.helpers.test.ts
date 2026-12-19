@@ -289,7 +289,7 @@ describe('rower sessions by time and tests', () => {
         expect(r.result).toEqual({ kind: 'cardio', finished: false, avgPace: 120, seconds: 240, meters: 1000 })
     })
     it('a steady row by time needs its distance when finished', () => {
-        const byTime = { ...steady, items: [{ kind: 'pieces' as const, sport: 'row' as const, pieces: [{ seconds: 1800, restSec: 0 }], targetPace: null, note: '', why: '' }] }
+        const byTime = { ...steady, items: [{ kind: 'pieces' as const, sport: 'row' as const, pieces: [{ seconds: 1800, restSec: 0 }], targetPace: null, racePace: null, note: '', why: '' }] }
         expect(errorOf(byTime, typed({ seconds: 1800 }))).toBe('Enter the distance you rowed.')
         const r = valueOf(byTime, typed({ seconds: 1800, meters: 7000 }))
         expect(r.cardio).toMatchObject({ cardio_type: 'STEADY', distance_km: 7 })

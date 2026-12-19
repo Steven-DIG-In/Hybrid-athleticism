@@ -9,6 +9,7 @@ import type { Loading } from '../loading'
 import type { ProgramState, SessionResult } from '../format'
 import { timedRowerProgram as def } from './fixtures/timed-rower-program'
 import { runWalkProgram, WEEK_1_BLOCKS } from './fixtures/run-walk-program'
+import { raceRestProgram } from './fixtures/race-rest-program'
 
 const LOADING: Loading = { step: 2.5, min: 20 }
 const fresh = (): ProgramState => start(def, { bests: {}, rowed: [] })
@@ -358,5 +359,45 @@ describe('repeat this week', () => {
     const bad = { ...rep, weeks: undefined, sessions: sessions.map((s) => ({ ...s, week: undefined })) }
     expect(programSchema.safeParse(bad).success).toBe(false)
     expect(programSchema.safeParse(rep).success).toBe(true)
+  })
+})
+
+describe('recovery by distance and race pace', () => {
+  const LOAD: Loading = { step: 2.5, min: 20 }
+  const rest = raceRestProgram
+  const repsPieces = () => {
+    const slot = rest.sessions[0].slots[0]
+    if (slot.kind !== 'pieces') throw new Error('fixture')
+    return slot.pieces
+  }
+  const first = (st: ProgramState) => prescribe(rest, st, { sessionKey: 'reps', variant: 'full', loading: LOAD }).items[0]
+
+  it('the shape key names the recovery distance', () => {
+    expect(shapeKey(repsPieces())).toBe('m400/rm400')
+    expect(shapeKey([{ meters: 400, restSec: 60 }, { meters: 400, restSec: 0 }])).toBe('m400/r60')
+  })
+  it('race pace is the target 5K over five, in seconds per km', () => {
+    const st = start(rest, { bests: {}, rowed: [], targetFiveK: 1680 })
+    expect(st.targetFiveK).toBe(1680)
+    expect(first(st)).toMatchObject({ kind: 'pieces', sport: 'run', racePace: 336, targetPace: null })
+  })
+  it('without a target there is no race pace, and the state holds none', () => {
+    const st = start(rest, { bests: {}, rowed: [] })
+    expect('targetFiveK' in st).toBe(false)
+    expect(first(st)).toMatchObject({ racePace: null, targetPace: null })
+    expect(first(start(rest, { bests: {}, rowed: [], targetFiveK: null }))).toMatchObject({ racePace: null })
+  })
+  it('a slot without showRacePace shows none even with a target', () => {
+    const st = start(rest, { bests: {}, rowed: [], targetFiveK: 1680 })
+    const easy = prescribe(rest, st, { sessionKey: 'easy', variant: 'full', loading: LOAD }).items[0]
+    expect(easy).toMatchObject({ racePace: null })
+  })
+  it('race pace changes nothing when the session is done', () => {
+    const st = start(rest, { bests: {}, rowed: [], targetFiveK: 1680 })
+    const rx0 = prescribe(rest, st, { sessionKey: 'reps', variant: 'full', loading: LOAD })
+    const out = advance(rest, st, rx0, rowed(100), '2026-12-19')
+    expect(out.state.targetFiveK).toBe(1680)
+    expect(out.state.shapes).toEqual({})
+    expect(out.state.cursor).toBe(1)
   })
 })

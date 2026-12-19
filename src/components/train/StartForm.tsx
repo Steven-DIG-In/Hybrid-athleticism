@@ -25,6 +25,9 @@ import {
     replaceSentence,
     ROWER_EXPLANATION,
     rowField,
+    targetField,
+    TARGET_HINT,
+    TARGET_LABEL,
     startOutcome,
     blockNotClosedSentence,
     closeRetryOutcome,
@@ -198,6 +201,23 @@ export function StartForm({ start }: { start: ProgramStart }) {
                             Add another row
                         </Button>
                     )}
+                </div>
+            )}
+
+            {fields.targetFiveK !== undefined && (
+                <div className="space-y-1.5">
+                    <label htmlFor={targetField} className={LABEL}>{TARGET_LABEL}</label>
+                    <Input
+                        id={targetField}
+                        inputMode="text"
+                        value={fields.targetFiveK}
+                        onChange={e => setFields(f => ({ ...f, targetFiveK: e.target.value }))}
+                        aria-invalid={shown[targetField] ? true : undefined}
+                        aria-describedby={describedBy(targetField, `${targetField}-hint`)}
+                        className="text-base"
+                    />
+                    <p id={`${targetField}-hint`} className={HINT}>{TARGET_HINT}</p>
+                    {shown[targetField] && <p id={`${targetField}-error`} className={ERROR}>{shown[targetField]}</p>}
                 </div>
             )}
 

@@ -19,15 +19,23 @@ type Memory = NonNullable<ProgramState['shapes']>[string]
 export function shapeKey(pieces: Piece[]): string {
   if (pieces.length === 1) return 'single'
   const p = pieces[0]
-  return `${p.meters ? 'm' + p.meters : 't' + p.seconds}/r${p.restSec}`
+  const rest = p.recoveryMeters !== undefined ? `rm${p.recoveryMeters}` : `r${p.restSec}`
+  return `${p.meters ? 'm' + p.meters : 't' + p.seconds}/${rest}`
 }
 
 const paceOf = (t: { meters: number; seconds: number }) => round1((t.seconds / t.meters) * 500)
 
 // Same signature as the other starters; a timed program reads no rows or bests.
-// eslint-disable-next-line @typescript-eslint/no-unused-vars
-export function startCardio(_def: ProgramDefinition, _inputs: StartInputs): ProgramState {
-  return { cursor: 0, lifts: {}, paces: {}, rowed: [], lastSessionOn: null, shapes: {} }
+export function startCardio(_def: ProgramDefinition, inputs: StartInputs): ProgramState {
+  return {
+    cursor: 0,
+    lifts: {},
+    paces: {},
+    rowed: [],
+    lastSessionOn: null,
+    shapes: {},
+    ...(inputs.targetFiveK != null ? { targetFiveK: inputs.targetFiveK } : {}),
+  }
 }
 
 export const RUN_WALK_WHY = 'Run and walk for the times shown. Your watch or a timer keeps the time.'
@@ -43,7 +51,9 @@ function piecesItem(
   slot: Extract<Slot, { kind: 'pieces' }>
 ): PrescribedItem {
   const sport = sportOf(def)
-  const base = { kind: 'pieces' as const, sport, pieces: slot.pieces.map((p) => ({ ...p })), note: slot.note }
+  // Race pace is information: a fifth of his target 5K per km. It is not a target and nothing follows from it.
+  const racePace = slot.showRacePace && state.targetFiveK !== undefined ? round1(state.targetFiveK / 5) : null
+  const base = { kind: 'pieces' as const, sport, pieces: slot.pieces.map((p) => ({ ...p })), racePace, note: slot.note }
   // Running shows no pace target.
   if (sport === 'run') return { ...base, targetPace: null, why: slot.note }
 

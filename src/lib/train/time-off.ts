@@ -60,7 +60,11 @@ export function restartInputs(
   for (const [key, lift] of Object.entries(def.lifts)) {
     bests[key] = round6(state.lifts[key].next * fraction + def.startStepsBelowBest * lift.step)
   }
-  return { bests, rowed: state.rowed.map((p) => ({ ...p })) }
+  return {
+    bests,
+    rowed: state.rowed.map((p) => ({ ...p })),
+    ...(state.targetFiveK !== undefined ? { targetFiveK: state.targetFiveK } : {}),
+  }
 }
 
 export function dropOffers(

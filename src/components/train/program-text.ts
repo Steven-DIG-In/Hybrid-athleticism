@@ -106,16 +106,19 @@ export function describeIntervals(reps: Rep[]): string[] {
  */
 export function describePieces(pieces: Piece[]): string[] {
     const size = (p: Piece) => (p.meters !== undefined ? metres(p.meters) : formatRest(p.seconds ?? 0))
-    const groups: { piece: Piece; restSec: number; count: number }[] = []
+    const groups: { piece: Piece; restSec: number; recoveryMeters: number; count: number }[] = []
     pieces.forEach((piece, i) => {
         const isLast = i === pieces.length - 1
+        const recoveryMeters = isLast ? 0 : piece.recoveryMeters ?? 0
         const prev = groups[groups.length - 1]
-        const same = prev && size(prev.piece) === size(piece) && (isLast || prev.restSec === piece.restSec)
+        const same =
+            prev && size(prev.piece) === size(piece) && (isLast || (prev.restSec === piece.restSec && prev.recoveryMeters === recoveryMeters))
         if (same) prev.count += 1
-        else groups.push({ piece, restSec: isLast ? 0 : piece.restSec, count: 1 })
+        else groups.push({ piece, restSec: isLast ? 0 : piece.restSec, recoveryMeters, count: 1 })
     })
     return groups.map((g) => {
         const text = g.count > 1 ? `${g.count} \u00d7 ${size(g.piece)}` : size(g.piece)
+        if (g.recoveryMeters > 0) return `${text}, ${metres(g.recoveryMeters)} jog or walk to recover`
         return g.restSec > 0 ? `${text}, ${formatRest(g.restSec)} rest` : text
     })
 }
@@ -164,10 +167,10 @@ export function describeRunWalk(blocks: RunWalkBlock[]): string[] {
 /** What a pace memory key stands for: "t240/r120" is 4:00 pieces with 2:00 rest; "single" every steady row. */
 export function shapeLabel(key: string): string {
     if (key === 'single') return 'Steady rows'
-    const m = /^([tm])(\d+)\/r(\d+)$/.exec(key)
+    const m = /^([tm])(\d+)\/(r|rm)(\d+)$/.exec(key)
     if (!m) return key
     const size = m[1] === 't' ? formatRest(Number(m[2])) : metres(Number(m[2]))
-    return `${size} pieces, ${formatRest(Number(m[3]))} rest`
+    return m[3] === 'rm' ? `${size} pieces, ${metres(Number(m[4]))} recovery` : `${size} pieces, ${formatRest(Number(m[4]))} rest`
 }
 
 const LICENCE_LINES: Record<Licence['kind'], string> = {
@@ -278,6 +281,7 @@ export function describePrescribed(item: PrescribedItem): PrescribedText {
                 title: item.pieces.length > 1 ? 'Intervals' : 'Steady',
                 lines: [
                     ...describePieces(item.pieces),
+                    ...(item.racePace != null ? [`Your 5K race pace: ${clock(item.racePace)} per km. Run these faster.`] : []),
                     ...(item.targetPace !== null ? [`Target: ${formatPace(item.targetPace)} per 500 m`] : []),
                     ...(item.note ? [item.note] : []),
                 ],

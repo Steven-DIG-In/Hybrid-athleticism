@@ -206,6 +206,20 @@ describe('a run program never shows lift or rower copy', () => {
     })
 })
 
+describe('a target 5K on the program page', () => {
+    const loading = { step: 2.5, min: 20 }
+    it('shows the time and its pace per km first', () => {
+        const state = { ...start(runWalkProgram, { bests: {}, rowed: [], targetFiveK: 1680 }), lastTest: { meters: 5000, seconds: 1500 } }
+        const { rows } = currentNumbers({ def: runWalkProgram, state, status: 'active', loading }, '2026-12-19')
+        expect(rows[0]).toEqual({ label: 'Target 5K', value: '28:00 (5:36 per km)' })
+        expect(rows).toHaveLength(2)
+    })
+    it('shows nothing without one', () => {
+        const state = start(runWalkProgram, { bests: {}, rowed: [] })
+        expect(currentNumbers({ def: runWalkProgram, state, status: 'active', loading }, '2026-12-19').rows).toEqual([])
+    })
+})
+
 describe('repeatWeekOffer', () => {
     const sessions = [1, 2].flatMap(week =>
         [1, 2, 3].map(n => ({ ...runWalkProgram.sessions[0], key: `w${week}-r${n}`, name: `W${week} R${n}`, week })))

@@ -6,6 +6,8 @@ import { petePlan, petePlanV2 } from '../catalogue/pete-plan'
 import { timedRowerProgram } from './fixtures/timed-rower-program'
 import { kettlebellProgram } from './fixtures/kettlebell-program'
 import { runWalkProgram } from './fixtures/run-walk-program'
+import { raceRestProgram } from './fixtures/race-rest-program'
+import { nhsCouchTo5k } from '../catalogue/nhs-couch-to-5k'
 
 const clone = (): ProgramDefinition => structuredClone(timedRowerProgram)
 const bad = (p: unknown) => expect(programSchema.safeParse(p).success).toBe(false)
@@ -135,5 +137,69 @@ describe('run/walk slots', () => {
     const p = structuredClone(runWalkProgram)
     p.optional[0].slots = [{ kind: 'intervals', reps: [{ meters: 500, restSec: 0 }] }]
     bad(p)
+  })
+})
+
+describe('recovery by distance, race rest and a target 5K', () => {
+  const messages = (p: unknown) => programSchema.safeParse(p).error?.issues.map((i) => i.message) ?? []
+  it('the race-rest fixture parses', () => {
+    expect(programSchema.parse(raceRestProgram)).toEqual(raceRestProgram)
+  })
+  it('a piece with a recovery distance has no rest time', () => {
+    const p = structuredClone(raceRestProgram)
+    const slot = p.sessions[0].slots[0]
+    if (slot.kind !== 'pieces') throw new Error('fixture')
+    slot.pieces[0].restSec = 60
+    bad(p)
+  })
+  it('the last piece has no recovery distance', () => {
+    const p = structuredClone(raceRestProgram)
+    const slot = p.sessions[0].slots[0]
+    if (slot.kind !== 'pieces') throw new Error('fixture')
+    slot.pieces[4].recoveryMeters = 400
+    expect(messages(p).join(' ')).toContain('uneven pieces')
+  })
+  it('pieces must share one recovery distance', () => {
+    const p = structuredClone(raceRestProgram)
+    const slot = p.sessions[0].slots[0]
+    if (slot.kind !== 'pieces') throw new Error('fixture')
+    slot.pieces[1].recoveryMeters = 200
+    bad(p)
+  })
+  it('rejects a zero recovery distance, zero rest days, and a non-literal flag', () => {
+    const a = structuredClone(raceRestProgram)
+    const slot = a.sessions[0].slots[0]
+    if (slot.kind !== 'pieces') throw new Error('fixture')
+    slot.pieces[0].recoveryMeters = 0
+    bad(a)
+    const b = structuredClone(raceRestProgram)
+    b.sessions[2].restDaysBefore = 0
+    bad(b)
+    const c = structuredClone(raceRestProgram) as unknown as { askTargetFiveK: unknown }
+    c.askTargetFiveK = false
+    bad(c)
+  })
+  it('a stored state keeps a target 5K, and rejects a zero one', () => {
+    const base = { cursor: 0, lifts: {}, paces: {}, rowed: [], lastSessionOn: null }
+    expect(programStateSchema.parse({ ...base, targetFiveK: 1680 }).targetFiveK).toBe(1680)
+    expect(programStateSchema.safeParse({ ...base, targetFiveK: 0 }).success).toBe(false)
+  })
+})
+
+describe('a run program holds only pieces, test and run-walk slots', () => {
+  const RULE = 'run programs hold only pieces, test and run-walk slots'
+  it('Couch to 5K and the fixtures still parse', () => {
+    expect(programSchema.safeParse(nhsCouchTo5k).success).toBe(true)
+    expect(programSchema.safeParse(runWalkProgram).success).toBe(true)
+  })
+  it.each([
+    ['intervals', { kind: 'intervals', reps: [{ meters: 500, restSec: 0 }] }],
+    ['distance', { kind: 'distance', minMeters: 5000, maxMeters: null, strokeRate: null, slowerThanIntervals: null, note: '' }],
+    ['ramp', { kind: 'ramp', lift: 'squat', sets: [{ of: 'current', fraction: 1, reps: 5 }] }],
+  ])('rejects a %s slot in a run program', (_name, slot) => {
+    const p = structuredClone(runWalkProgram) as unknown as { sessions: { slots: unknown[] }[] }
+    p.sessions[0].slots = [slot]
+    const issues = programSchema.safeParse(p).error?.issues.map((i) => i.message) ?? []
+    expect(issues).toContain(RULE)
   })
 })

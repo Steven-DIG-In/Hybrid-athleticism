@@ -280,3 +280,13 @@ describe('drop, then heavy day, then a made top set', () => {
     expect(squatItem(nextA).why).toBe('Up 2.5 kg: you got all 5 last time.')
   })
 })
+
+describe('restartInputs and the target 5K', () => {
+  const base = liftState('2026-12-01')
+  it('keeps the target 5K', () => {
+    expect(restartInputs(madcow(), { ...base, targetFiveK: 1680 }, 0.9).targetFiveK).toBe(1680)
+  })
+  it('has none when there was none', () => {
+    expect('targetFiveK' in restartInputs(madcow(), base, 0.9)).toBe(false)
+  })
+})

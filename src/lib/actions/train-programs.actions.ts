@@ -291,6 +291,7 @@ function cleanInputs(def: ProgramDefinition, inputs: StartInputs): StartInputs {
     return {
         bests: Object.fromEntries(Object.keys(def.lifts).map(k => [k, inputs.bests[k]])),
         rowed: needsRows(def) ? inputs.rowed.map(p => ({ meters: p.meters, seconds: p.seconds })) : [],
+        ...(def.askTargetFiveK && inputs.targetFiveK != null ? { targetFiveK: inputs.targetFiveK } : {}),
     }
 }
 

@@ -333,6 +333,17 @@ describe('timed pieces, tests and licences', () => {
         expect(describePieces([{ meters: 5000, restSec: 0 }])).toEqual(['5,000 m'])
         expect(describePieces([{ seconds: 1800, restSec: 0 }])).toEqual(['30:00'])
     })
+    it('describes recovery by distance', () => {
+        const reps = Array.from({ length: 5 }, (_, i) => ({ meters: 400, restSec: 0, ...(i < 4 ? { recoveryMeters: 400 } : {}) }))
+        expect(describePieces(reps)).toEqual(['5 \u00d7 400 m, 400 m jog or walk to recover'])
+        expect(shapeLabel('m400/rm400')).toBe('400 m pieces, 400 m recovery')
+    })
+    it('shows race pace for information only', () => {
+        const reps = [{ meters: 400, restSec: 0 }]
+        expect(describePrescribed(item({ sport: 'run', pieces: reps, racePace: 336 })).lines)
+            .toEqual(['400 m', 'Your 5K race pace: 5:36 per km. Run these faster.'])
+        expect(describePrescribed(item({ sport: 'run', pieces: reps, racePace: null })).lines).toEqual(['400 m'])
+    })
     it('describes prescribed pieces and tests', () => {
         expect(describePrescribed(item({ targetPace: 112.5 }))).toEqual({
             title: 'Intervals', lines: ['4 \u00d7 4:00, 2:00 rest', 'Target: 1:52.5 per 500 m'], why: 'w',

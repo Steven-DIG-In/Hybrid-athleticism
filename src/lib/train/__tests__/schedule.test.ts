@@ -5,6 +5,7 @@ import type { ProgramDefinition } from '../format'
 import { coreDays, planSessions, type PlannedSession, type SessionMove } from '../schedule'
 import { timedRowerProgram as rower } from './fixtures/timed-rower-program'
 import { seeded } from './seeded-random'
+import { raceRestProgram } from './fixtures/race-rest-program'
 
 const madcow = getProgram('madcow-5x5') as ProgramDefinition
 const pete = getProgram('pete-plan', 1) as ProgramDefinition
@@ -407,5 +408,44 @@ describe('Concept2 2k, 12 weeks', () => {
       `${THU} w1-d2`,
       `${SAT} w1-d3`,
     ])
+  })
+})
+
+describe('rest days before a test or race', () => {
+  // Tue, Wed, Thu, Sat, Sun.
+  const days = [2, 3, 4, 6, 7]
+  const race = (lastSessionOn: string | null, over: Partial<Input> = {}) =>
+    plan(raceRestProgram, days, { cursor: 2, state: { cursor: 2, lastSessionOn }, finishedOn: lastSessionOn ? [lastSessionOn] : [], ...over })
+
+  it('last done on Thursday, two rest days make it Sunday, not Saturday', () => {
+    expect(brief(race(THU, { today: SAT }))).toEqual([`${SUN} race`])
+  })
+  it('last done the Tuesday before, it is Saturday', () => {
+    expect(brief(race(TUE, { today: WED }))).toEqual([`${SAT} race`])
+  })
+  it('never done before, there is nothing to rest from', () => {
+    expect(brief(race(null, { today: WED }))).toEqual([`${WED} race`])
+  })
+  it('the slot just inside the rest is skipped and the next day is taken', () => {
+    expect(brief(race(WED, { today: THU }))).toEqual([`${SAT} race`])
+  })
+  it('counts from the session before it in the queue', () => {
+    const sessions = plan(raceRestProgram, days, { cursor: 1, state: { cursor: 1, lastSessionOn: null }, today: TUE, until: SUN2 })
+    expect(brief(sessions)).toEqual([`${TUE} easy`, `${SAT} race`])
+    expect(sessions[1].earliest).toBe(FRI)
+    expect(sessions[0].latest).toBe(WED)
+  })
+  it('a session without the rule is not held back', () => {
+    const sessions = plan(raceRestProgram, days, { cursor: 0, state: { cursor: 0, lastSessionOn: THU }, finishedOn: [THU], today: SAT })
+    expect(brief(sessions)).toEqual([`${SAT} reps`, `${SUN} easy`, `${WED2} race`])
+  })
+  it('old programs plan the same with a last session date as without one', () => {
+    for (const def of [madcow, pete, pete2, getProgram('concept2-2k-12-week') as ProgramDefinition, getProgram('nhs-couch-to-5k') as ProgramDefinition]) {
+      const without = plan(def, [1, 2, 3, 4, 5, 6, 7], { today: MON })
+      const withLast = planSessions({
+        def, state: { cursor: 0, lastSessionOn: MON }, days: [1, 2, 3, 4, 5, 6, 7], moves: [], finishedOn: [], today: MON, until: SUN2,
+      })
+      expect(brief(withLast)).toEqual(brief(without))
+    }
   })
 })

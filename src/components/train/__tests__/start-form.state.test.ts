@@ -20,6 +20,9 @@ import {
     blockNotClosedSentence,
     closeRetryOutcome,
     MAY_HAVE_STARTED,
+    targetField,
+    TARGET_LABEL,
+    TARGET_HINT,
     type StartFields,
 } from '../start-form.state'
 
@@ -299,5 +302,41 @@ describe('closeRetryOutcome', () => {
     it('does nothing once he has left the screen', () => {
         expect(closeRetryOutcome(closed, false)).toEqual({ kind: 'ignore' })
         expect(closeRetryOutcome({ success: false, error: 'x' }, false)).toEqual({ kind: 'ignore' })
+    })
+})
+
+describe('the target 5K field', () => {
+    const run = { ...getProgram('nhs-couch-to-5k')!, askTargetFiveK: true as const }
+    it('is only in the fields of a program that asks', () => {
+        expect(initialFields(run, {})).toEqual({ lifts: {}, rows: [], targetFiveK: '' })
+        expect('targetFiveK' in initialFields(getProgram('nhs-couch-to-5k')!, {})).toBe(false)
+        expect('targetFiveK' in initialFields(getProgram('madcow-5x5')!, {})).toBe(false)
+    })
+    it('names its field', () => {
+        expect(targetField).toBe('target-5k')
+        expect(TARGET_LABEL).toBe('Target 5K time (optional)')
+        expect(TARGET_HINT).toBe('Like 28:00. It shows your 5K race pace on the 400 m repeats.')
+    })
+    it('parses 28:00 as 1680 seconds', () => {
+        const out = buildInputs({ lifts: {}, rows: [], targetFiveK: '28:00' })
+        expect(out).toEqual({ inputs: { bests: {}, rowed: [], targetFiveK: 1680 } })
+    })
+    it('blank is no target', () => {
+        const out = buildInputs({ lifts: {}, rows: [], targetFiveK: '  ' })
+        expect(out).toEqual({ inputs: { bests: {}, rowed: [] } })
+    })
+    it('words are an error on its field', () => {
+        const out = buildInputs({ lifts: {}, rows: [], targetFiveK: 'fast' })
+        expect(out).toEqual({ errors: { 'target-5k': 'Enter the time as m:ss, like 28:00.' } })
+    })
+    it('a time out of range is refused and points at the field', () => {
+        const fields = { lifts: {}, rows: [], targetFiveK: '10:00' }
+        const read = readStartForm(run, fields)
+        expect(read.valid).toBe(false)
+        expect(read.formError).toBe('Enter a 5K time between 12:00 and 60:00, like 28:00.')
+        expect(firstWrongFieldId(run, fields, read)).toBe('target-5k')
+    })
+    it('a good time is valid', () => {
+        expect(readStartForm(run, { lifts: {}, rows: [], targetFiveK: '28:00' }).valid).toBe(true)
     })
 })

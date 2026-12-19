@@ -84,13 +84,34 @@ export function planSessions({ def, state, days, moves, finishedOn, today, until
   // The week of place p is the week of the session before it, as `currentWeek` in the runner has it.
   const weekAt = (p: number) => (p <= 0 ? 1 : def.sessions[Math.min(p, length) - 1].week ?? 1)
   let queued = 0
-  const assigned: { from: string; date: string; sessionKey: string; extra: boolean; isNext: boolean }[] = []
+  // The date of the queued session before, or of the last one done: a session that wants rest days
+  // takes no slot within them. A slot skipped for this is dropped and the session waits for the next.
+  let prevQueued: string | null = state.lastSessionOn ?? null
+  const assigned: {
+    from: string
+    date: string
+    sessionKey: string
+    extra: boolean
+    isNext: boolean
+    /** Queued sessions only: the days of rest wanted before it, and the first date they allow. */
+    rest: number
+    notBefore: string | null
+  }[] = []
   for (const { from, date } of slots) {
     if (core.includes(isoWeekday(from))) {
-      const place = queued++
+      const place = queued
       const p = state.cursor + place
-      if (ended && p >= length) continue
-      assigned.push({ from, date, sessionKey: def.sessions[p % length].key, extra: false, isNext: place === 0 })
+      if (ended && p >= length) {
+        queued++
+        continue
+      }
+      const session = def.sessions[p % length]
+      const rest = session.restDaysBefore ?? 0
+      const notBefore = rest > 0 && prevQueued !== null ? addDays(prevQueued, rest + 1) : null
+      if (notBefore !== null && date < notBefore) continue
+      queued++
+      prevQueued = date
+      assigned.push({ from, date, sessionKey: session.key, extra: false, isNext: place === 0, rest, notBefore })
       continue
     }
     let key = def.extraSession
@@ -101,13 +122,24 @@ export function planSessions({ def, state, days, moves, finishedOn, today, until
       key = def.optional.find((o) => o.week === week)?.key
     }
     if (key === undefined) continue
-    assigned.push({ from, date, sessionKey: key, extra: true, isNext: false })
+    assigned.push({ from, date, sessionKey: key, extra: true, isNext: false, rest: 0, notBefore: null })
   }
-  const planned = assigned.map((slot, i): PlannedSession => ({
-    ...slot,
-    name: findSession(def, slot.sessionKey).session.name,
-    earliest: i === 0 ? firstFree : addDays(assigned[i - 1].date, 1),
-    latest: addDays(assigned[i + 1]?.date ?? end, -1),
-  }))
+  const planned = assigned.map((slot, i): PlannedSession => {
+    const earliest = i === 0 ? firstFree : addDays(assigned[i - 1].date, 1)
+    let latest = addDays(assigned[i + 1]?.date ?? end, -1)
+    // Moving it must not take the next queued session inside its rest days.
+    const following = slot.extra ? undefined : assigned.slice(i + 1).find((s) => !s.extra)
+    if (following && following.rest > 0) latest = latest < addDays(following.date, -following.rest - 1) ? latest : addDays(following.date, -following.rest - 1)
+    return {
+      from: slot.from,
+      date: slot.date,
+      sessionKey: slot.sessionKey,
+      extra: slot.extra,
+      isNext: slot.isNext,
+      name: findSession(def, slot.sessionKey).session.name,
+      earliest: slot.notBefore !== null ? later(earliest, slot.notBefore) : earliest,
+      latest,
+    }
+  })
   return planned.filter((s) => s.date <= until)
 }

@@ -42,21 +42,31 @@ export const licenceSchema = z.object({
   attribution: z.string().nullable(),
 })
 
-/** One timed or measured piece. Exactly one of `meters` / `seconds`. `restSec` is 0 after the last piece. */
+/**
+ * One timed or measured piece. Exactly one of `meters` / `seconds`. `restSec` is 0 after the last piece.
+ * `recoveryMeters` is a recovery given as a distance to jog or walk: it replaces the rest time, so
+ * `restSec` is 0, and the last piece has neither.
+ */
 export const pieceSchema = z
   .object({
     meters: z.number().positive().optional(),
     seconds: z.number().positive().optional(),
     restSec: z.number().min(0),
+    recoveryMeters: z.number().positive().optional(),
   })
   .refine((p) => (p.meters === undefined) !== (p.seconds === undefined), {
     message: 'a piece has exactly one of meters or seconds',
+  })
+  .refine((p) => p.recoveryMeters === undefined || p.restSec === 0, {
+    message: 'a piece has a rest time or a recovery distance, not both',
   })
 
 const piecesSlotSchema = z.object({
   kind: z.literal('pieces'),
   pieces: z.array(pieceSchema).min(1),
   note: z.string(),
+  /** Shows the race pace from his target 5K. Information only: it is never a target. */
+  showRacePace: z.literal(true).optional(),
 })
 
 const testSlotSchema = z.object({
@@ -97,6 +107,8 @@ const sessionDefSchema = z.object({
   slots: z.array(slotSchema).min(1),
   /** Week of a program that has `weeks`. */
   week: z.number().int().min(1).optional(),
+  /** Whole days of rest wanted before it: it takes no day within this many days of the session before. */
+  restDaysBefore: z.number().int().min(1).optional(),
 })
 
 const liftDefSchema = z.object({
@@ -154,6 +166,8 @@ export const programSchema = z
     repeatWeek: z.literal(true).optional(),
     /** Whether a first session starts from the rows already on file. Default: rower programs. */
     startRows: z.boolean().optional(),
+    /** Asks for a target 5K time when he starts. Shown as race pace, never as a target. */
+    askTargetFiveK: z.literal(true).optional(),
   })
   .superRefine((p, ctx) => {
     const all = [...p.sessions, ...p.optional]
@@ -200,6 +214,9 @@ export const programSchema = z
         issue('pieces, test and run-walk slots cannot share a program with ramp, intervals or distance slots')
       }
     }
+    if (p.domain === 'run' && all.some((s) => s.slots.some((x) => !['pieces', 'test', 'run-walk'].includes(x.kind)))) {
+      issue('run programs hold only pieces, test and run-walk slots')
+    }
     if (p.extraSession !== undefined && !p.optional.some((s) => s.key === p.extraSession)) {
       ctx.addIssue({ code: 'custom', message: `extra session "${p.extraSession}" is not an optional session` })
     }
@@ -221,14 +238,19 @@ export const programSchema = z
         if (slot.kind === 'run-walk' && p.domain !== 'run') {
           issue('run-walk slots belong to run programs only')
         }
+        if (slot.kind === 'pieces' && slot.pieces.length === 1 && slot.pieces[0].recoveryMeters !== undefined) {
+          issue(`session "${s.key}" has uneven pieces (the last piece has no recovery)`)
+        }
         if (slot.kind === 'pieces' && slot.pieces.length > 1) {
           const first = slot.pieces[0]
           const last = slot.pieces[slot.pieces.length - 1]
           const equal = slot.pieces.every(
             (x) => x.meters === first.meters && x.seconds === first.seconds,
           )
-          const rests = slot.pieces.slice(0, -1).every((x) => x.restSec === first.restSec)
-          if (!equal || !rests || last.restSec !== 0) {
+          const rests = slot.pieces
+            .slice(0, -1)
+            .every((x) => x.restSec === first.restSec && x.recoveryMeters === first.recoveryMeters)
+          if (!equal || !rests || last.restSec !== 0 || last.recoveryMeters !== undefined) {
             issue(`session "${s.key}" has uneven pieces (same size and rest, last rest 0)`)
           }
         }
@@ -277,6 +299,8 @@ export const programStateSchema = z.object({
   shapes: z.record(z.string(), z.object({ pace: z.number(), reps: z.number().int().min(1) })).optional(),
   lastTest: z.object({ meters: z.number().positive(), seconds: z.number().positive() }).optional(),
   finished: z.literal(true).optional(),
+  /** His target 5K time in seconds, if he gave one. Read only for race pace. */
+  targetFiveK: z.number().positive().optional(),
 })
 
 export type Domain = z.infer<typeof domainSchema>
@@ -316,6 +340,8 @@ export type PrescribedItem =
       sport: 'row' | 'run'
       pieces: Piece[]
       targetPace: number | null
+      /** Seconds per km from his target 5K, shown for information when the slot asks. Never a target. */
+      racePace: number | null
       note: string
       why: string
     }
@@ -364,4 +390,9 @@ export type SessionResult =
       meters: number | null
     }
 
-export type StartInputs = { bests: Record<string, number>; rowed: RowedPiece[] }
+export type StartInputs = {
+  bests: Record<string, number>
+  rowed: RowedPiece[]
+  /** Seconds. Only a program that asks for it reads it. */
+  targetFiveK?: number | null
+}
