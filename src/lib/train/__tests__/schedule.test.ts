@@ -472,20 +472,41 @@ describe('rest days before a test or race', () => {
     const toThu = plan(raceRestProgram, [2, 3, 4, 7], { ...input, moves: [{ from: TUE, to: THU }] })
     expect(brief(toThu)).toEqual([`${WED} easy`, `${SUN} race`])
   })
+  it('a move never pushes the next session: Mon, Tue, Wed', () => {
+    const input = { cursor: 0, state: { cursor: 0, lastSessionOn: null }, today: TUE, until: '2027-01-10' }
+    const base = plan(raceRestProgram, [1, 2, 3], input)
+    expect(brief(base).slice(0, 3)).toEqual([`${TUE} reps`, `${WED} easy`, `${MON2} race`])
+    expect(base[1].latest).toBe(FRI)
+    const toSat = plan(raceRestProgram, [1, 2, 3], { ...input, moves: [{ from: WED, to: SAT }] })
+    expect(toSat.find((x) => x.sessionKey === 'race')?.date).not.toBe(MON2)
+  })
+  it('a move never pushes the next session: Mondays only', () => {
+    const input = { cursor: 1, state: { cursor: 1, lastSessionOn: null }, today: MON2, until: '2027-01-10' }
+    const base = plan(raceRestProgram, [1], input)
+    expect(brief(base)).toEqual([`${MON2} easy`, '2026-12-28 race'])
+    expect(base[0].latest).toBe(FRI2)
+  })
   it.each([
     ['Tue, Wed, Thu, Sun', [2, 3, 4, 7]],
     ['Tue, Wed, Thu, Sat, Sun', [2, 3, 4, 6, 7]],
-  ])('every date offered for a move is the date the session lands on (%s)', (_name, pickedDays) => {
+    ['Mon, Tue, Wed', [1, 2, 3]],
+    ['Mondays only', [1]],
+  ])('every date offered for a move is the date the session lands on and moves no other (%s)', (_name, pickedDays) => {
     for (const cursor of [0, 1, 2]) {
       for (const existing of [[], [{ from: TUE, to: WED }], [{ from: WED, to: THU }]] as SessionMove[][]) {
-        const input = { cursor, state: { cursor, lastSessionOn: null }, today: TUE, until: SUN2 }
+        const input = { cursor, state: { cursor, lastSessionOn: null }, today: TUE, until: '2027-01-10' }
         const base = plan(raceRestProgram, pickedDays, { ...input, moves: existing })
+        const queued = base.filter((x) => !x.extra)
         for (const session of base) {
           for (let d = session.earliest; d <= session.latest; d = addDays(d, 1)) {
             const moves = [...existing.filter((m) => m.from !== session.from), { from: session.from, to: d }]
-            const again = plan(raceRestProgram, pickedDays, { ...input, moves })
-            const landed = again.find((x) => x.from === session.from)
-            expect(landed?.date, `cursor ${cursor}, ${session.sessionKey} to ${d}, existing ${JSON.stringify(existing)}`).toBe(d)
+            const again = plan(raceRestProgram, pickedDays, { ...input, moves, until: d > input.until ? addDays(d, 14) : input.until })
+            const why = `cursor ${cursor}, ${session.sessionKey} to ${d}, existing ${JSON.stringify(existing)}`
+            expect(again.find((x) => x.from === session.from)?.date, why).toBe(d)
+            // Moved later, it never pushes the next queued session (found by place in the queue).
+            const at = queued.findIndex((x) => x.from === session.from)
+            const next = at >= 0 && d > session.date ? queued[at + 1] : undefined
+            if (next) expect(again.filter((x) => !x.extra)[at + 1]?.date, why).toBe(next.date)
           }
         }
       }

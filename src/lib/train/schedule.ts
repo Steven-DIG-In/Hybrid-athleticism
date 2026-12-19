@@ -59,10 +59,17 @@ export function planSessions(args: PlanArgs): PlannedSession[] {
   // across it lands on the slot before. So where a program has rest days, each date offered is tried
   // by planning again with that move, and the range ends at the first date that is not honoured.
   if (![...args.def.sessions, ...args.def.optional].some((s) => s.restDaysBefore !== undefined)) return planned
+  const place = (list: PlannedSession[], from: string) => list.filter((x) => !x.extra).findIndex((x) => x.from === from)
   const honoured = (s: PlannedSession, to: string) => {
+    const at = place(planned, s.from)
+    // Moved later, it must not push the next queued session: that one keeps the date it has now.
+    const next = at >= 0 && to > s.date ? planned.filter((x) => !x.extra)[at + 1] : undefined
     const moves = [...args.moves.filter((m) => m.from !== s.from), { from: s.from, to }]
-    const again = planOnce({ ...args, moves, until: to }).find((x) => x.from === s.from)
-    return again?.date === to && again.sessionKey === s.sessionKey
+    const again = planOnce({ ...args, moves, until: next && next.date > to ? next.date : to })
+    const landed = again.find((x) => x.from === s.from)
+    // Same session, in the same place in the queue, on the date asked for.
+    if (landed?.date !== to || landed.sessionKey !== s.sessionKey || place(again, s.from) !== at) return false
+    return next === undefined || again.filter((x) => !x.extra)[at + 1]?.date === next.date
   }
   return planned.map((s) => {
     let { earliest, latest } = s
