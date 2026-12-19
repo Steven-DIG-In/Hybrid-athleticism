@@ -4,6 +4,7 @@ import { recommend, type Athlete } from '../coaches'
 import { programSchema, type ProgramState, type SessionDef, type SessionResult } from '../format'
 import type { Loading } from '../loading'
 import { advance, nextSessionKey, prescribe, start } from '../runner'
+import { addDays } from '../dates'
 import { planSessions } from '../schedule'
 import { programShortName } from '@/components/train/program-text'
 
@@ -164,6 +165,22 @@ describe('Hal Higdon Intermediate 5K', () => {
       finishedOn: ['2026-12-17'], today: '2026-12-19', until: '2026-12-27',
     })
     expect(plan.slice(0, 2).map((s) => `${s.date} ${s.sessionKey}`)).toEqual(['2026-12-20 w4-test', '2026-12-22 w5-easy-a'])
+  })
+
+  it('never offers a move at the edge of the plan that would push the next session', () => {
+    // The production window is 56 days; the session after w8-easy-b (the race) falls just outside it.
+    const args = { def, state: { cursor: 0 }, days: [1, 3, 5, 6, 7], moves: [], finishedOn: [], today: '2026-12-22' }
+    const plan = planSessions({ ...args, until: '2027-02-16' })
+    const edge = plan.find((s) => s.sessionKey === 'w8-easy-b')!
+    expect(edge.date).toBe('2027-02-14')
+    const full = planSessions({ ...args, until: '2027-06-01' })
+    const race = full.find((s) => s.sessionKey === 'w8-race')!
+    for (let d = addDays(edge.date, 1); d <= edge.latest; d = addDays(d, 1)) {
+      const after = planSessions({ ...args, moves: [{ from: edge.from, to: d }], until: '2027-06-01' })
+      expect(after.find((s) => s.sessionKey === 'w8-race')?.date).toBe(race.date)
+    }
+    // The cut is unchanged: nothing past the window is shown.
+    expect(plan.every((s) => s.date <= '2027-02-16')).toBe(true)
   })
 
   it('is recommended to an intermediate runner', () => {

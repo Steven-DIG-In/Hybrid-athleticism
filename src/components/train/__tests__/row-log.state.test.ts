@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vitest'
-import { getProgram } from '@/lib/train/catalogue'
 import type { ProgramDefinition } from '@/lib/train/format'
 import { prescribe, start } from '@/lib/train/runner'
 import { outcomeFrom, rowInputFrom, type RowInput } from '@/lib/actions/train-sessions.helpers'
 import { buildRowInput, effectiveMetres, finishedLabel, metresAsked, firstWrongRowField, isRun, paceSentence, rowKind, initialRowFields, rowLogLines, shownMinutes, workedOutPace, type RowFields } from '../row-log.state'
 import { higdonIntermediate5k } from '@/lib/train/catalogue/higdon-intermediate-5k'
+import { getProgram } from '@/lib/train/catalogue'
 import { runWalkProgram } from '@/lib/train/__tests__/fixtures/run-walk-program'
 
 const pete = getProgram('pete-plan', 1) as ProgramDefinition
@@ -331,7 +331,7 @@ describe('running', () => {
         })
         it('writes the log without a pace per km', () => {
             const row = { finished: true, avgPace: null, minutes: 30, meters: 4000, avgHr: null, rpe: null }
-            expect(rowLogLines(repeats, row)).toEqual(['Finished every piece', '30 minutes', '4,000 m'])
+            expect(rowLogLines(repeats, row)).toEqual(['Finished every piece', '30 minutes', '4 km'])
         })
     })
     it('puts the time before the metres on a piece form', () => {
@@ -350,16 +350,23 @@ describe('running', () => {
         expect(finishedLabel(byTime)).toBe('Finished the whole run')
         expect(finishedLabel(test5k)).toBe('Finished the test')
     })
+    it('calls a race a race', () => {
+        const higdon = getProgram('higdon-intermediate-5k')!
+        const race = prescribe(higdon, start(higdon, { bests: {}, rowed: [] }), { sessionKey: 'w8-race', variant: 'full', loading })
+        expect(finishedLabel(race)).toBe('Finished the race')
+        const base = { avgPace: null, avgHr: null, rpe: null }
+        expect(rowLogLines(race, { ...base, finished: false, minutes: 10, seconds: 600, meters: 2000 })[0]).toBe('Did not finish the race')
+    })
     it('writes a finished run in words, per km', () => {
         const base = { avgPace: null, avgHr: null, rpe: null }
         expect(rowLogLines(walk, { ...base, finished: true, minutes: 28.5, meters: 3900 })).toEqual([
-            'Finished the whole session', '28.5 minutes', '3,900 m', 'Average 7:18 per km',
+            'Finished the whole session', '28.5 minutes', '3.9 km', 'Average 7:18 per km',
         ])
         expect(rowLogLines(walk, { ...base, finished: false, minutes: 12, meters: null })).toEqual([
             'Did not finish the whole session', '12 minutes',
         ])
         expect(rowLogLines(test5k, { ...base, finished: true, minutes: 25, seconds: 1500, meters: null })).toEqual([
-            'Finished the test', 'Time 25:00.0', '5,000 m', 'Average 5:00 per km',
+            'Finished the test', 'Time 25:00.0', '5 km', 'Average 5:00 per km',
         ])
         expect(rowLogLines(byTime, { ...base, finished: true, minutes: 20, seconds: 1200, meters: null })).toEqual([
             'Finished the whole run', 'Time 20:00.0',

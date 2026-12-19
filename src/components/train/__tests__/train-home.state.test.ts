@@ -193,7 +193,7 @@ describe('a run program never shows lift or rower copy', () => {
         expect(currentNumbers({ def: runWalkProgram, state: fresh, status: 'active', loading }, '2026-12-19')).toEqual({ note: null, rows: [] })
         const tested = { ...fresh, lastTest: { meters: 5000, seconds: 1500 } }
         const { rows } = currentNumbers({ def: runWalkProgram, state: tested, status: 'active', loading }, '2026-12-19')
-        expect(rows).toEqual([{ label: '5,000 m test', value: '25:00.0' }])
+        expect(rows).toEqual([{ label: 'Last 5 km', value: '25:00' }])
     })
     it('asks about starting over without weights or rows', () => {
         expect(restartQuestion(runWalkProgram)).toBe('Start over from week 1? Your history stays.')

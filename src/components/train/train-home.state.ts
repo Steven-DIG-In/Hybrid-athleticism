@@ -6,7 +6,7 @@ import { clock, metres, num } from '@/lib/train/numbers'
 import { currentWeek, nextSessionKey, usesCardioSlots } from '@/lib/train/runner'
 import { formatPace } from '@/lib/train/runner-rower'
 import { applyTimeOff } from '@/lib/train/time-off'
-import { shapeLabel } from './program-text'
+import { runDistance, shapeLabel } from './program-text'
 import { shortDate } from './start-form.state'
 
 /** The words and numbers of the home screen and the program page. */
@@ -94,7 +94,11 @@ export function currentNumbers(
             note: now.reason,
             rows: [
                 ...(targetFiveK ? [{ label: 'Target 5K', value: `${clock(targetFiveK)} (${clock(targetFiveK / 5)} per km)` }] : []),
-                ...(lastTest ? [{ label: `${metres(lastTest.meters)} test`, value: formatPace(lastTest.seconds) }] : []),
+                ...(lastTest
+                    ? [def.domain === 'run'
+                        ? { label: `Last ${runDistance(lastTest.meters)}`, value: clock(lastTest.seconds) }
+                        : { label: `${metres(lastTest.meters)} test`, value: formatPace(lastTest.seconds) }]
+                    : []),
                 ...Object.entries(shapes ?? {}).map(([key, m]) => ({
                     label: shapeLabel(key),
                     value: `${formatPace(m.pace)} per 500 m`,

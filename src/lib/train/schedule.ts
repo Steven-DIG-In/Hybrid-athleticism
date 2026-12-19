@@ -60,10 +60,14 @@ export function planSessions(args: PlanArgs): PlannedSession[] {
   // by planning again with that move, and the range ends at the first date that is not honoured.
   if (![...args.def.sessions, ...args.def.optional].some((s) => s.restDaysBefore !== undefined)) return planned
   const place = (list: PlannedSession[], from: string) => list.filter((x) => !x.extra).findIndex((x) => x.from === from)
+  // The plan cut at `until` may not hold the session after the last one shown. That one still must not
+  // be pushed, so the reference for it reaches a day past every date a move could land on.
+  const reach = planOnce({ ...args, until: addDays(planned.reduce((last, x) => later(last, x.latest), args.until), 1) })
+  const queue = reach.filter((x) => !x.extra)
   const honoured = (s: PlannedSession, to: string) => {
-    const at = place(planned, s.from)
+    const at = place(reach, s.from)
     // Moved later, it must not push the next queued session: that one keeps the date it has now.
-    const next = at >= 0 && to > s.date ? planned.filter((x) => !x.extra)[at + 1] : undefined
+    const next = at >= 0 && to > s.date ? queue[at + 1] : undefined
     const moves = [...args.moves.filter((m) => m.from !== s.from), { from: s.from, to }]
     const again = planOnce({ ...args, moves, until: next && next.date > to ? next.date : to })
     const landed = again.find((x) => x.from === s.from)

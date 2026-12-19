@@ -10,6 +10,7 @@ import {
 import type { Prescription } from '@/lib/train/format'
 import { clock, metres, num, round2 } from '@/lib/train/numbers'
 import { formatPace } from '@/lib/train/runner-rower'
+import { runDistance } from './program-text'
 import { METRES_ERROR, parseDecimal, parseMeters, parseTime } from './start-form.state'
 
 /** State of the row form, for logging and for correcting. Everything typed is text until `buildRowInput`. */
@@ -56,15 +57,15 @@ export function rowKind(rx: Prescription): 'intervals' | 'timed' | 'piece' | 'di
 }
 
 /** The one piece, or the test, of a `piece` row: what is set, and whether it was rowed. */
-function singlePiece(rx: Prescription): { meters: number | null; seconds: number | null; isTest: boolean; rows: boolean } {
+function singlePiece(rx: Prescription): { meters: number | null; seconds: number | null; isTest: boolean; rows: boolean; label: string } {
     for (const item of rx.items) {
-        if (item.kind === 'test') return { meters: item.meters, seconds: null, isTest: true, rows: item.sport === 'row' }
+        if (item.kind === 'test') return { meters: item.meters, seconds: null, isTest: true, rows: item.sport === 'row', label: item.label }
         if (item.kind === 'pieces') {
             const p = item.pieces[0]
-            return { meters: p.meters ?? null, seconds: p.seconds ?? null, isTest: false, rows: item.sport === 'row' }
+            return { meters: p.meters ?? null, seconds: p.seconds ?? null, isTest: false, rows: item.sport === 'row', label: 'test' }
         }
     }
-    return { meters: null, seconds: null, isTest: false, rows: false }
+    return { meters: null, seconds: null, isTest: false, rows: false, label: 'test' }
 }
 
 /** Whether the metres field is asked on a `piece` form. A run never insists, but a finished test's are set. */
@@ -92,7 +93,7 @@ export function finishedLabel(rx: Prescription): string {
     const kind = rowKind(rx)
     if (kind === 'piece') {
         const piece = singlePiece(rx)
-        return piece.isTest ? 'Finished the test' : piece.rows ? 'Finished the whole piece' : 'Finished the whole run'
+        return piece.isTest ? `Finished the ${piece.label}` : piece.rows ? 'Finished the whole piece' : 'Finished the whole run'
     }
     if (kind === 'timed') return rx.items.some(i => i.kind === 'run-walk') ? 'Finished the whole session' : 'Finished every piece'
     return 'Finished every rep'
@@ -305,9 +306,10 @@ export function buildRowInput(rx: Prescription, f: RowFields): { input: RowInput
 export function rowLogLines(rx: Prescription, row: RowInput): string[] {
     const kind = rowKind(rx)
     const lines: string[] = []
+    const distance = isRun(rx) ? runDistance : metres
     let pace = row.avgPace
     if (kind === 'distance' && row.meters) {
-        lines.push(`${metres(row.meters)} in ${timeText(row.minutes)}`)
+        lines.push(`${distance(row.meters)} in ${timeText(row.minutes)}`)
         pace = ((row.minutes * 60) / row.meters) * 500
     }
     if (kind === 'intervals') lines.push(row.finished ? 'Finished every rep' : 'Did not finish every rep')
@@ -321,7 +323,7 @@ export function rowLogLines(rx: Prescription, row: RowInput): string[] {
         const meters = row.meters ?? (row.finished ? piece.meters : null)
         lines.push(row.finished ? finishedLabel(rx) : notFinished(rx), `Time ${tenthsText(seconds)}`)
         if (meters) {
-            lines.push(metres(meters))
+            lines.push(distance(meters))
             if (piece.rows) pace = (seconds / meters) * 500
             else perKm = seconds / (meters / 1000)
         }
@@ -329,7 +331,7 @@ export function rowLogLines(rx: Prescription, row: RowInput): string[] {
     if (pace !== null) lines.push(`Average ${formatPace(pace)} per 500 m`)
     if (kind !== 'distance' && kind !== 'piece') {
         lines.push(`${num(row.minutes)} ${row.minutes === 1 ? 'minute' : 'minutes'}`)
-        if (row.meters !== null) lines.push(metres(row.meters))
+        if (row.meters !== null) lines.push(distance(row.meters))
     }
     if (perKm !== null) lines.push(`Average ${clock(perKm)} per km`)
     if (row.avgHr !== null) lines.push(`Heart rate ${row.avgHr}`)
