@@ -6,6 +6,7 @@
 
 import type { ActionResult, WorkoutWithSets } from '@/lib/types/training.types'
 import { getProgram } from '@/lib/train/catalogue'
+import { metres } from '@/lib/train/numbers'
 import { addDays, mondayOf } from '@/lib/train/dates'
 import { domainSchema, programStateSchema, type Domain, type Prescription, type ProgramDefinition } from '@/lib/train/format'
 import { formatPace } from '@/lib/train/runner-rower'
@@ -289,16 +290,31 @@ export async function rowBests(ctx: Ctx, enrolmentId: string, def: ProgramDefini
     if (error) throw new Error(error.message)
 
     const fastest = new Map<string, { pace: number; date: string }>()
+    const testSlot = new Map(
+        [...def.sessions, ...def.optional].flatMap(s => s.slots.flatMap(x => (x.kind === 'test' && x.label === 'test' ? [[s.key, x.meters] as const] : []))),
+    )
+    const fastestTest = new Map<number, { seconds: number; date: string }>()
     for (const row of data ?? []) {
-        const outcome = row.outcome as { kind?: string; avgPace?: number | null; finished?: boolean } | null
+        const outcome = row.outcome as {
+            kind?: string; avgPace?: number | null; finished?: boolean; seconds?: number | null; meters?: number | null
+        } | null
+        const testMeters = testSlot.get(row.session_key)
+        if (outcome?.kind === 'cardio' && testMeters !== undefined) {
+            if (!outcome.finished || outcome.seconds == null || outcome.meters !== testMeters) continue
+            const best = fastestTest.get(testMeters)
+            if (!best || outcome.seconds < best.seconds) fastestTest.set(testMeters, { seconds: outcome.seconds, date: dayOf(row.workouts) })
+            continue
+        }
         if (outcome?.kind !== 'intervals' || !outcome.finished || outcome.avgPace == null) continue
         const best = fastest.get(row.session_key)
         if (!best || outcome.avgPace < best.pace) {
             fastest.set(row.session_key, { pace: outcome.avgPace, date: dayOf(row.workouts) })
         }
     }
-    return [...def.sessions, ...def.optional].flatMap(s => {
+    const tests = [...fastestTest].map(([meters, t]) => ({ label: `${metres(meters)} test`, value: formatPace(t.seconds), date: t.date }))
+    const sessions = [...def.sessions, ...def.optional].flatMap(s => {
         const best = fastest.get(s.key)
         return best ? [{ label: s.name, value: formatPace(best.pace), date: best.date }] : []
     })
+    return [...sessions, ...tests]
 }

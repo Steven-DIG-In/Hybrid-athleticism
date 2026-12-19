@@ -30,7 +30,8 @@ export function trainSessionLoad(def: ProgramDefinition, sessionKey: string): Se
     const lifting = sets.length > 0
     // The scoring looks for words in the name, and a program's own names would mislead it ("Week 1
     // speed" reads as moderate). So it gets a name that says what the definition says.
-    const name = lifting ? 'Lifting' : session.hard ? 'Interval row' : 'Steady row'
+    const testing = session.slots.some(slot => slot.kind === 'test')
+    const name = lifting ? 'Lifting' : testing ? 'Test row' : session.hard ? 'Interval row' : 'Steady row'
     const profile = computeSessionLoadProfile({
         id: `${def.key}:${sessionKey}`,
         name,

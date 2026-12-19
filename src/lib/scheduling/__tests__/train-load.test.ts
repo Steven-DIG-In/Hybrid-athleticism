@@ -7,6 +7,17 @@ const madcow = getProgram('madcow-5x5') as ProgramDefinition
 const pete = getProgram('pete-plan', 1) as ProgramDefinition
 const MON = '2026-12-14'
 
+describe('trainSessionLoad, Concept2', () => {
+    const c2 = getProgram('concept2-2k-12-week') as ProgramDefinition
+    it('a test is a Test row', () => {
+        expect(trainSessionLoad(c2, 'w1-d1')).toMatchObject({ totalLoad: 7 })
+    })
+    it('timed intervals and a steady row score as intervals and steady', () => {
+        expect(trainSessionLoad(c2, 'w1-d2')).toMatchObject({ totalLoad: 6 })
+        expect(trainSessionLoad(c2, 'w1-steady')).toMatchObject({ totalLoad: 4 })
+    })
+})
+
 describe('trainSessionLoad', () => {
     it.each(pete.sessions.map(s => s.key).concat('hard-distance'))('%s is a hard row', key => {
         expect(trainSessionLoad(pete, key)).toMatchObject({

@@ -4,9 +4,13 @@ import type { Prescription, ProgramDefinition } from '@/lib/train/format'
 import { prescribe, start } from '@/lib/train/runner'
 import {
     estimateRowMinutes,
+    PACE_ERROR,
     outcomeFrom,
     parsePace,
+    plannedMinutes,
     plannedSets,
+    rowInputFrom,
+    sameRow,
     resultFromSets,
     sameJson,
     validateSet,
@@ -242,5 +246,79 @@ describe('sameJson', () => {
         expect(sameJson([1, 2], [2, 1])).toBe(false)
         expect(sameJson([], {})).toBe(false)
         expect(sameJson(null, {})).toBe(false)
+    })
+})
+
+describe('rower sessions by time and tests', () => {
+    const c2 = getProgram('concept2-2k-12-week') as ProgramDefinition
+    const c2State = start(c2, { bests: {}, rowed: [] })
+    const c2Rx = (sessionKey: string) => prescribe(c2, c2State, { sessionKey, variant: 'full', loading })
+    const timed = c2Rx('w1-d2')
+    const test2k = c2Rx('w1-d1')
+    const steady = c2Rx('w1-steady')
+    const noEffort = { avgHr: null, rpe: null }
+    const typed = (over: Partial<RowLog> = {}): RowLog =>
+        ({ kind: 'row', finished: true, avgPace: null, minutes: 0, meters: null, ...noEffort, ...over }) as RowLog
+
+    it('logs timed intervals at the typed average of the work pieces', () => {
+        const r = valueOf(timed, typed({ finished: true, avgPace: 112.5, minutes: 22 }))
+        expect(r.result).toEqual({ kind: 'cardio', finished: true, avgPace: 112.5, seconds: 1320, meters: 4267 })
+        expect(r.cardio).toMatchObject({ cardio_type: 'INTERVALS', duration_minutes: 22, distance_km: 4.267, avg_pace_sec_per_km: 225 })
+    })
+    it('refuses finished intervals without an average pace', () => {
+        expect(errorOf(timed, typed({ minutes: 22 }))).toBe('Enter your average pace.')
+    })
+    it('refuses in the stated order', () => {
+        expect(errorOf(test2k, typed({ finished: undefined as unknown as boolean }))).toBe('Say whether you finished the session.')
+        expect(errorOf(test2k, typed({}))).toBe('Enter your time.')
+        expect(errorOf(timed, typed({ avgPace: 300, minutes: 22 }))).toBe(PACE_ERROR)
+    })
+    it('logs a test to the tenth of a second', () => {
+        const r = valueOf(test2k, typed({ finished: true, seconds: 450, minutes: 7.5, meters: null }))
+        expect(r.result).toEqual({ kind: 'cardio', finished: true, avgPace: 112.5, seconds: 450, meters: 2000 })
+        expect(r.cardio).toMatchObject({ cardio_type: 'TEST', duration_minutes: 7.5, distance_km: 2, avg_pace_sec_per_km: 225 })
+    })
+    it('sets minutes from seconds on the server', () => {
+        const r = valueOf(test2k, typed({ seconds: 451.3, minutes: 1 }))
+        expect(r.cardio?.duration_minutes).toBe(7.52)
+        expect(r.result).toMatchObject({ seconds: 451.3 })
+    })
+    it('an unfinished test keeps the distance typed', () => {
+        const r = valueOf(test2k, typed({ finished: false, seconds: 240, meters: 1000 }))
+        expect(r.result).toEqual({ kind: 'cardio', finished: false, avgPace: 120, seconds: 240, meters: 1000 })
+    })
+    it('a steady row by time needs its distance when finished', () => {
+        const byTime = { ...steady, items: [{ kind: 'pieces' as const, sport: 'row' as const, pieces: [{ seconds: 1800, restSec: 0 }], targetPace: null, note: '', why: '' }] }
+        expect(errorOf(byTime, typed({ seconds: 1800 }))).toBe('Enter the distance you rowed.')
+        const r = valueOf(byTime, typed({ seconds: 1800, meters: 7000 }))
+        expect(r.cardio).toMatchObject({ cardio_type: 'STEADY', distance_km: 7 })
+    })
+    it('a steady row by distance takes the prescribed metres', () => {
+        const r = valueOf(steady, typed({ seconds: 1800 }))
+        expect(r.result).toMatchObject({ kind: 'cardio', meters: 5000, avgPace: 180 })
+        expect(r.cardio?.cardio_type).toBe('STEADY')
+    })
+    it('plannedMinutes', () => {
+        expect(plannedMinutes(timed)).toBe(22)
+        expect(plannedMinutes(steady)).toBeNull()
+    })
+    it.each([
+        ['intervals', () => timed, () => typed({ avgPace: 112.5, minutes: 22 })],
+        ['unfinished intervals', () => timed, () => typed({ finished: false, minutes: 10, meters: 2000 })],
+        ['a test', () => test2k, () => typed({ seconds: 451.3, minutes: 7.52 })],
+        ['an unfinished test', () => test2k, () => typed({ finished: false, seconds: 240, minutes: 4, meters: 1000 })],
+        ['a steady row', () => steady, () => typed({ seconds: 1800, minutes: 30 })],
+    ])('rowInputFrom round-trips %s', (_n, rxOf, inputOf) => {
+        const rx = rxOf()
+        const input = inputOf()
+        const r = valueOf(rx, input)
+        const back = rowInputFrom(rx, r.result, r.cardio!)
+        expect(sameRow(rx, input, back)).toBe(true)
+    })
+    it('rowInputFrom leaves out what the app worked out', () => {
+        const r = valueOf(test2k, typed({ seconds: 450 }))
+        expect(rowInputFrom(test2k, r.result, r.cardio!)).toMatchObject({ finished: true, seconds: 450, avgPace: null, meters: null })
+        const t = valueOf(timed, typed({ avgPace: 112.5, minutes: 22 }))
+        expect(rowInputFrom(timed, t.result, t.cardio!)).toMatchObject({ avgPace: 112.5, meters: null, minutes: 22 })
     })
 })
