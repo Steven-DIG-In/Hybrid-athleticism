@@ -126,6 +126,8 @@ const weekV2 = (n: number): SessionDef[] => [
 export const petePlanV2: ProgramDefinition = {
   ...petePlan,
   version: 2,
+  // No extra session: every picked day takes the next session in the queue.
+  extraSession: undefined,
   coreDaysPerWeek: 6,
   maxDaysPerWeek: 6,
   description:
@@ -141,6 +143,5 @@ export const petePlanV2: ProgramDefinition = {
     'The extra steady row is optional: do it any time, it never moves the plan, and it counts as a training day and as a session for time off. The source does not say.',
   ],
   sessions: [1, 2, 3].flatMap(weekV2),
-  optional: [{ ...petePlan.optional.find((o) => o.key === 'steady')!, key: 'extra-steady', name: 'Extra steady row' }],
+  optional: [distance('extra-steady', 'Extra steady row', false, STEADY_SLOT)],
 }
-delete petePlanV2.extraSession
