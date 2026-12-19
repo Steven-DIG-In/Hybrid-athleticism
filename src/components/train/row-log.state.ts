@@ -37,7 +37,11 @@ const PACE_WRONG = 'Check the distance and the time: that pace is not realistic.
 
 /** Whether the session is one of running, which shows pace per km and never per 500 m. */
 export const isRun = (rx: Prescription): boolean =>
-    rx.items.some(i => i.kind === 'run-walk' || ((i.kind === 'pieces' || i.kind === 'test' || i.kind === 'easy') && i.sport === 'run'))
+    rx.items.some(i =>
+        i.kind === 'run-walk' || (i.kind === 'easy' ? i.sport !== undefined : (i.kind === 'pieces' || i.kind === 'test') && i.sport === 'run'))
+
+/** Whether the session is run/walk, whose pace per km includes the walking. */
+const isRunWalk = (rx: Prescription): boolean => rx.items.some(i => i.kind === 'run-walk')
 
 /**
  * Which questions a row asks. `timed` is several pieces; `piece` is one piece or a test.
@@ -223,7 +227,7 @@ export function buildRowInput(rx: Prescription, f: RowFields): { input: RowInput
             errors.time = PACE_WRONG
         }
         const perKm = workedOutPacePerKm(rx, f)
-        if (!errors.meters && !errors.time && perKm !== null && !realisticRunPace(perKm)) errors.time = PACE_WRONG
+        if (!errors.meters && !errors.time && perKm !== null && !realisticRunPace(perKm, isRunWalk(rx))) errors.time = PACE_WRONG
     } else if (kind === 'distance') {
         if (parseMeters(f.meters) === null) errors.meters = METRES_ERROR
         else meters = number('meters', parseMeters(f.meters), ROW_CHECKS.meters)
@@ -244,7 +248,7 @@ export function buildRowInput(rx: Prescription, f: RowFields): { input: RowInput
             else meters = number('meters', parseMeters(f.meters), ROW_CHECKS.meters)
         }
         const perKm = workedOutPacePerKm(rx, f)
-        if (!errors.meters && !errors.minutes && perKm !== null && !realisticRunPace(perKm)) errors.minutes = PACE_WRONG
+        if (!errors.meters && !errors.minutes && perKm !== null && !realisticRunPace(perKm, isRunWalk(rx))) errors.minutes = PACE_WRONG
     } else if (kind === 'intervals' || kind === 'timed') {
         const pace = parsePace(f.pace)
         if (pace !== 'invalid') avgPace = pace

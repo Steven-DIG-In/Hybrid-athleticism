@@ -270,7 +270,7 @@ export function describePrescribed(item: PrescribedItem): PrescribedText {
                 why: item.why,
             }
         case 'easy':
-            return { title: item.sport === 'run' ? 'Easy run' : 'Easy row', lines: [`${item.minutes} minutes, easy`], why: item.why }
+            return { title: item.sport === 'walk' ? 'Easy walk' : item.sport === 'run' ? 'Easy run' : 'Easy row', lines: [`${item.minutes} minutes, easy`], why: item.why }
         case 'run-walk':
             return { title: 'Run and walk', lines: describeRunWalk(item.blocks), why: item.why }
         case 'pieces':

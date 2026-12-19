@@ -284,16 +284,6 @@ describe('run and walk programs', () => {
     expect(rrun(rfresh(), 'w1-easy', ran(900, 3000)).reasons).toHaveLength(1)
   })
 
-  it('the short version of a run is 15 easy minutes and moves nothing', () => {
-    const short = rrx(rfresh(), 'w1-a', 'short')
-    expect(short.items).toEqual([
-      { kind: 'easy', sport: 'run', minutes: 15, why: 'Short version: 15 easy minutes.' },
-    ])
-    const out = rrun(rfresh(), 'w1-a', ran(900), 'short')
-    expect(out.state.cursor).toBe(0)
-    expect(out.reasons).toEqual(['Easy run done. Your planned session is still next.'])
-  })
-
   it('the last session ends the plan', () => {
     const st = { ...rfresh(), cursor: 2 }
     const out = rrun(st, 'w3-a', ran(1800))
@@ -303,6 +293,23 @@ describe('run and walk programs', () => {
     expect(last.state.cursor).toBe(4)
     expect(last.state.finished).toBe(true)
     expect(last.reasons).toEqual(['5K test: 25:00.', 'That was the last session of Run Walk Fixture. Program finished.'])
+  })
+
+  it('the short version of a run/walk session is a brisk walk, not a run, and moves nothing', () => {
+    const short = rrx(rfresh(), 'w1-a', 'short')
+    expect(short.items).toEqual([
+      { kind: 'easy', sport: 'walk', minutes: 15, why: 'Short version: 15 minutes of brisk walking.' },
+    ])
+    const out = rrun(rfresh(), 'w1-a', ran(900), 'short')
+    expect(out.state.cursor).toBe(0)
+    expect(out.reasons).toEqual(['Easy walk done. Your planned session is still next.'])
+  })
+
+  it('a continuous run session keeps its easy-run short version', () => {
+    expect(rrx(rfresh(), 'w3-test', 'short').items).toEqual([
+      { kind: 'easy', sport: 'run', minutes: 15, why: 'Short version: 15 easy minutes.' },
+    ])
+    expect(rrun(rfresh(), 'w3-test', ran(900), 'short').reasons).toEqual(['Easy run done. Your planned session is still next.'])
   })
 
   it('a rower still has a short version without a sport', () => {

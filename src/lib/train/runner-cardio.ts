@@ -127,8 +127,11 @@ export function prescribeCardio(
 ): Prescription {
   const short = meta.variant === 'short'
   const easy: PrescribedItem = { kind: 'easy', minutes: 15, why: 'Short version: 15 easy minutes.' }
+  // A run/walk session never runs for long, so its short version must not be a continuous run.
+  const walk: PrescribedItem = { kind: 'easy', minutes: 15, sport: 'walk', why: 'Short version: 15 minutes of brisk walking.' }
+  const shortItem = session.slots.some((s) => s.kind === 'run-walk') ? walk : sportOf(def) === 'run' ? { ...easy, sport: 'run' as const } : easy
   const items: PrescribedItem[] = short
-    ? [sportOf(def) === 'run' ? { ...easy, sport: 'run' } : easy]
+    ? [shortItem]
     : session.slots.map((slot) => {
         if (slot.kind === 'pieces') return piecesItem(def, state, slot)
         if (slot.kind === 'test') return testItem(def, state, slot)
@@ -159,8 +162,9 @@ export function advanceCardio(
   next.lastSessionOn = on
 
   if (rx.variant === 'short') {
-    const run = rx.items.some((i) => i.kind === 'easy' && i.sport === 'run')
-    return { state: next, reasons: [`Easy ${run ? 'run' : 'row'} done. Your planned session is still next.`] }
+    const sport = rx.items.find((i) => i.kind === 'easy')?.sport
+    const what = sport === 'walk' ? 'walk' : sport === 'run' ? 'run' : 'row'
+    return { state: next, reasons: [`Easy ${what} done. Your planned session is still next.`] }
   }
   if (result.kind !== 'cardio') throw new Error('a cardio session needs a cardio result')
 

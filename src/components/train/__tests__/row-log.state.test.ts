@@ -246,6 +246,21 @@ describe('running', () => {
         })
         expect(buildRowInput(walk, runFields(walk, { meters: '12000', minutes: '30' }))).toHaveProperty('input')
     })
+    it('a run/walk allows walking: 1,200 s/km is fine, 1,201 is not; a continuous run stays at 900', () => {
+        expect(buildRowInput(walk, runFields(walk, { meters: '1800', minutes: '28:30' }))).toHaveProperty('input') // 950
+        expect(buildRowInput(walk, runFields(walk, { meters: '1500', minutes: '30' }))).toHaveProperty('input') // 1200
+        expect(buildRowInput(walk, runFields(walk, { meters: '1499', minutes: '30' }))).toEqual({
+            errors: { minutes: 'Check the distance and the time: that pace is not realistic.' },
+        })
+        expect(buildRowInput(byDistance, runFields(byDistance, { time: '30:00.0', meters: '2000' }))).toHaveProperty('input') // 900
+        expect(buildRowInput(byDistance, runFields(byDistance, { time: '30:00.0', meters: '1900' }))).toHaveProperty('errors.time') // 947
+    })
+    it('the short version of a run/walk is only minutes, with no rower copy', () => {
+        const short = prescribe(runWalkProgram, start(runWalkProgram, { bests: {}, rowed: [] }), { sessionKey: 'w1-a', variant: 'short', loading })
+        expect(rowKind(short)).toBe('easy')
+        expect(shownMinutes(short, runFields(short))).toBe('15')
+        expect(buildRowInput(short, runFields(short))).toMatchObject({ input: { minutes: 15, avgPace: null } })
+    })
     it('a run by distance prefills its metres, which stay editable and optional', () => {
         expect(initialRowFields(byDistance, null)).toMatchObject({ meters: '3000', time: '' })
         expect(buildRowInput(byDistance, runFields(byDistance, { time: '15:00.0' }))).toEqual({

@@ -23,6 +23,8 @@ const MIN_PACE = 80
 const MAX_PACE = 240
 const MIN_RUN_PACE = 150
 const MAX_RUN_PACE = 900
+/** A run/walk session counts its walking time, so a slow beginner's pace per km is longer. */
+const MAX_RUN_WALK_PACE = 1200
 export const RUN_PACE_ERROR = 'That pace is not realistic. Check the distance and the time.'
 export const PACE_ERROR = 'That pace is not realistic. Use minutes and seconds, like 1:57.3.'
 export const SESSION_FINISHED = 'This session is already finished.'
@@ -130,7 +132,8 @@ export type EnrolmentPage = {
 const within = (n: number, min: number, max: number) => Number.isFinite(n) && n >= min && n <= max
 
 /** Whether a running pace, in seconds per km, is one a person could run. */
-export const realisticRunPace = (secPerKm: number) => within(secPerKm, MIN_RUN_PACE, MAX_RUN_PACE)
+export const realisticRunPace = (secPerKm: number, runWalk = false) =>
+    within(secPerKm, MIN_RUN_PACE, runWalk ? MAX_RUN_WALK_PACE : MAX_RUN_PACE)
 
 /** 'm:ss.t' to seconds per 500 m. A comma counts as a decimal point: phones type one. */
 export function parsePace(raw: string): number | 'invalid' {
@@ -372,7 +375,7 @@ function cardioOutcome(rx: Prescription, input: RowInput): SessionOutcome {
         else if (single && finished && meters === null) meters = pieces[0]?.meters ?? null
         if (meters !== null) {
             const pace = seconds / (meters / 1000)
-            if (!realisticRunPace(pace)) return refuse(RUN_PACE_ERROR)
+            if (!realisticRunPace(pace, kind === 'run-walk')) return refuse(RUN_PACE_ERROR)
             pacePerKm = round1(pace)
         }
     }

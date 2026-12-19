@@ -401,5 +401,6 @@ describe('run and walk text', () => {
         expect(outlineSession(runWalkProgram, runWalkProgram.optional[1]).note).toBeNull()
         expect(describePrescribed({ kind: 'easy', sport: 'run', minutes: 15, why: 'w' }).title).toBe('Easy run')
         expect(describePrescribed({ kind: 'easy', minutes: 15, why: 'w' }).title).toBe('Easy row')
+        expect(describePrescribed({ kind: 'easy', sport: 'walk', minutes: 15, why: 'w' }).title).toBe('Easy walk')
     })
 })

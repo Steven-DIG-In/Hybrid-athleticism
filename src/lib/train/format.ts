@@ -310,7 +310,7 @@ export type PrescribedItem =
       noFasterThan: number | null
       why: string
     }
-  | { kind: 'easy'; minutes: number; sport?: 'run'; why: string }
+  | { kind: 'easy'; minutes: number; sport?: 'run' | 'walk'; why: string }
   | {
       kind: 'pieces'
       sport: 'row' | 'run'

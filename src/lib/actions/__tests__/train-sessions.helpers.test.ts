@@ -351,10 +351,23 @@ describe('running sessions', () => {
     })
     it('refuses a pace outside 150 to 900 seconds per km, and takes the edges', () => {
         expect(errorOf(walk, typed({ minutes: 28.5, meters: 12000 }))).toBe(RUN_PACE_ERROR) // 142.5 s/km
-        expect(errorOf(walk, typed({ minutes: 28.5, meters: 1500 }))).toBe(RUN_PACE_ERROR) // 1140 s/km
+        expect(errorOf(walk, typed({ minutes: 28.5, meters: 1400 }))).toBe(RUN_PACE_ERROR) // 1221 s/km
         expect(errorOf(walk, typed({ minutes: 30, meters: 12000 }))).toBeNull() // 150 s/km
         expect(errorOf(walk, typed({ minutes: 30, meters: 2000 }))).toBeNull() // 900 s/km
         expect(errorOf(walk, typed({ minutes: 30, meters: 12001 }))).toBe(RUN_PACE_ERROR)
+    })
+    it('a run/walk allows walking: up to 1,200 s/km, but a continuous run stays at 900', () => {
+        expect(errorOf(walk, typed({ minutes: 28.5, meters: 1800 }))).toBeNull() // 950 s/km, a slow beginner
+        expect(errorOf(walk, typed({ minutes: 30, meters: 1500 }))).toBeNull() // 1200 s/km
+        expect(errorOf(walk, typed({ minutes: 30, meters: 1499 }))).toBe(RUN_PACE_ERROR) // 1200.8 s/km
+        expect(errorOf(byDistance, typed({ seconds: 1800, meters: 2000 }))).toBeNull() // 900 s/km
+        expect(errorOf(byDistance, typed({ seconds: 1800, meters: 1900 }))).toBe(RUN_PACE_ERROR) // 947 s/km
+    })
+    it('the short version of a run/walk is an easy walk, logged as EASY', () => {
+        const short = prescribe(runWalkProgram, runState, { sessionKey: 'w1-a', variant: 'short', loading })
+        expect(short.items).toEqual([{ kind: 'easy', minutes: 15, sport: 'walk', why: 'Short version: 15 minutes of brisk walking.' }])
+        const r = valueOf(short, typed({ minutes: 15 }))
+        expect(r.cardio).toMatchObject({ cardio_type: 'EASY', duration_minutes: 15, avg_pace_sec_per_km: null })
     })
     it('refuses a missing or silly time, and the general checks still hold', () => {
         expect(errorOf(walk, typed({}))).toBe('Minutes must be between 1 and 300.')
