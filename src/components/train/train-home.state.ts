@@ -78,7 +78,7 @@ export function progressLine(def: ProgramDefinition, state: ProgramState, status
     if (def.weeks === undefined) return null
     if (status === 'finished' || state.finished) return `Finished all ${def.weeks} weeks.`
     const next = def.sessions.find(s => s.key === nextSessionKey(def, state))
-    return `Week ${currentWeek(def, state)} of ${def.weeks}.${next ? ` Next: ${next.name}.` : ''}`
+    return `Week ${next?.week ?? currentWeek(def, state)} of ${def.weeks}.${next ? ` Next: ${next.name}.` : ''}`
 }
 
 /** Each lift's next top weight, or the target pace of each session in the cycle, as the home screen shows them. */

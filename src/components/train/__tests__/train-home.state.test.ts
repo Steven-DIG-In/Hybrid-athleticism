@@ -158,7 +158,8 @@ describe('programs with weeks', () => {
     })
     it('says where he is, and when it is over', () => {
         const state = { ...fresh, cursor: 3 }
-        expect(progressLine(c2, state, 'active')).toBe(`Week 1 of 12. Next: ${c2.sessions[3].name}.`)
+        expect(progressLine(c2, fresh, 'active')).toBe(`Week 1 of 12. Next: ${c2.sessions[0].name}.`)
+        expect(progressLine(c2, state, 'active')).toBe('Week 2 of 12. Next: Week 2: 4 x 4 min.')
         expect(progressLine(c2, { ...state, finished: true }, 'finished')).toBe('Finished all 12 weeks.')
         expect(progressLine(madcow, start(madcow, { bests: { squat: 100, bench: 80, row: 70, press: 50, deadlift: 120 }, rowed: [] }), 'active')).toBeNull()
     })
