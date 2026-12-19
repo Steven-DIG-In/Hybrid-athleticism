@@ -7,6 +7,7 @@ import {
     bestFiveRep,
     cleanDays,
     defaultSettings,
+    STAYS_FINISHED,
     friendlyTrainError,
     historyFrom,
     loadingFrom,
@@ -16,6 +17,7 @@ import {
 
 const madcow = getProgram('madcow-5x5') as ProgramDefinition
 const pete = getProgram('pete-plan', 1) as ProgramDefinition
+const concept2 = getProgram('concept2-2k-12-week') as ProgramDefinition
 const squat = madcow.lifts.squat
 const press = madcow.lifts.press
 const TODAY = '2026-12-16'
@@ -249,5 +251,20 @@ describe('cleanDays', () => {
         const input = [3, 1]
         cleanDays(input)
         expect(input).toEqual([3, 1])
+    })
+})
+
+describe('a program that ends', () => {
+    it('says in plain words why a correction cannot reopen it', () => {
+        expect(friendlyTrainError('program stays finished')).toBe(STAYS_FINISHED)
+        expect(STAYS_FINISHED).toBe('This session finished the program, so it stays finished.')
+    })
+
+    it('Concept2 starts with no rows', () => {
+        expect(validateInputs(concept2, { bests: {}, rowed: [] })).toBeNull()
+    })
+
+    it('Pete Plan still asks for rows', () => {
+        expect(validateInputs(pete, { bests: {}, rowed: [] })).toBe('Enter between 1 and 3 recent rows.')
     })
 })

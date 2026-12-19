@@ -20,7 +20,7 @@ import { getProgram, liftNames } from '@/lib/train/catalogue'
 import { isRealDate } from '@/lib/train/dates'
 import { programStateSchema, type Prescription } from '@/lib/train/format'
 import { roundToLoadable } from '@/lib/train/loading'
-import { nextSessionKey, prescribe } from '@/lib/train/runner'
+import { nextSessionKey, optionalNow, prescribe } from '@/lib/train/runner'
 import { applyTimeOff, dropOffers, restartOffer } from '@/lib/train/time-off'
 import { computeBlankCompletion } from './blank-session.helpers'
 import { isWeightPR } from './pr-detection.helpers'
@@ -38,11 +38,12 @@ import {
     withDefinitions,
     writeTrainMove,
 } from './train-db.helpers'
-import { DOMAINS, LOAD_FAILED, SAVE_FAILED, dbFail, fail, loadingFrom } from './train-programs.helpers'
+import { DOMAINS, LOAD_FAILED, SAVE_FAILED, STAYS_FINISHED, dbFail, fail, loadingFrom } from './train-programs.helpers'
 import {
     asReasons,
     dayOf,
     describeFinished,
+    finishedProgram,
     isCorrectable,
     liftBests,
     loadFeelings,
@@ -112,7 +113,8 @@ export async function getTrainHome(today: string): Promise<ActionResult<TrainHom
                 lastSessionOn: stored.lastSessionOn,
                 full: prescribe(def, state, { variant: 'full', loading }),
                 short: prescribe(def, state, { variant: 'short', loading }),
-                optional: def.optional.map(s => prescribe(def, state, { sessionKey: s.key, variant: 'full', loading })),
+                optional: optionalNow(def, state).map(s => prescribe(def, state, { sessionKey: s.key, variant: 'full', loading })),
+                weeks: def.weeks ?? null,
                 timeOffNote: reason,
                 restart: restart && { days: restart.days },
                 drops: dropOffers(def, stored).map(d => ({
@@ -220,7 +222,7 @@ export async function startTrainSession(input: {
         if (!def) return dbFail('enrolment not found')
 
         const { state } = applyTimeOff(def, programStateSchema.parse(enrolment.state), today)
-        if (sessionKey !== nextSessionKey(def, state) && !def.optional.some(s => s.key === sessionKey)) {
+        if (sessionKey !== nextSessionKey(def, state) && !optionalNow(def, state).some(s => s.key === sessionKey)) {
             return fail('That session is not next in this program.')
         }
         const rx = prescribe(def, state, { sessionKey, variant, loading: loadingFrom(settings) })
@@ -283,6 +285,7 @@ export async function getTrainSession(workoutId: string): Promise<ActionResult<T
                 enrolmentId: enrolment.id,
                 finished: row.finished_at !== null,
                 correctable,
+                endsProgram: enrolment.status === 'finished' && finishedProgram(row.state_after),
                 reasons: asReasons(row.reasons),
                 cardio,
                 feelings,
@@ -432,6 +435,8 @@ export async function correctTrainSession(
             if (problem) return fail(problem)
         }
         if (!(await isCorrectable(ctx, session))) return dbFail('session not correctable')
+        // The database refuses it too. This says so before anything is written.
+        if (input.kind === 'row' && !input.finished && session.enrolment.status === 'finished') return fail(STAYS_FINISHED)
 
         const before = inPlanOrder(session.rx, workout.exercise_sets)
         const merged = before.map(s => {

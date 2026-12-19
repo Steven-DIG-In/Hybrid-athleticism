@@ -122,9 +122,19 @@ export async function loadSession(ctx: Ctx, workoutId: string): Promise<LoadedSe
 
 export const asReasons = (value: unknown): string[] => (Array.isArray(value) ? value.map(String) : [])
 
+/** Whether this session's state says it finished the program. */
+export const finishedProgram = (stateAfter: unknown): boolean =>
+    typeof stateAfter === 'object' && stateAfter !== null && (stateAfter as { finished?: unknown }).finished === true
+
+/** An active program, or a finished one when this is the session that finished it. */
+const correctableStatus = (status: string, stateAfter: unknown): boolean =>
+    status === 'active' || (status === 'finished' && finishedProgram(stateAfter))
+
 /** The same conditions train_save_result enforces on a correction. */
 export async function isCorrectable(ctx: Ctx, { row, enrolment }: LoadedSession): Promise<boolean> {
-    if (!row.finished_at || enrolment.status !== 'active' || !sameJson(enrolment.state, row.state_after)) return false
+    if (!row.finished_at || !correctableStatus(enrolment.status, row.state_after) || !sameJson(enrolment.state, row.state_after)) {
+        return false
+    }
     const [open, { data: latest, error }] = await Promise.all([
         hasOpenSession(ctx, enrolment.id),
         ctx.supabase

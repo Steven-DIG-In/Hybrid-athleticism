@@ -16,6 +16,7 @@ import {
 } from '@/lib/train/format'
 import type { Loading } from '@/lib/train/loading'
 import { metres, round6 } from '@/lib/train/numbers'
+import { needsRows } from '@/lib/train/runner'
 
 export const BAR_KG = 20
 const MAX_LIFT_KG = 500
@@ -75,7 +76,7 @@ export function validateInputs(def: ProgramDefinition, inputs: StartInputs): str
         const v = inputs.bests?.[key]
         if (!ok(v) || v < BAR_KG || v > MAX_LIFT_KG) return liftSentence(lift.name)
     }
-    if (def.domain !== 'rower') return null
+    if (!needsRows(def)) return null
 
     // Anything can arrive from the client, whatever the type says.
     const rowed = inputs.rowed ?? []
@@ -166,6 +167,7 @@ export const PROGRAM_NOT_FOUND = 'That program was not found.'
 export const PROGRAM_ENDED = 'That program has ended. Start it again from the catalogue.'
 export const LOAD_FAILED = 'Could not load. Try again.'
 export const SAVE_FAILED = 'Could not save. Try again.'
+export const STAYS_FINISHED = 'This session finished the program, so it stays finished.'
 
 const FRIENDLY: [string, string][] = [
     ['enrolment not found', PROGRAM_NOT_FOUND],
@@ -174,6 +176,7 @@ const FRIENDLY: [string, string][] = [
     ['program already active', 'You already have an active program for this. Reload and try again.'],
     ['session still open', 'Finish or discard your open session first.'],
     ['session not correctable', 'This session can no longer be corrected.'],
+    ['program stays finished', STAYS_FINISHED],
     ['session not found', SESSION_NOT_FOUND],
     ['set not found', 'That set is not part of this session.'],
 ]

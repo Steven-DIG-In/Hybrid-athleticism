@@ -479,6 +479,13 @@ describe('enrol', () => {
         expect(fake.rpcCalls[0].args.p_inputs).toEqual(peteInputs)
         expect(fake.rpcCalls[0].args.p_state).toEqual(peteState())
     })
+    it('Concept2 starts with no rows, and saves none', async () => {
+        setup()
+        const r = await enrol(input({ programKey: 'concept2-2k-12-week', inputs: { bests: {}, rowed: [] } }))
+        expect(r.success).toBe(true)
+        expect(fake.rpcCalls[0].args.p_inputs).toEqual({ bests: {}, rowed: [] })
+        expect(fake.rpcCalls[0].args.p_state).toMatchObject({ cursor: 0 })
+    })
     it('refuses an unknown program, a bad date, and bad inputs before any call', async () => {
         setup()
         expect(await enrol(input({ programKey: 'nope' }))).toEqual({ success: false, error: 'That program was not found.' })

@@ -24,7 +24,7 @@ import {
     type StartInputs,
 } from '@/lib/train/format'
 import type { Loading } from '@/lib/train/loading'
-import { start } from '@/lib/train/runner'
+import { needsRows, start } from '@/lib/train/runner'
 import { applyDrop, applyTimeOff, dropOffers, restartInputs } from '@/lib/train/time-off'
 import { closeMesocycle } from './block-retrospective.actions'
 import {
@@ -290,7 +290,7 @@ export async function getProgramStart(key: string, today: string): Promise<Actio
 function cleanInputs(def: ProgramDefinition, inputs: StartInputs): StartInputs {
     return {
         bests: Object.fromEntries(Object.keys(def.lifts).map(k => [k, inputs.bests[k]])),
-        rowed: def.domain === 'rower' ? inputs.rowed.map(p => ({ meters: p.meters, seconds: p.seconds })) : [],
+        rowed: needsRows(def) ? inputs.rowed.map(p => ({ meters: p.meters, seconds: p.seconds })) : [],
     }
 }
 

@@ -47,6 +47,14 @@ const enrolment = (over: Record<string, unknown> = {}) => ({
 })
 const rowing = (over: Record<string, unknown> = {}) =>
     enrolment({ id: 'e2', program_key: 'pete-plan', domain: 'rower', state: peteState(), ...over })
+const concept2 = getProgram('concept2-2k-12-week') as ProgramDefinition
+const concept2State = (over: Partial<ProgramState> = {}): ProgramState => ({
+    ...start(concept2, { bests: {}, rowed: [] }), ...over,
+})
+/** The last session of Concept2 is the second test, at index 35. */
+const lastOfConcept2 = () => rowing({
+    id: 'e3', program_key: 'concept2-2k-12-week', state: concept2State({ cursor: 35, lastSessionOn: '2026-12-10' }),
+})
 const settings = { user_id: 'u1', days_per_week: 4, levels: {}, weight_step_kg: 2.5 }
 
 /** Mimics train_start_session in migration 029: same checks, same writes. */
@@ -77,7 +85,7 @@ const trainStart = (args: any, api: FakeRpcApi) => {
     return id
 }
 
-/** Mimics train_save_result in migration 029: same checks, same writes. */
+/** Mimics train_save_result in migrations 029 and 033: same checks, same writes. */
 const trainSave = (args: any, api: FakeRpcApi) => {
     const mine = (table: string) => api.rows(table).filter(r => r.user_id === api.userId)
     const s = mine('program_sessions').find(r => r.workout_id === args.p_workout_id)
@@ -90,7 +98,10 @@ const trainSave = (args: any, api: FakeRpcApi) => {
         if (s.finished_at) return null
         if (!args.p_completion?.completed_at || !args.p_completion?.completed_date) throw new Error('completion missing')
     } else {
-        if (e.status !== 'active') throw new Error('enrolment not active')
+        if (e.status === 'finished') {
+            if (s.state_after?.finished !== true) throw new Error('enrolment not active')
+            if (args.p_state_after?.finished !== true) throw new Error('program stays finished')
+        } else if (e.status !== 'active') throw new Error('enrolment not active')
         if (!w.is_completed || !s.finished_at) throw new Error('session not correctable')
         const siblings = mine('program_sessions').filter(r => r.enrolment_id === e.id)
         if (siblings.some(r => !r.finished_at)) throw new Error('session still open')
@@ -126,6 +137,7 @@ const trainSave = (args: any, api: FakeRpcApi) => {
     })
     e.state = args.p_state_after
     e.revision += 1
+    if (e.status === 'active' && args.p_state_after?.finished === true) Object.assign(e, { status: 'finished', ended_at: new Date().toISOString() })
     return null
 }
 
@@ -1085,6 +1097,78 @@ describe('correctTrainSession', () => {
         const id = await finishedA()
         refuse = true
         expect(await correctTrainSession(id, { kind: 'lifting' }, [])).toEqual(error('This session can no longer be corrected.'))
+    })
+})
+
+describe('a program that ends', () => {
+    const testLog = () => rowLog({ avgPace: 105, minutes: 7, seconds: 420, meters: 2000 })
+    const finishLast = async () => {
+        setup({ program_enrolments: [lastOfConcept2()] })
+        const id = await begin({ enrolmentId: 'e3', sessionKey: 'w12-d3' })
+        ok(await finishTrainSession(id, testLog(), MON))
+        return id
+    }
+
+    it('finishing the last session of a plan saves a state that says finished', async () => {
+        const id = await finishLast()
+        const save = calls('train_save_result')[0].args
+        expect(save.p_state_after.finished).toBe(true)
+        expect(find('program_enrolments', 'e3')).toMatchObject({ status: 'finished' })
+        expect(session(id).state_after.finished).toBe(true)
+    })
+
+    it('the session that finished a program can be corrected on the finished enrolment', async () => {
+        const id = await finishLast()
+        expect(ok(await getTrainSession(id))).toMatchObject({ finished: true, correctable: true, endsProgram: true })
+        ok(await correctTrainSession(id, testLog(), []))
+        expect(find('program_enrolments', 'e3')).toMatchObject({ status: 'finished' })
+    })
+
+    it('refuses not finished when correcting the session that finished the program', async () => {
+        const id = await finishLast()
+        const before = calls('train_save_result').length
+        expect(await correctTrainSession(id, { ...testLog(), finished: false }, [])).toEqual(
+            error('This session finished the program, so it stays finished.'),
+        )
+        expect(calls('train_save_result')).toHaveLength(before)
+        expect(find('program_enrolments', 'e3').state.finished).toBe(true)
+    })
+
+    it('an ordinary finished session does not end the program', async () => {
+        setup()
+        const id = await finishedA()
+        expect(ok(await getTrainSession(id)).endsProgram).toBe(false)
+    })
+
+    it('the home card offers only this week\'s optional session', async () => {
+        setup({ program_enrolments: [rowing({ id: 'e3', program_key: 'concept2-2k-12-week', state: concept2State({ cursor: 3 }) })] })
+        const home = ok(await getTrainHome(MON))
+        expect(home.programs[0].optional.map(o => o.sessionKey)).toEqual(['w1-steady'])
+        expect(home.programs[0].weeks).toBe(12)
+    })
+
+    it('a program without weeks shows no week count and all its optional sessions', async () => {
+        setup()
+        const home = ok(await getTrainHome(MON))
+        expect(home.programs.map(p => p.weeks)).toEqual([null, null])
+        expect(home.programs[1].optional.map(o => o.sessionKey)).toEqual(pete.optional.map(s => s.key))
+    })
+
+    it('starting another week\'s optional session is refused', async () => {
+        setup({ program_enrolments: [rowing({ id: 'e3', program_key: 'concept2-2k-12-week', state: concept2State({ cursor: 3 }) })] })
+        expect(await startTrainSession({ enrolmentId: 'e3', sessionKey: 'w2-steady', variant: 'full', today: MON })).toEqual(
+            error('That session is not next in this program.'),
+        )
+        expect(calls('train_start_session')).toEqual([])
+        await begin({ enrolmentId: 'e3', sessionKey: 'w1-steady' })
+        expect(calls('train_start_session')[0].args.p_session).toMatchObject({ session_key: 'w1-steady', optional: true })
+    })
+
+    it('a finished program offers no session', async () => {
+        setup({ program_enrolments: [rowing({ id: 'e3', program_key: 'concept2-2k-12-week', status: 'finished', state: concept2State({ cursor: 36, finished: true }) })] })
+        expect(await startTrainSession({ enrolmentId: 'e3', sessionKey: 'w12-steady', variant: 'full', today: MON })).toEqual(
+            error('That program is not active.'),
+        )
     })
 })
 

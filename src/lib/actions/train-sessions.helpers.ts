@@ -57,6 +57,8 @@ export type TrainHomeProgram = {
     timeOffNote: string | null
     restart: { days: number } | null
     drops: { lift: string; name: string; from: number; to: number; misses: number }[]
+    /** How many weeks the program runs, or null when it has none. */
+    weeks: number | null
 }
 export type TrainPlanItem = PlannedSession & { enrolmentId: string; domain: Domain }
 /** A finished session. Its program may have ended, so it says itself which definition it ran. */
@@ -98,6 +100,8 @@ export type TrainSessionView = {
     enrolmentId: string
     finished: boolean
     correctable: boolean
+    /** This session finished the program, so a correction may not reopen it. */
+    endsProgram: boolean
     reasons: string[]
     /** What was typed for a finished row, to fill the correction form. */
     cardio: RowInput | null
