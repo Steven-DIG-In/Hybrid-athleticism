@@ -97,6 +97,12 @@ His words: "Need a how did it feel after each movement and at the end of the wor
    Needs somewhere to be saved, so a database change he has to approve.
 
 ## Order of work (reordered by Steven, 2026-12-19: the catalogue grows before the filters)
+
+Update 2026-12-19, later: 1a is live (Pete Plan v2, his enrolment moved, rowing days Mon-Sat). Steven: "Hit the
+category expansion"; program names and the 1b card work wait until the catalogue is a decent size (the app is not
+public yet). So step 3 runs next, starting with research on running, swimming, bike, ruck and no-equipment
+calisthenics (working notes in `.superpowers/sdd/2026-12-19-catalogue-expansion/`).
+
 0. How did it feel, with notes. Live 2026-12-17 (`5612d13`, migration 032).
 1. a. The Pete Plan as designed: version 2, six sessions a week in the page's order, and his enrolment moved
       straight to it (plan `docs/superpowers/plans/2026-12-19-pete-plan-v2.md`).
