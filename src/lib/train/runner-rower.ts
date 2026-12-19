@@ -140,6 +140,12 @@ export function advanceRower(
     return { state: next, reasons: ['Done. It does not move your program or your targets.'] }
   }
 
+  if (rx.items.some((i) => i.kind === 'distance') && !rx.items.some((i) => i.kind === 'intervals')) {
+    if (result.kind !== 'untimed') throw new Error('a distance session needs an untimed result')
+    next.cursor += 1
+    return { state: next, reasons: ['Done. That moves you on to the next session.'] }
+  }
+
   const item = rx.items.find((i) => i.kind === 'intervals')
   if (!item || item.kind !== 'intervals') throw new Error('a core rower session needs an interval item')
   if (result.kind !== 'intervals') throw new Error('an interval session needs an interval result')

@@ -4,7 +4,7 @@ import { start, nextSessionKey, prescribe, advance } from '../runner'
 import { firstPace, formatPace } from '../runner-rower'
 import { applyTimeOff } from '../time-off'
 import type { Loading } from '../loading'
-import { programStateSchema, type ProgramState, type RowedPiece, type SessionResult } from '../format'
+import { programSchema, programStateSchema, type ProgramState, type RowedPiece, type SessionResult } from '../format'
 
 const pete = () => getProgram('pete-plan')!
 const LOADING: Loading = { step: 2.5, min: 20 }
@@ -358,5 +358,53 @@ describe('rower runner: a full three-week cycle', () => {
     if (item.kind !== 'intervals') throw new Error('expected intervals')
     expect(item.targetPace).toBe(118.2)
     expect(item.why).toBe('Hold your last average, 1:58.2, then row the last one as fast as you can.')
+  })
+})
+
+describe('rower runner: a core distance session', () => {
+  const distanceDef = () => {
+    const def = structuredClone(pete())
+    def.optional = []
+    delete def.extraSession
+    def.sessions = [
+      def.sessions[0],
+      {
+        key: 'core-steady',
+        name: 'Steady row',
+        hard: false,
+        slots: [
+          { kind: 'distance', minMeters: 8000, maxMeters: 10000, strokeRate: null, slowerThanIntervals: null, note: 'Steady.' },
+        ],
+      },
+    ]
+    return programSchema.parse(def)
+  }
+  const stAt = (cursor: number): ProgramState => ({
+    ...start(distanceDef(), { bests: {}, rowed: ROWED }),
+    cursor,
+    paces: { [pete().sessions[0].key]: 118.2 },
+  })
+  const rxD = (st: ProgramState, variant: 'full' | 'short' = 'full') =>
+    prescribe(distanceDef(), st, { variant, loading: LOADING })
+
+  it('a finished distance session moves the queue on and keeps every pace', () => {
+    const st = stAt(1)
+    const out = advance(distanceDef(), st, rxD(st), { kind: 'untimed' }, '2026-12-19')
+    expect(out.state.cursor).toBe(2)
+    expect(out.state.paces).toEqual(st.paces)
+    expect(out.state.lastSessionOn).toBe('2026-12-19')
+    expect(out.reasons).toEqual(['Done. That moves you on to the next session.'])
+  })
+  it('a short distance session keeps it next', () => {
+    const st = stAt(1)
+    const out = advance(distanceDef(), st, rxD(st, 'short'), { kind: 'untimed' }, '2026-12-19')
+    expect(out.state.cursor).toBe(1)
+    expect(out.reasons).toEqual(['Easy row done. Your planned session is still next.'])
+  })
+  it('a distance session with an interval result throws', () => {
+    const st = stAt(1)
+    expect(() => advance(distanceDef(), st, rxD(st), done(118), '2026-12-19')).toThrow(
+      'a distance session needs an untimed result'
+    )
   })
 })
