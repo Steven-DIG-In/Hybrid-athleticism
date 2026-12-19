@@ -36,7 +36,8 @@ DECLARE
     v_updated INT;
     v_sets JSONB := COALESCE(NULLIF(p_sets, 'null'::jsonb), '[]'::jsonb);
     v_cardio JSONB := NULLIF(p_cardio, 'null'::jsonb);
-    v_completes BOOLEAN := (p_state_after -> 'finished') = 'true'::jsonb;
+    -- An absent key is NULL here, and means not finished: COALESCE keeps IF NOT v_completes from skipping.
+    v_completes BOOLEAN := COALESCE((p_state_after -> 'finished') = 'true'::jsonb, FALSE);
 BEGIN
     IF v_user_id IS NULL THEN
         RAISE EXCEPTION 'not authenticated';

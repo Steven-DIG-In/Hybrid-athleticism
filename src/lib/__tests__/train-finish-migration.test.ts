@@ -83,6 +83,20 @@ describe('migration 033: train_save_result', () => {
         expect(text).toMatch(/IF v_enrolment_status = 'finished' THEN/)
     })
 
+    it('treats a missing finished flag as not finished, so the refusal cannot be skipped', () => {
+        const text = functionText()
+        expect(text).toContain(
+            "v_completes BOOLEAN := COALESCE((p_state_after -> 'finished') = 'true'::jsonb, FALSE);",
+        )
+        expect(text).toMatch(/IF NOT v_completes THEN\s+RAISE EXCEPTION 'program stays finished'/)
+    })
+
+    it('on a finished enrolment only a session whose state says finished can be corrected', () => {
+        const text = functionText()
+        expect(text).toContain("IF (v_session.state_after -> 'finished') IS DISTINCT FROM 'true'::jsonb THEN")
+        expect(text).toContain("ELSIF v_enrolment_status <> 'active' THEN")
+    })
+
     it('keeps 029\'s checks on a correction', () => {
         const text = functionText()
         expect(text).toContain("RAISE EXCEPTION 'session not correctable'")
