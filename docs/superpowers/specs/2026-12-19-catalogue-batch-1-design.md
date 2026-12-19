@@ -1,6 +1,6 @@
 # Catalogue batch 1: plans that end, sessions by time, running — design
 
-Status: approach A approved by Steven 2026-12-19; builder check done. This document awaits his approval.
+Status: approved by Steven 2026-12-19 ("full approval to build to your recommendations"); program set revised the same day.
 Research: `docs/superpowers/research/2026-12-17-catalogue-expansion.md` (rower plans),
 `docs/superpowers/research/2026-12-19-catalogue-expansion-domains.md` (running, bike, licences); full program tables
 in the local working notes `.superpowers/sdd/2026-12-17-catalogue/research-rower.md` and
@@ -15,14 +15,16 @@ what unlocks the most programs at once: plans that end, sessions set by time, an
 
 ## Goals
 
-- Four new programs, each run exactly as its source designs it:
+- Three new programs, each run exactly as its source designs it (Steven, 2026-12-19: he is not a beginner, but has not
+  run for a year because of his ACL; target a sub-28-minute 5K):
 
-| Program | Kind | Weeks | Core days + optional | Licence |
-|---|---|---|---|---|
-| NHS Couch to 5K | run | 9 | 3 | open (OGL v3, attribution, no NHS endorsement) |
-| Concept2 2k, 4 weeks | rower | 4 | 3 + 1 | personal use only |
-| Concept2 2k, 12 weeks (weeks 9-12 repeat 5-8) | rower | 12 | 3 + 1 | personal use only |
-| Pete Plan beginner | rower | 24 | 3 + 2 | not checked |
+| Program | Kind | Weeks | Days | Licence | Why |
+|---|---|---|---|---|---|
+| NHS Couch to 5K | run | 9 | 3 | open (OGL v3, attribution, no NHS endorsement) | his return to running: run/walk protects the knee |
+| Hal Higdon Intermediate 5K | run | 8 | 5 | reserved (personal use only) | the sub-28 plan, after Couch to 5K; entry: has raced a 5K, 15-20 miles a week |
+| Concept2 2k, 12 weeks (weeks 9-12 repeat 5-8) | rower | 12 | 3 + 1 | personal use only | rowing at his level; exercises sessions by time |
+
+- Later batches, for the wider catalogue: Pete Plan beginner (24 weeks), Concept2 2k 4 weeks, England Athletics 10k.
 
 - Plans can end. Finishing the last core session finishes the program: the app says so, and it joins his finished
   programs.
@@ -130,11 +132,25 @@ what unlocks the most programs at once: plans that end, sessions set by time, an
   enters.
 - Pace units: rower per 500 m as today; running shows no pace target in this batch (Couch to 5K sets none).
 
+### Running sessions (Higdon Intermediate 5K)
+- Easy runs and long runs by distance, run at a comfortable, talking pace (the source's words).
+- 400 m repeats: hard, faster than 5K race pace, with a recovery jog or walk of the same distance. So intervals can
+  have recovery by distance, not only rest by time. Warm-up 1-2 miles jogging plus a few 100 m strides (source).
+- Tempo runs (30-40 min, building to about 10K pace in the middle) and "fast" Saturday runs are set by feel: the app
+  shows the source's effort words as the session's guidance, no pace number.
+- A 5K test in week 4 and a 5K race in week 8, logged as tests/races (time recorded).
+- Optional at the start: his **target 5K time** (e.g. 28:00). When given, "5K race pace" also shows as a number
+  (28:00 → 5:36 per km). Nothing else derives from it (our call: the source sets every other pace by feel).
+- Distances: from the source's km version when the page has one; otherwise miles converted to metres and shown in km
+  (our call; he trains in km).
+
 ### Running as a kind of training
 - `domainSchema` gains `run` (bike follows later the same way). Each gets: a shelf with a coach line, its own picked days, a level in Train
   settings (default intermediate, as for the others), short labels (calendar, week strip), load scoring, the
   cardio logger, and history. One active program per kind, as now; programs of different kinds never coordinate.
-- Kit: Couch to 5K needs none beyond a watch or timer.
+- Kit: none beyond a watch or timer.
+- He also rows six days and lifts three; running adds 3 (Couch to 5K) or 5 (Higdon) days. Programs never coordinate
+  (Steven's rule); the dashboard shows each day's sessions and load, and he plans around them.
 
 ### Licence on every definition
 - Each definition records `licence`: `open`, `personal`, `reserved`, `unclear` or `unchecked`, with a short note and
@@ -147,8 +163,9 @@ what unlocks the most programs at once: plans that end, sessions set by time, an
   hold and existing definitions parse unchanged.
 - How the session and logging screens lay out blocks, within the existing Train look and the iPad sizes.
 - Load scoring for runs, matching how rower sessions score today.
-- Splitting the work into releases (suggested: engine + Concept2 rower plans; then run + Couch to 5K; then Pete Plan
-  beginner), each tested, reviewed and released on Steven's yes.
+- Splitting the work into releases (suggested: engine + Concept2 2k 12-week; then running + Couch to 5K; then Higdon
+  Intermediate 5K). Steven gave full approval to build and release to these recommendations (2026-12-19); each release
+  is still tested, reviewed and checked on an iPad-sized screen before it goes live.
 
 ## Steven's answers to the builder check (2026-12-19)
 
@@ -163,4 +180,6 @@ what unlocks the most programs at once: plans that end, sessions set by time, an
 4. All single steady pieces share one pace memory (Pete beginner's "comparable session"); intervals key by piece + rest.
 5. Optional sessions read and write pace memory in the new plans; they never move the queue.
 6. Correcting the session that finished a program changes its numbers but never reopens the program.
-7. The Concept2 4-week plan's "easy 2000 m, record time" sets its baseline pace.
+7. The Concept2 4-week plan's "easy 2000 m, record time" sets its baseline pace (later batch).
+8. A target 5K time only turns "5K race pace" into a number; other Higdon paces stay as effort words.
+9. Higdon distances come from the km version where the page has one, otherwise converted from miles.
