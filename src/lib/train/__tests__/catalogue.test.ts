@@ -216,7 +216,14 @@ describe('Pete Plan version 2', () => {
       expect(h.hard).toBe(true)
       expect(h.slots).toEqual(hard.slots)
     }
-    expect(v2().optional).toEqual([steady])
+    expect(v2().optional).toEqual([{ ...steady, key: 'extra-steady', name: 'Extra steady row' }])
+  })
+  it('names version 2\'s optional apart from its core steady rows, and leaves version 1\'s alone', () => {
+    expect(v2().optional.map((o) => ({ key: o.key, name: o.name }))).toEqual([{ key: 'extra-steady', name: 'Extra steady row' }])
+    expect(v1().optional.map((o) => o.key)).toEqual(['hard-distance', 'steady'])
+    expect(v2().gaps.at(-1)).toBe(
+      'The extra steady row is optional: do it any time, it never moves the plan, and it counts as a training day and as a session for time off. The source does not say.'
+    )
   })
   it('says six sessions and one rest day, and states the two new gaps', () => {
     expect(v2().description).toContain('six sessions a week')

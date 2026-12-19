@@ -138,8 +138,9 @@ export const petePlanV2: ProgramDefinition = {
     ...petePlan.gaps.slice(0, 3),
     'The page gives the order of the week but no rule for training fewer days. With fewer picked days the sessions keep their order and the cycle takes longer.',
     'A steady row ended short still counts as done; the page gives no rule.',
+    'The extra steady row is optional: do it any time, it never moves the plan, and it counts as a training day and as a session for time off. The source does not say.',
   ],
   sessions: [1, 2, 3].flatMap(weekV2),
-  optional: [petePlan.optional.find((o) => o.key === 'steady')!],
+  optional: [{ ...petePlan.optional.find((o) => o.key === 'steady')!, key: 'extra-steady', name: 'Extra steady row' }],
 }
 delete petePlanV2.extraSession

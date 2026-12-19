@@ -75,7 +75,7 @@ function simulate(
       const short = (behaviour === 'rough days' && rand() < 0.4) || (behaviour === 'patchy' && rand() < 0.1)
       const useOptional = rower && (behaviour === 'patchy' || behaviour === 'rough days') && rand() < 0.25
       const rx = prescribe(def, state, {
-        sessionKey: useOptional ? 'steady' : undefined,
+        sessionKey: useOptional ? def.optional.find((o) => !o.hard)!.key : undefined,
         variant: short ? 'short' : 'full',
         loading: LOADING,
       })
