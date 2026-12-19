@@ -124,6 +124,16 @@ export function prescribeRower(
   }
 }
 
+/** What an average pace means for the next target. `target` is null when there was none. */
+export function paceReason(avg: number, target: number | null): string {
+  const shown = formatPace(avg)
+  if (target === null) return `Average ${shown}. That is your target next time.`
+  const was = formatPace(target)
+  if (avg < target) return `Average ${shown}, faster than your ${was} target. That is your new target.`
+  if (avg === target) return `Average ${shown}, right on target. Same target next time.`
+  return `Average ${shown}, slower than your ${was} target. Next time you aim for ${shown}.`
+}
+
 export function advanceRower(
   state: ProgramState,
   rx: Prescription,
@@ -165,12 +175,6 @@ export function advanceRower(
   if (next.slowed) next.slowed = next.slowed.filter((key) => key !== rx.sessionKey)
   next.cursor += 1
 
-  const shown = formatPace(avg)
-  const was = formatPace(target)
-  let reason: string
-  if (!hadTarget) reason = `Average ${shown}. That is your target next time.`
-  else if (avg < target) reason = `Average ${shown}, faster than your ${was} target. That is your new target.`
-  else if (avg === target) reason = `Average ${shown}, right on target. Same target next time.`
-  else reason = `Average ${shown}, slower than your ${was} target. Next time you aim for ${shown}.`
+  const reason = paceReason(avg, hadTarget ? target : null)
   return { state: next, reasons: [reason] }
 }

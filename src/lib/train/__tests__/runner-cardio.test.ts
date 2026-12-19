@@ -1,0 +1,189 @@
+import { describe, it, expect } from 'vitest'
+import { start, nextSessionKey, prescribe, advance, currentWeek, optionalNow } from '../runner'
+import { shapeKey } from '../runner-cardio'
+import { paceReason } from '../runner-rower'
+import { clock } from '../numbers'
+import type { Loading } from '../loading'
+import type { ProgramState, SessionResult } from '../format'
+import { timedRowerProgram as def } from './fixtures/timed-rower-program'
+
+const LOADING: Loading = { step: 2.5, min: 20 }
+const fresh = (): ProgramState => start(def, { bests: {}, rowed: [] })
+const rx = (st: ProgramState, sessionKey?: string, variant: 'full' | 'short' = 'full') =>
+  prescribe(def, st, { sessionKey, variant, loading: LOADING })
+const item = (st: ProgramState, key: string) => rx(st, key).items[0]
+const rowed = (avgPace: number, seconds = 960, meters = 2000): SessionResult => ({
+  kind: 'cardio',
+  finished: true,
+  avgPace,
+  seconds,
+  meters,
+})
+const testDone: SessionResult = rowed(112.5, 450, 2000)
+const notDone: SessionResult = { kind: 'cardio', finished: false, avgPace: null, seconds: null, meters: null }
+const run = (st: ProgramState, key: string, result: SessionResult, variant: 'full' | 'short' = 'full') =>
+  advance(def, st, rx(st, key, variant), result, '2026-12-19')
+
+describe('cardio runner', () => {
+  it('starts with no rows and an empty pace memory', () => {
+    expect(fresh()).toEqual({ cursor: 0, lifts: {}, paces: {}, rowed: [], lastSessionOn: null, shapes: {} })
+  })
+
+  it('a finished test records its time and moves on', () => {
+    const out = run(fresh(), 'w1-test', testDone)
+    expect(out.state.lastTest).toEqual({ meters: 2000, seconds: 450 })
+    expect(out.state.cursor).toBe(1)
+    expect(out.reasons).toEqual(['2,000 m test: 7:30.0, 1:52.5 per 500 m.'])
+  })
+
+  it('first intervals aim at the latest test pace', () => {
+    const st = run(fresh(), 'w1-test', testDone).state
+    const i = item(st, 'w1-a')
+    expect(i).toMatchObject({
+      kind: 'pieces',
+      sport: 'row',
+      targetPace: 112.5,
+      why: 'First time at this workout: your 2,000 m test pace, 1:52.5.',
+    })
+  })
+
+  it('intervals with no test and no memory have no target', () => {
+    expect(item(fresh(), 'w1-a')).toMatchObject({
+      targetPace: null,
+      why: 'First time: row at a pace you can hold to the end. Your average sets the target for next time.',
+    })
+  })
+
+  it('finished intervals are remembered by shape, not by session', () => {
+    const st = run(fresh(), 'w1-a', rowed(110)).state
+    expect(st.shapes?.['t240/r120']).toEqual({ pace: 110, reps: 4 })
+    expect(item(st, 'w2-a')).toMatchObject({
+      targetPace: 110,
+      why: 'More pieces than last time: hold your average, 1:50.0.',
+    })
+  })
+
+  it('the same shape and reps asks to beat it', () => {
+    const st = run(fresh(), 'w1-a', rowed(110)).state
+    const again = run(st, 'w1-a', rowed(109)).state
+    expect(item(st, 'w1-a')).toMatchObject({
+      targetPace: 110,
+      why: 'Same workout as last time: aim to beat your average, 1:50.0.',
+    })
+    expect(again.shapes?.['t240/r120']).toEqual({ pace: 109, reps: 4 })
+  })
+
+  it('fewer pieces aim at the last average', () => {
+    const st = run(fresh(), 'w2-a', rowed(111)).state
+    expect(item(st, 'w1-a')).toMatchObject({
+      targetPace: 111,
+      why: 'Aim at your average from last time, 1:51.0.',
+    })
+  })
+
+  it('not finished stays next and keeps the target', () => {
+    const st = run(fresh(), 'w1-a', rowed(110)).state
+    const out = run(st, 'w1-a', notDone)
+    expect(out.state.cursor).toBe(st.cursor)
+    expect(out.state.shapes).toEqual(st.shapes)
+    expect(out.reasons).toEqual(['Not finished, so this session is still next and your target stays at 1:50.0.'])
+    expect(run(fresh(), 'w1-a', notDone).reasons).toEqual(['Not finished, so this session is still next.'])
+  })
+
+  it('an optional steady row writes the single memory and never moves the queue', () => {
+    const st = run(fresh(), 'w1-steady', rowed(125, 1000, 5000)).state
+    expect(st.cursor).toBe(0)
+    expect(st.shapes?.single).toEqual({ pace: 125, reps: 1 })
+    const out = run(fresh(), 'w1-steady', rowed(125, 1000, 5000))
+    expect(out.reasons).toEqual(['Average 2:05.0. That is your target next time. It does not move your program.'])
+  })
+
+  it('every single piece shares one memory', () => {
+    const st = run(fresh(), 'w1-steady', rowed(125, 1000, 5000)).state
+    expect(item(st, 'w2-steady')).toMatchObject({
+      targetPace: 125,
+      why: 'Aim at your average from your last steady row, 2:05.0.',
+    })
+  })
+
+  it('a first steady row has no target, even after a test', () => {
+    const st = run(fresh(), 'w1-test', testDone).state
+    expect(item(st, 'w1-steady')).toMatchObject({ targetPace: null })
+  })
+
+  it('a test slot shows the last time, or says what the time is for', () => {
+    expect(item(fresh(), 'w1-test')).toMatchObject({
+      kind: 'test',
+      lastPace: null,
+      why: 'Your time sets the pace for the interval sessions that follow.',
+    })
+    const st = run(fresh(), 'w1-test', testDone).state
+    expect(item(st, 'w2-test')).toMatchObject({
+      lastPace: 112.5,
+      why: 'Last time: 7:30.0, 1:52.5 per 500 m.',
+    })
+  })
+
+  it('the last core session finishes the plan', () => {
+    const st = { ...fresh(), cursor: 3 }
+    const out = run(st, 'w2-test', testDone)
+    expect(out.state.cursor).toBe(4)
+    expect(out.state.finished).toBe(true)
+    expect(out.reasons[out.reasons.length - 1]).toBe('That was the last session of Timed Rower. Program finished.')
+  })
+
+  it('an unfinished last session does not finish the plan', () => {
+    const out = run({ ...fresh(), cursor: 3 }, 'w2-test', notDone)
+    expect(out.state.cursor).toBe(3)
+    expect(out.state.finished).toBeUndefined()
+  })
+
+  it('a rough day keeps the session next and sets nothing', () => {
+    const p = rx(fresh(), undefined, 'short')
+    expect(p.items).toEqual([{ kind: 'easy', minutes: 15, why: 'Short version: 15 easy minutes.' }])
+    expect(p.hard).toBe(false)
+    const out = advance(def, fresh(), p, { kind: 'untimed' }, '2026-12-19')
+    expect(out.state.cursor).toBe(0)
+    expect(out.state.shapes).toEqual({})
+    expect(out.state.lastSessionOn).toBe('2026-12-19')
+    expect(out.reasons).toEqual(['Easy row done. Your planned session is still next.'])
+  })
+
+  it('a prescription carries its week, and the queue never wraps', () => {
+    expect(rx(fresh()).week).toBe(1)
+    expect(rx(fresh(), 'w2-a').week).toBe(2)
+    expect(nextSessionKey(def, { ...fresh(), cursor: 4 })).toBe('w2-test')
+  })
+
+  it('optional sessions follow the week of the last finished core session', () => {
+    for (const cursor of [0, 1, 2]) {
+      expect(optionalNow(def, { ...fresh(), cursor }).map((s) => s.key)).toEqual(['w1-steady'])
+    }
+    expect(optionalNow(def, { ...fresh(), cursor: 3 }).map((s) => s.key)).toEqual(['w2-steady'])
+    expect(optionalNow(def, { ...fresh(), cursor: 4, finished: true })).toEqual([])
+    expect(currentWeek(def, fresh())).toBe(1)
+    expect(currentWeek(def, { ...fresh(), cursor: 3 })).toBe(2)
+  })
+})
+
+describe('shapeKey', () => {
+  it('names the shape from the first piece', () => {
+    expect(shapeKey([{ seconds: 240, restSec: 120 }, { seconds: 240, restSec: 0 }])).toBe('t240/r120')
+    expect(shapeKey([{ meters: 500, restSec: 120 }, { meters: 500, restSec: 0 }])).toBe('m500/r120')
+    expect(shapeKey([{ meters: 5000, restSec: 0 }])).toBe('single')
+  })
+})
+
+describe('wording helpers', () => {
+  it('clock', () => {
+    expect(clock(336)).toBe('5:36')
+    expect(clock(1665)).toBe('27:45')
+    expect(clock(3750)).toBe('1:02:30')
+  })
+  it('paceReason', () => {
+    expect(paceReason(110, null)).toBe('Average 1:50.0. That is your target next time.')
+    expect(paceReason(109, 110)).toBe('Average 1:49.0, faster than your 1:50.0 target. That is your new target.')
+    expect(paceReason(110, 110)).toBe('Average 1:50.0, right on target. Same target next time.')
+    expect(paceReason(111, 110)).toBe('Average 1:51.0, slower than your 1:50.0 target. Next time you aim for 1:51.0.')
+  })
+})
