@@ -61,7 +61,7 @@ what unlocks the most programs at once: plans that end, sessions set by time, an
 
 - **A. Extend the queue engine (chosen by Steven, 2026-12-19).** A program stays a fixed sequence of sessions. Add: a
   last session after which the plan is finished; slots set by time; optional sessions that belong to a week; pace
-  memory by workout shape; running and bike as kinds using the rower logic generalised to cardio. Existing programs are
+  memory by workout shape; running as a kind using the rower logic generalised to cardio (bike reuses it later). Existing programs are
   untouched.
 - **B. A second engine for fixed-week plans** with week tables as their own model. Rejected: two sets of rules for
   missed days, moves, logging and the calendar, which every later feature (Garmin, device push, filters) would have to
@@ -96,11 +96,11 @@ what unlocks the most programs at once: plans that end, sessions set by time, an
 ### Sessions by time
 - New slot kinds alongside the existing ones:
   - **pieces by time**: one or more work pieces of a set duration with rests between (4 × 4 min / 2 min rest;
-    30 min steady). Work pieces may carry a target pace (rower, bike) or none (run).
+    30 min steady). Work pieces may carry a target pace (rower) or none (run).
   - **run/walk blocks**: an ordered list of blocks, each run or walk with a duration (NHS Couch to 5K), with the 5-min
     walk warm-up and cool-down shown as part of the session, as the source prescribes.
 - The session screen lists the blocks in order with their times and the total. No in-app timer in this batch.
-- Logging a timed session: finished or not, total time, distance (optional for runs; average pace for rower and bike
+- Logging a timed session: finished or not, total time, distance (optional for runs; average pace for rower
   intervals as the average of the work pieces, as Concept2 defines it), heart rate and effort as today.
 - **Not finished (our call, matching today's rule for intervals):** a session of the new kinds marked not finished stays
   next in the queue and keeps its target; that is how a run is repeated. An unfinished final test or race does not end
@@ -122,7 +122,7 @@ what unlocks the most programs at once: plans that end, sessions set by time, an
 - **Optional sessions and pace (our call):** in the new plans, optional sessions read and write the same shape memory
   as core ones, because both sources pace from your log ("the last time you did that workout"; "your most recent
   comparable session"). They still never move the queue.
-- **Tests and races** (Concept2 2000 m test, BikeErg 1000 m time trial, the plans' final race) are sessions of their own
+- **Tests and races** (Concept2 2000 m test and the plans' final race) are sessions of their own
   kind: they record a time and set the baseline pace. First time at a shape with no memory: the pace of the latest test
   or race for that program (our rule; the sources give none for the first interval session — written in `gaps`).
   Concept2 week 1 opens with the test (the 4-week plan's "easy 2000 m, record time" is its baseline row, our reading of
