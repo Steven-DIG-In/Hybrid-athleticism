@@ -340,9 +340,48 @@ describe('a plan that ends, with optional sessions by week', () => {
     expect(planned.map((s) => s.isNext)).toEqual([true, false, false, false])
     expect(planned.map((s) => s.sessionKey)).toEqual(['w1-a', 'w1-steady', 'w2-a', 'w2-test'])
   })
-  it('a dropped slot does not leave a gap in the move range of the last one', () => {
+  it('an extra day right after the last core session of a week takes that week', () => {
+    // Fri is place 2, and the runner reports week 1 at cursor 2.
+    const planned = planRower([1, 4, 5], 0)
+    expect(planned.map((s) => `${s.date} ${s.sessionKey}`).slice(0, 3)).toEqual([
+      '2026-12-21 w1-test',
+      '2026-12-24 w1-a',
+      '2026-12-25 w1-steady',
+    ])
+    // The same Friday, planned from cursor 2, is still week 1, then week 2 begins.
+    const from2 = planSessions({
+      def: rower, state: { cursor: 2 }, days: [1, 4, 5], moves: [], finishedOn: [], today: '2026-12-25', until: '2027-02-28',
+    })
+    expect(from2.map((s) => `${s.date} ${s.sessionKey}`)).toEqual([
+      '2026-12-25 w1-steady',
+      '2026-12-28 w2-a',
+      '2026-12-31 w2-test',
+    ])
+  })
+  it('a moved extra keeps the optional of its place in the queue', () => {
+    const planned = planSessions({
+      def: rower, state: { cursor: 0 }, days: [1, 2, 4], moves: [{ from: '2026-12-22', to: '2026-12-23' }],
+      finishedOn: [], today: START, until: '2027-02-28',
+    })
+    const keys = planned.map((s) => `${s.date} ${s.sessionKey}`).slice(0, 3)
+    expect(keys).toEqual(['2026-12-21 w1-test', '2026-12-23 w1-steady', '2026-12-24 w1-a'])
+    expect(planned[1]).toMatchObject({ from: '2026-12-22', extra: true, earliest: '2026-12-22', latest: '2026-12-23' })
+  })
+  it('the last kept session may be moved up to the end of the horizon, not just before a dropped slot', () => {
     const planned = planRower([1, 3, 5], 3)
     expect(planned).toHaveLength(1)
     expect(planned[0].earliest).toBe(START)
+    // Weeks of dropped slots follow it; its range runs to the day before the horizon's end (until + 7 days).
+    expect(planned[0].latest).toBe('2027-03-06')
+  })
+  it('a dropped extra leaves no hole in the range of the sessions around it', () => {
+    // No optional session for week 1, so the Tuesday extra is dropped.
+    const def = { ...rower, coreDaysPerWeek: 2, optional: rower.optional.filter((o) => o.week === 2) }
+    const planned = planSessions({
+      def, state: { cursor: 0 }, days: [1, 2, 4], moves: [], finishedOn: [], today: START, until: '2027-02-28',
+    })
+    expect(planned.slice(0, 2).map((s) => `${s.date} ${s.sessionKey}`)).toEqual(['2026-12-21 w1-test', '2026-12-24 w1-a'])
+    expect(planned[0].latest).toBe('2026-12-23')
+    expect(planned[1].earliest).toBe('2026-12-22')
   })
 })
