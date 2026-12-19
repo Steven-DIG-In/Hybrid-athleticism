@@ -41,8 +41,7 @@ export function coreDays(def: ProgramDefinition, days: number[]): number[] {
   return core
 }
 
-/** Takes the weekdays sorted, each once, as they are saved. */
-export function planSessions({ def, state, days, moves, finishedOn, today, until }: {
+type PlanArgs = {
   def: ProgramDefinition
   state: Pick<ProgramState, 'cursor'> & Partial<Pick<ProgramState, 'lastSessionOn'>>
   days: number[]
@@ -51,7 +50,39 @@ export function planSessions({ def, state, days, moves, finishedOn, today, until
   finishedOn: string[]
   today: string
   until: string
-}): PlannedSession[] {
+}
+
+/** Takes the weekdays sorted, each once, as they are saved. */
+export function planSessions(args: PlanArgs): PlannedSession[] {
+  const planned = planOnce(args)
+  // A slot dropped for rest days leaves a gap that the neighbours' ranges cannot see: a session moved
+  // across it lands on the slot before. So where a program has rest days, each date offered is tried
+  // by planning again with that move, and the range ends at the first date that is not honoured.
+  if (![...args.def.sessions, ...args.def.optional].some((s) => s.restDaysBefore !== undefined)) return planned
+  const honoured = (s: PlannedSession, to: string) => {
+    const moves = [...args.moves.filter((m) => m.from !== s.from), { from: s.from, to }]
+    const again = planOnce({ ...args, moves, until: to }).find((x) => x.from === s.from)
+    return again?.date === to && again.sessionKey === s.sessionKey
+  }
+  return planned.map((s) => {
+    let { earliest, latest } = s
+    for (let d = addDays(s.date, 1); d <= latest; d = addDays(d, 1)) {
+      if (!honoured(s, d)) {
+        latest = addDays(d, -1)
+        break
+      }
+    }
+    for (let d = addDays(s.date, -1); d >= earliest; d = addDays(d, -1)) {
+      if (!honoured(s, d)) {
+        earliest = addDays(d, 1)
+        break
+      }
+    }
+    return { ...s, earliest, latest }
+  })
+}
+
+function planOnce({ def, state, days, moves, finishedOn, today, until }: PlanArgs): PlannedSession[] {
   if (days.length === 0) return []
   const core = coreDays(def, days)
   const movedTo = new Map(moves.map((m) => [m.from, m.to]))
@@ -86,8 +117,6 @@ export function planSessions({ def, state, days, moves, finishedOn, today, until
   let queued = 0
   // The date of the queued session before, or of the last one done: a session that wants rest days
   // takes no slot within them. A slot skipped for this is dropped and the session waits for the next.
-  // Dates of core slots dropped for rest: a session moved past one would land on the slot before it.
-  const restDropped: string[] = []
   let prevQueued: string | null = state.lastSessionOn ?? null
   const assigned: {
     from: string
@@ -95,9 +124,6 @@ export function planSessions({ def, state, days, moves, finishedOn, today, until
     sessionKey: string
     extra: boolean
     isNext: boolean
-    /** Queued sessions only: the days of rest wanted before it, and the first date they allow. */
-    rest: number
-    notBefore: string | null
   }[] = []
   for (const { from, date } of slots) {
     if (core.includes(isoWeekday(from))) {
@@ -109,14 +135,10 @@ export function planSessions({ def, state, days, moves, finishedOn, today, until
       }
       const session = def.sessions[p % length]
       const rest = session.restDaysBefore ?? 0
-      const notBefore = rest > 0 && prevQueued !== null ? addDays(prevQueued, rest + 1) : null
-      if (notBefore !== null && date < notBefore) {
-        restDropped.push(date)
-        continue
-      }
+      if (rest > 0 && prevQueued !== null && date < addDays(prevQueued, rest + 1)) continue
       queued++
       prevQueued = date
-      assigned.push({ from, date, sessionKey: session.key, extra: false, isNext: place === 0, rest, notBefore })
+      assigned.push({ from, date, sessionKey: session.key, extra: false, isNext: place === 0 })
       continue
     }
     let key = def.extraSession
@@ -127,19 +149,11 @@ export function planSessions({ def, state, days, moves, finishedOn, today, until
       key = def.optional.find((o) => o.week === week)?.key
     }
     if (key === undefined) continue
-    assigned.push({ from, date, sessionKey: key, extra: true, isNext: false, rest: 0, notBefore: null })
+    assigned.push({ from, date, sessionKey: key, extra: true, isNext: false })
   }
   const planned = assigned.map((slot, i): PlannedSession => {
     const earliest = i === 0 ? firstFree : addDays(assigned[i - 1].date, 1)
-    let latest = addDays(assigned[i + 1]?.date ?? end, -1)
-    // It may be moved onto a dropped slot's date (its own `from` comes first) but not past one.
-    if (!slot.extra) {
-      const dropped = restDropped.find((d) => d > slot.date)
-      if (dropped !== undefined && dropped < latest) latest = dropped
-    }
-    // Moving it must not take the next queued session inside its rest days.
-    const following = slot.extra ? undefined : assigned.slice(i + 1).find((s) => !s.extra)
-    if (following && following.rest > 0) latest = latest < addDays(following.date, -following.rest - 1) ? latest : addDays(following.date, -following.rest - 1)
+    const latest = addDays(assigned[i + 1]?.date ?? end, -1)
     return {
       from: slot.from,
       date: slot.date,
@@ -147,7 +161,7 @@ export function planSessions({ def, state, days, moves, finishedOn, today, until
       extra: slot.extra,
       isNext: slot.isNext,
       name: findSession(def, slot.sessionKey).session.name,
-      earliest: slot.notBefore !== null ? later(earliest, slot.notBefore) : earliest,
+      earliest,
       latest,
     }
   })

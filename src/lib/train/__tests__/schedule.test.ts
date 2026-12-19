@@ -463,6 +463,47 @@ describe('rest days before a test or race', () => {
       expect(b.map(range)).toEqual(a.map(range))
     }
   })
+  it('after Tue to Wed the offered range stops before Thursday, and Thursday is not honoured', () => {
+    const input = { cursor: 1, state: { cursor: 1, lastSessionOn: null }, today: TUE, until: SUN2 }
+    const moved = plan(raceRestProgram, [2, 3, 4, 7], { ...input, moves: [{ from: TUE, to: WED }] })
+    expect(brief(moved)).toEqual([`${WED} easy`, `${SUN} race`])
+    expect(moved[0].latest < THU).toBe(true)
+    // What the old range offered: it lands on Wednesday, not Thursday.
+    const toThu = plan(raceRestProgram, [2, 3, 4, 7], { ...input, moves: [{ from: TUE, to: THU }] })
+    expect(brief(toThu)).toEqual([`${WED} easy`, `${SUN} race`])
+  })
+  it.each([
+    ['Tue, Wed, Thu, Sun', [2, 3, 4, 7]],
+    ['Tue, Wed, Thu, Sat, Sun', [2, 3, 4, 6, 7]],
+  ])('every date offered for a move is the date the session lands on (%s)', (_name, pickedDays) => {
+    for (const cursor of [0, 1, 2]) {
+      for (const existing of [[], [{ from: TUE, to: WED }], [{ from: WED, to: THU }]] as SessionMove[][]) {
+        const input = { cursor, state: { cursor, lastSessionOn: null }, today: TUE, until: SUN2 }
+        const base = plan(raceRestProgram, pickedDays, { ...input, moves: existing })
+        for (const session of base) {
+          for (let d = session.earliest; d <= session.latest; d = addDays(d, 1)) {
+            const moves = [...existing.filter((m) => m.from !== session.from), { from: session.from, to: d }]
+            const again = plan(raceRestProgram, pickedDays, { ...input, moves })
+            const landed = again.find((x) => x.from === session.from)
+            expect(landed?.date, `cursor ${cursor}, ${session.sessionKey} to ${d}, existing ${JSON.stringify(existing)}`).toBe(d)
+          }
+        }
+      }
+    }
+  })
+  it('the ranges of old programs are unchanged by the check', () => {
+    // Pinned from the plan before rest days existed: every slot between two sessions holds a session.
+    const sessions = plan(madcow, [1, 3, 5])
+    expect(sessions.slice(0, 3).map(range)).toEqual([[MON, MON, TUE], [WED, TUE, THU], [FRI, THU, SUN]])
+    for (const def of [pete2, getProgram('concept2-2k-12-week') as ProgramDefinition, getProgram('nhs-couch-to-5k') as ProgramDefinition]) {
+      const a = plan(def, [1, 3, 5])
+      expect(a.length).toBeGreaterThan(0)
+      for (const [i, s] of a.entries()) {
+        expect(s.earliest).toBe(i === 0 ? MON : addDays(a[i - 1].date, 1))
+        if (a[i + 1]) expect(s.latest).toBe(addDays(a[i + 1].date, -1))
+      }
+    }
+  })
   it('a session without the rule is not held back', () => {
     const sessions = plan(raceRestProgram, days, { cursor: 0, state: { cursor: 0, lastSessionOn: THU }, finishedOn: [THU], today: SAT })
     expect(brief(sessions)).toEqual([`${SAT} reps`, `${SUN} easy`, `${WED2} race`])
