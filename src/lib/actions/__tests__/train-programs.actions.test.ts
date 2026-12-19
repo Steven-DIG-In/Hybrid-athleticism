@@ -263,7 +263,7 @@ describe('getCatalogue', () => {
         expect(r.data.sections[0].items[0].def.key).toBe('madcow-5x5')
         expect(r.data.sections[0].items[0].rec).toMatchObject({ programKey: 'madcow-5x5', verdict: 'recommended' })
         expect(r.data.sections[0].items[0].active).toBeNull()
-        expect(r.data.sections[1].items[0].def.key).toBe('pete-plan')
+        expect(r.data.sections[1].items.map(i => i.def.key)).toContain('pete-plan')
     })
     it('says whether the settings were ever saved, since the advice rests on them', async () => {
         setup({ profiles: [profile] })
@@ -280,7 +280,7 @@ describe('getCatalogue', () => {
         setup({ profiles: [profile], program_enrolments: [enrolment(), enrolment({ id: 'e2', program_key: 'pete-plan', domain: 'rower', status: 'paused', state: peteState() })] })
         const r = await getCatalogue()
         expect(r.success && r.data.sections[0].items[0].active).toEqual({ enrolmentId: 'e1' })
-        expect(r.success && r.data.sections[1].items[0].active).toEqual({ enrolmentId: 'e2' })
+        expect(r.success && r.data.sections[1].items.find(i => i.def.key === 'pete-plan')?.active).toEqual({ enrolmentId: 'e2' })
     })
     it('a stopped program is remembered; one started over is not', async () => {
         setup({ profiles: [profile], program_enrolments: [enrolment({ status: 'stopped', ended_at: 'x' })] })

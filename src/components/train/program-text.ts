@@ -35,7 +35,7 @@ export const DOMAIN_SHORT: Record<Domain, string> = { strength: 'Lift', rower: '
 /** The same inside a sentence: "Days for lifting", "rowing planned". */
 export const DOMAIN_ACTIVITY: Record<Domain, string> = { strength: 'lifting', rower: 'rowing' }
 
-const PROGRAM_SHORT: Record<string, string> = { 'madcow-5x5': 'MC', 'pete-plan': 'PP' }
+const PROGRAM_SHORT: Record<string, string> = { 'madcow-5x5': 'MC', 'pete-plan': 'PP', 'concept2-2k-12-week': 'C2' }
 
 /** A program where there is room for two letters only, as on a phone's calendar. Its initials until it has its own. */
 export const programShortName = (key: string): string =>
@@ -224,7 +224,8 @@ export function outlineSession(def: ProgramDefinition, session: SessionDef): Ses
         if (slot.kind === 'ramp') return { title: def.lifts[slot.lift].name, lines: [setsInOrder(slot.sets)] }
         if (slot.kind === 'intervals') return { title: 'Intervals', lines: describeIntervals(slot.reps) }
         if (slot.kind === 'distance') return { title: 'Distance', lines: describeDistance(slot) }
-        return { title: slot.kind === 'test' ? 'Test' : 'Pieces', lines: slot.note ? [slot.note] : [] }
+        // Placeholder until Task 7 writes the real outline of timed pieces and tests.
+        return { title: slot.kind === 'test' ? 'Test' : 'Pieces', lines: [slot.note || 'Timed pieces.'] }
     })
     const has = (kind: Slot['kind']) => session.slots.some((slot) => slot.kind === kind)
     const note = has('ramp')

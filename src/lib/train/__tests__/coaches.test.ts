@@ -73,8 +73,8 @@ describe('coaches', () => {
   })
 
   it('holds Pete Plan version 2 back for five days, since it needs six', () => {
-    const [rec] = recommend('rower', steven, CATALOGUE)
-    expect(rec.programKey).toBe('pete-plan')
+    const rec = recommend('rower', steven, CATALOGUE).find((r) => r.programKey === 'pete-plan')!
+    expect(rec).toBeDefined()
     expect(rec.verdict).toBe('not-now')
     expect(rec.reasons).toContain('Needs 6 days a week, and you have 5.')
   })

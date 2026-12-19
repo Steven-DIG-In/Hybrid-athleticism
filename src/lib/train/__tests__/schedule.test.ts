@@ -385,3 +385,27 @@ describe('a plan that ends, with optional sessions by week', () => {
     expect(planned[1].earliest).toBe('2026-12-22')
   })
 })
+
+describe('Concept2 2k, 12 weeks', () => {
+  const c2 = getProgram('concept2-2k-12-week') as ProgramDefinition
+  const planC2 = (cursor: number) =>
+    planSessions({ def: c2, state: { cursor }, days: [1, 2, 4, 6], moves: [], finishedOn: [], today: MON, until: '2027-03-31' })
+
+  it('in the last week, the day 4 row is offered once and then nothing follows', () => {
+    const planned = planC2(34)
+    expect(planned.map((s) => `${s.date} ${s.sessionKey}`)).toEqual([
+      `${MON} w12-d2`,
+      `${TUE} w12-steady`,
+      `${THU} w12-d3`,
+    ])
+    expect(planned.map((s) => s.extra)).toEqual([false, true, false])
+  })
+  it('from the start, week 1 offers its steady row on the extra day', () => {
+    expect(planC2(0).slice(0, 4).map((s) => `${s.date} ${s.sessionKey}`)).toEqual([
+      `${MON} w1-d1`,
+      `${TUE} w1-steady`,
+      `${THU} w1-d2`,
+      `${SAT} w1-d3`,
+    ])
+  })
+})
