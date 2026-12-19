@@ -48,9 +48,12 @@ describe('definition format', () => {
   })
   it('rejects a last core session before the last week', () => {
     const p = clone()
-    p.sessions[3].week = 1
-    p.sessions[2].week = 1
-    bad(p)
+    p.sessions = p.sessions.slice(0, 2) // weeks 1 and 1, within the weekly cap; weeks stays 2
+    const r = programSchema.safeParse(p)
+    expect(r.success).toBe(false)
+    expect(r.error?.issues.map((i) => i.message)).toEqual([
+      'the last core session is in week 1, not week 2',
+    ])
   })
   it('rejects an optional session in a week past the end', () => {
     const p = clone()
