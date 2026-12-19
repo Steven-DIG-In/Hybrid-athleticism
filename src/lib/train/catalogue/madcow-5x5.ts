@@ -104,6 +104,7 @@ export const madcow5x5: ProgramDefinition = {
     },
     deadlift: { name: 'Deadlift', aliases: [], muscleGroup: 'Hamstrings', step: 2.5 },
   },
+  licence: { kind: 'unchecked', note: 'Not checked yet.', attribution: null },
   startStepsBelowBest: 3,
   dropOffer: { afterMisses: 3, fraction: 0.2 },
   timeOff: { kind: 'offer-restart', afterDays: 21, fraction: 0.9 },

@@ -156,7 +156,9 @@ export function describeSession(def: ProgramDefinition, session: SessionDef): Se
     const blocks = session.slots.map((slot): TextBlock => {
         if (slot.kind === 'ramp') return describeRamp(def, slot)
         if (slot.kind === 'intervals') return { title: null, lines: describeIntervals(slot.reps) }
-        return { title: null, lines: describeDistance(slot) }
+        if (slot.kind === 'distance') return { title: null, lines: describeDistance(slot) }
+        // Timed pieces and tests are shown in full by a later task.
+        return { title: null, lines: slot.note ? [slot.note] : [] }
     })
     return { key: session.key, name: session.name, hard: session.hard, blocks }
 }
@@ -189,6 +191,10 @@ export function describePrescribed(item: PrescribedItem): PrescribedText {
             }
         case 'easy':
             return { title: 'Easy row', lines: [`${item.minutes} minutes, easy`], why: item.why }
+        case 'pieces':
+            return { title: 'Pieces', lines: item.note ? [item.note] : [], why: item.why }
+        case 'test':
+            return { title: item.label === 'race' ? 'Race' : 'Test', lines: item.note ? [item.note] : [], why: item.why }
     }
 }
 
@@ -217,7 +223,8 @@ export function outlineSession(def: ProgramDefinition, session: SessionDef): Ses
     const items = session.slots.map((slot) => {
         if (slot.kind === 'ramp') return { title: def.lifts[slot.lift].name, lines: [setsInOrder(slot.sets)] }
         if (slot.kind === 'intervals') return { title: 'Intervals', lines: describeIntervals(slot.reps) }
-        return { title: 'Distance', lines: describeDistance(slot) }
+        if (slot.kind === 'distance') return { title: 'Distance', lines: describeDistance(slot) }
+        return { title: slot.kind === 'test' ? 'Test' : 'Pieces', lines: slot.note ? [slot.note] : [] }
     })
     const has = (kind: Slot['kind']) => session.slots.some((slot) => slot.kind === kind)
     const note = has('ramp')

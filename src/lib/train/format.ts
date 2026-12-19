@@ -36,10 +36,42 @@ const distanceSlotSchema = z.object({
   note: z.string(),
 })
 
+export const licenceSchema = z.object({
+  kind: z.enum(['open', 'personal', 'reserved', 'unclear', 'unchecked']),
+  note: z.string().min(1),
+  attribution: z.string().nullable(),
+})
+
+/** One timed or measured piece. Exactly one of `meters` / `seconds`. `restSec` is 0 after the last piece. */
+export const pieceSchema = z
+  .object({
+    meters: z.number().positive().optional(),
+    seconds: z.number().positive().optional(),
+    restSec: z.number().min(0),
+  })
+  .refine((p) => (p.meters === undefined) !== (p.seconds === undefined), {
+    message: 'a piece has exactly one of meters or seconds',
+  })
+
+const piecesSlotSchema = z.object({
+  kind: z.literal('pieces'),
+  pieces: z.array(pieceSchema).min(1),
+  note: z.string(),
+})
+
+const testSlotSchema = z.object({
+  kind: z.literal('test'),
+  meters: z.number().positive(),
+  label: z.enum(['test', 'race']),
+  note: z.string(),
+})
+
 const slotSchema = z.discriminatedUnion('kind', [
   rampSlotSchema,
   intervalsSlotSchema,
   distanceSlotSchema,
+  piecesSlotSchema,
+  testSlotSchema,
 ])
 
 const sessionDefSchema = z.object({
@@ -48,6 +80,8 @@ const sessionDefSchema = z.object({
   hard: z.boolean(),
   heavy: z.literal(true).optional(),
   slots: z.array(slotSchema).min(1),
+  /** Week of a program that has `weeks`. */
+  week: z.number().int().min(1).optional(),
 })
 
 const liftDefSchema = z.object({
@@ -65,6 +99,7 @@ const timeOffSchema = z.discriminatedUnion('kind', [
     fraction: z.number().gt(0).lte(1),
   }),
   z.object({ kind: z.literal('slower'), secondsPerWeek: z.number().positive() }),
+  z.object({ kind: z.literal('none') }),
 ])
 
 export const programSchema = z
@@ -95,9 +130,58 @@ export const programSchema = z
     optional: z.array(sessionDefSchema),
     /** Key of the optional session for picked days beyond `coreDaysPerWeek`. Without it the queue takes every day. */
     extraSession: z.string().optional(),
+    licence: licenceSchema,
+    /** A program that ends: core sessions carry a `week` from 1 to `weeks`. */
+    weeks: z.number().int().min(1).optional(),
+    /** Picked days beyond `coreDaysPerWeek` take the current week's optional session. */
+    extraByWeek: z.literal(true).optional(),
+    /** Whether a first session starts from the rows already on file. Default: rower programs. */
+    startRows: z.boolean().optional(),
   })
   .superRefine((p, ctx) => {
     const all = [...p.sessions, ...p.optional]
+    const issue = (message: string) => ctx.addIssue({ code: 'custom', message })
+    if (p.weeks !== undefined) {
+      const weeks = p.weeks
+      let prev = 0
+      for (const s of p.sessions) {
+        if (s.week === undefined) {
+          issue(`core session "${s.key}" has no week`)
+          continue
+        }
+        if (s.week < prev) issue(`core session "${s.key}" goes back to week ${s.week}`)
+        else if (s.week > prev + 1) issue(`core weeks skip from ${prev} to ${s.week}`)
+        prev = Math.max(prev, s.week)
+      }
+      if (prev !== weeks) issue(`the last core session is in week ${prev}, not week ${weeks}`)
+      const perWeek = new Map<number, number>()
+      for (const s of p.sessions) {
+        if (s.week !== undefined) perWeek.set(s.week, (perWeek.get(s.week) ?? 0) + 1)
+      }
+      for (const [w, n] of perWeek) {
+        if (n > p.coreDaysPerWeek) issue(`week ${w} has ${n} sessions, more than ${p.coreDaysPerWeek} a week`)
+      }
+      for (const s of p.optional) {
+        if (s.week === undefined || s.week > weeks) {
+          issue(`optional session "${s.key}" needs a week from 1 to ${weeks}`)
+        }
+      }
+    } else {
+      for (const s of all) {
+        if (s.week !== undefined) issue(`session "${s.key}" has a week but the program has no weeks`)
+      }
+      if (p.extraByWeek) issue('extraByWeek needs weeks')
+    }
+    if (p.extraByWeek && p.extraSession !== undefined) {
+      issue('extraByWeek and extraSession cannot both be set')
+    }
+    {
+      const kinds = new Set(all.flatMap((s) => s.slots.map((x) => x.kind)))
+      const timed = kinds.has('pieces') || kinds.has('test')
+      if (timed && (kinds.has('ramp') || kinds.has('intervals') || kinds.has('distance'))) {
+        issue('pieces and test slots cannot share a program with ramp, intervals or distance slots')
+      }
+    }
     if (p.extraSession !== undefined && !p.optional.some((s) => s.key === p.extraSession)) {
       ctx.addIssue({ code: 'custom', message: `extra session "${p.extraSession}" is not an optional session` })
     }
@@ -116,6 +200,17 @@ export const programSchema = z
         })
       }
       for (const slot of s.slots) {
+        if (slot.kind === 'pieces' && slot.pieces.length > 1) {
+          const first = slot.pieces[0]
+          const last = slot.pieces[slot.pieces.length - 1]
+          const equal = slot.pieces.every(
+            (x) => x.meters === first.meters && x.seconds === first.seconds,
+          )
+          const rests = slot.pieces.slice(0, -1).every((x) => x.restSec === first.restSec)
+          if (!equal || !rests || last.restSec !== 0) {
+            issue(`session "${s.key}" has uneven pieces (same size and rest, last rest 0)`)
+          }
+        }
         if (slot.kind === 'ramp' && !(slot.lift in p.lifts)) {
           ctx.addIssue({
             code: 'custom',
@@ -158,12 +253,17 @@ export const programStateSchema = z.object({
   slowed: z.array(z.string()).optional(),
   rowed: z.array(rowedPieceSchema),
   lastSessionOn: z.string().nullable(),
+  shapes: z.record(z.string(), z.object({ pace: z.number(), reps: z.number().int().min(1) })).optional(),
+  lastTest: z.object({ meters: z.number().positive(), seconds: z.number().positive() }).optional(),
+  finished: z.literal(true).optional(),
 })
 
 export type Domain = z.infer<typeof domainSchema>
 export type Level = z.infer<typeof levelSchema>
 export type Goal = z.infer<typeof goalSchema>
 export type RampSet = z.infer<typeof rampSetSchema>
+export type Licence = z.infer<typeof licenceSchema>
+export type Piece = z.infer<typeof pieceSchema>
 export type Slot = z.infer<typeof slotSchema>
 export type SessionDef = z.infer<typeof sessionDefSchema>
 export type LiftDef = z.infer<typeof liftDefSchema>
@@ -190,6 +290,23 @@ export type PrescribedItem =
       why: string
     }
   | { kind: 'easy'; minutes: number; why: string }
+  | {
+      kind: 'pieces'
+      sport: 'row' | 'run'
+      pieces: Piece[]
+      targetPace: number | null
+      note: string
+      why: string
+    }
+  | {
+      kind: 'test'
+      sport: 'row' | 'run'
+      meters: number
+      label: 'test' | 'race'
+      lastPace: number | null
+      note: string
+      why: string
+    }
 
 export type Prescription = {
   sessionKey: string
@@ -198,6 +315,7 @@ export type Prescription = {
   variant: 'full' | 'short'
   hard: boolean
   optional: boolean
+  week?: number
   loading: Loading
   items: PrescribedItem[]
 }
@@ -206,5 +324,13 @@ export type SessionResult =
   | { kind: 'lifting'; tops: Record<string, { reps: number; weight: number } | null> }
   | { kind: 'intervals'; avgPace: number | null; finished: boolean }
   | { kind: 'untimed' }
+  | {
+      kind: 'cardio'
+      finished: boolean
+      /** Seconds per 500 m. Rower only. */
+      avgPace: number | null
+      seconds: number | null
+      meters: number | null
+    }
 
 export type StartInputs = { bests: Record<string, number>; rowed: RowedPiece[] }

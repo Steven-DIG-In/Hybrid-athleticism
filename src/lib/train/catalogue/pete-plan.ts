@@ -71,6 +71,7 @@ export const petePlan: ProgramDefinition = {
     'Optional sessions can be done any time, never move the queue, and count as training days. They also count as a session for time off, and hard distance counts as a hard day. The source does not say.',
   ],
   lifts: {},
+  licence: { kind: 'unchecked', note: 'Not checked yet.', attribution: null },
   startStepsBelowBest: 0,
   dropOffer: null,
   timeOff: { kind: 'slower', secondsPerWeek: 1 },

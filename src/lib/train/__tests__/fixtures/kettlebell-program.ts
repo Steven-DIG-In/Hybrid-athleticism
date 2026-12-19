@@ -30,6 +30,7 @@ export const kettlebellProgram: ProgramDefinition = {
     press: { name: 'Kettlebell Press', aliases: [], muscleGroup: 'Shoulders', step: 4 },
     squat: { name: 'Goblet Squat', aliases: [], muscleGroup: 'Quads', step: 4 },
   },
+  licence: { kind: 'unchecked', note: 'Not checked yet.', attribution: null },
   startStepsBelowBest: 1,
   dropOffer: null,
   timeOff: { kind: 'offer-restart', afterDays: 21, fraction: 0.9 },
