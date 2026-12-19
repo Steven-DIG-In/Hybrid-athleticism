@@ -8,7 +8,7 @@ Personal multi-agent AI coaching platform. Single real user (Steven); the archit
 ## Commands
 
 - `npm run dev` — Next dev server on port 3001 (not 3000).
-- `npm test` — `vitest run`; suite is 2,036 passing + 1 todo (2026-12-17). `npm run test:watch` for watch mode. Tests live in `src/**/__tests__/`, mock Supabase via `vi.mock` + `vi.hoisted` — no DB access.
+- `npm test` — `vitest run`; suite is 2,051 passing + 1 todo (2026-12-19). `npm run test:watch` for watch mode. Tests live in `src/**/__tests__/`, mock Supabase via `vi.mock` + `vi.hoisted` — no DB access.
 - `npm run build` / `npm run lint` — standard Next build and eslint.
 - One-off probes live in `scripts/` (`test-engine.ts`, `introspect-db.ts`, …) — run with `npx tsx`.
 
@@ -34,6 +34,7 @@ Personal multi-agent AI coaching platform. Single real user (Steven); the archit
   - The dashboard (`ProgramsDashboard`) and the Train tab both read `getTrainHome().plan`; keep it the only source of dates. An active AI block shows below the programs (`BlockDashboard`). Design: `docs/superpowers/specs/2026-12-17-train-dashboard-design.md`.
   - **How it felt** (`train_feelings`, 032): five faces and a note per lift and per session. For looking back only; nothing in a program may read it. It saves through `/api/train/feelings`, not a Server Action, because those wait for each other and a stuck one would hold up sets and Finish.
   - A missed lift repeats. Weights are stored exactly and rounded to the loadable step only when shown.
+  - Programs run as their source designs them (Steven, 2026-12-19). The Pete Plan v2 queue is the page's six-session week (intervals, steady, intervals, steady, hard distance, steady) over a three-week cycle; a core distance row moves the queue on and changes no pace. v1 (two interval sessions + optional extras) stays for enrolments on it.
 - `src/core/` is a retired rebuild — do not put new work there. The one live piece is `src/core/domains/endurance/` (immutable endurance prescriptions, wired into generation and `/data/endurance`). Everything else ships in `src/lib/`.
 - **Check-in/readiness loop — wired 2026-09-07** (was the known half-built area). All three stages existed with ZERO callers: `checkAndTriggerCheckIn`, `submitSelfReport` and `runCheckInCycle`. Consequence: `athlete_self_reports` stayed empty, all 14 `check_in_windows` sat at `open`, `getReadiness` could only ever return `UNKNOWN`, and `runCheckInCycle` ran on its neutral fallbacks — pinning ~35% of the recovery weighting (sleep/energy/stress/motivation/soreness) to a constant. Now: `/dashboard/check-in` form → `completeWeeklyCheckIn` (report → trigger → cycle, in that order — the trigger writes the completion counters the cycle reads). The due-check (`getDueCheckIn`) is READ-ONLY by design; viewing the dashboard must never advance the coaching cycle. The scheduling rule is pure and unit-tested in `src/lib/check-in/trigger.ts`.
 
