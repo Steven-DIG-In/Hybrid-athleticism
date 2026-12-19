@@ -24,7 +24,7 @@ import {
     type StartInputs,
 } from '@/lib/train/format'
 import type { Loading } from '@/lib/train/loading'
-import { needsRows, start } from '@/lib/train/runner'
+import { needsRows, repeatWeek, start } from '@/lib/train/runner'
 import { applyDrop, applyTimeOff, dropOffers, restartInputs } from '@/lib/train/time-off'
 import { closeMesocycle } from './block-retrospective.actions'
 import {
@@ -451,6 +451,26 @@ export async function acceptDrop(id: string, lift: string): Promise<ActionResult
         }
 
         const saved = await writeEnrolment(ctx, row, { state: applyDrop(def, state, lift) })
+        if (!saved.ok) return saved.message === 'enrolment changed' ? fail(CHANGED) : dbFail(saved.message)
+        refreshTrain()
+        return { success: true, data: null }
+    })
+}
+
+/** Back to the first session of the week he is on. Nothing he logged changes. */
+export async function repeatTrainWeek(id: string): Promise<ActionResult<null>> {
+    return runSignedIn(SAVE_FAILED, async ctx => {
+        const live = await loadLiveEnrolment(ctx, id)
+        if (!live.success) return live
+        const row = live.data
+        if (await hasOpenSession(ctx, id)) return dbFail('session still open')
+
+        const def = getProgram(row.program_key, row.program_version)
+        if (!def) return fail(PROGRAM_NOT_FOUND)
+        const state = programStateSchema.parse(row.state)
+        if (!def.repeatWeek || state.cursor <= 0 || state.finished) return fail('There is no week to repeat yet.')
+
+        const saved = await writeEnrolment(ctx, row, { state: repeatWeek(def, state) })
         if (!saved.ok) return saved.message === 'enrolment changed' ? fail(CHANGED) : dbFail(saved.message)
         refreshTrain()
         return { success: true, data: null }

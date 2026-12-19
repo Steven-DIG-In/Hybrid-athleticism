@@ -150,6 +150,8 @@ export const programSchema = z
     weeks: z.number().int().min(1).optional(),
     /** Picked days beyond `coreDaysPerWeek` take the current week's optional session. */
     extraByWeek: z.literal(true).optional(),
+    /** Lets him go back to the first session of the week he is on. Needs `weeks`. */
+    repeatWeek: z.literal(true).optional(),
     /** Whether a first session starts from the rows already on file. Default: rower programs. */
     startRows: z.boolean().optional(),
   })
@@ -186,6 +188,7 @@ export const programSchema = z
         if (s.week !== undefined) issue(`session "${s.key}" has a week but the program has no weeks`)
       }
       if (p.extraByWeek) issue('extraByWeek needs weeks')
+      if (p.repeatWeek) issue('repeatWeek needs weeks')
     }
     if (p.extraByWeek && p.extraSession !== undefined) {
       issue('extraByWeek and extraSession cannot both be set')

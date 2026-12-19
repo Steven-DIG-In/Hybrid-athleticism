@@ -10,7 +10,7 @@ import type { ActionResult } from "@/lib/types/training.types"
 import { EnrolmentActions } from "./EnrolmentActions"
 import { EnrolmentDays } from "./EnrolmentDays"
 import { LoadView } from "./LoadView"
-import { currentNumbers, dayLabel, isLive, progressLine, statusLabel } from "./train-home.state"
+import { currentNumbers, dayLabel, isLive, progressLine, repeatWeekOffer, statusLabel } from "./train-home.state"
 import { usesCardioSlots } from "@/lib/train/runner"
 import { useLoad } from "./use-load"
 
@@ -110,7 +110,7 @@ export function EnrolmentScreen({ enrolmentId }: { enrolmentId: string }) {
                             </ul>
                         </section>
 
-                        <EnrolmentActions enrolmentId={enrolmentId} def={def} status={status} onChanged={refresh} />
+                        <EnrolmentActions enrolmentId={enrolmentId} def={def} status={status} repeat={repeatWeekOffer(page)} onChanged={refresh} />
                     </div>
                 )
             }}

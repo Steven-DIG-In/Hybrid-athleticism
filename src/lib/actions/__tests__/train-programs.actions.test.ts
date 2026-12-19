@@ -6,12 +6,22 @@ import { getProgram } from '@/lib/train/catalogue'
 import { applyTimeOff, restartInputs } from '@/lib/train/time-off'
 import { prescribe, start } from '@/lib/train/runner'
 import type { ProgramDefinition } from '@/lib/train/format'
+import { runWalkProgram } from '@/lib/train/__tests__/fixtures/run-walk-program'
 
 const { current, closeMesocycle } = vi.hoisted(() => ({
     current: { client: null as unknown },
     closeMesocycle: vi.fn(),
 }))
 
+const injected = vi.hoisted(() => ({ def: null as unknown }))
+vi.mock('@/lib/train/catalogue', async orig => {
+    const actual = await orig<typeof import('@/lib/train/catalogue')>()
+    return {
+        ...actual,
+        getProgram: (key: string, version?: number) =>
+            injected.def && key === 'run-walk-fixture' ? injected.def : actual.getProgram(key, version),
+    }
+})
 vi.mock('next/cache', () => ({ revalidatePath: vi.fn() }))
 vi.mock('@/lib/supabase/server', () => ({ createClient: vi.fn(async () => current.client) }))
 vi.mock('../block-retrospective.actions', () => ({ closeMesocycle }))
@@ -23,6 +33,7 @@ import {
     getProgramStart,
     getTrainSettings,
     hasActivePrograms,
+    repeatTrainWeek,
     restartEnrolment,
     saveTrainDays,
     saveTrainSettings,
@@ -88,7 +99,7 @@ beforeEach(() => {
     closeMesocycle.mockReset()
     closeMesocycle.mockResolvedValue({ success: true, data: { retrospectiveMesocycleId: 'm1' } })
 })
-afterEach(() => vi.restoreAllMocks())
+afterEach(() => { vi.restoreAllMocks(); injected.def = null })
 
 describe('not signed in', () => {
     it('every action returns an error and writes nothing', async () => {
@@ -747,6 +758,54 @@ describe('acceptDrop', () => {
     it('refuses an ended program', async () => {
         setup({ program_enrolments: [enrolment({ state: missed(), status: 'stopped' })] })
         expect((await acceptDrop('e1', 'squat')).success).toBe(false)
+        expect(fake.writes).toEqual([])
+    })
+})
+
+describe('repeatTrainWeek', () => {
+    const sessions = [1, 2].flatMap(week =>
+        [1, 2, 3].map(n => ({ ...runWalkProgram.sessions[0], key: `w${week}-r${n}`, name: `W${week} R${n}`, week })))
+    const rep = { ...runWalkProgram, weeks: 2, sessions, optional: [], extraByWeek: undefined, repeatWeek: true } as ProgramDefinition
+    const runState = (cursor: number) => ({ ...start(rep, { bests: {}, rowed: [] }), cursor })
+    const runRow = (over: Record<string, unknown> = {}) =>
+        enrolment({ program_key: 'run-walk-fixture', program_version: 1, domain: 'run', state: runState(4), ...over })
+    const spy = () => { injected.def = rep }
+
+    it('sets the cursor back, filtered on the revision it read, and raises it', async () => {
+        spy()
+        setup({ program_enrolments: [runRow()] })
+        expect(await repeatTrainWeek('e1')).toEqual({ success: true, data: null })
+        expect(row('e1').revision).toBe(4)
+        expect(row('e1').state.cursor).toBe(3)
+        const w = fake.writes.find(x => x.table === 'program_enrolments') as any
+        expect(JSON.stringify(w)).toContain('revision')
+        expect(revalidatePath).toHaveBeenCalledWith('/train')
+    })
+    it('refuses while a session is open', async () => {
+        spy()
+        setup({ program_enrolments: [runRow()], program_sessions: [openSession] })
+        expect(await repeatTrainWeek('e1')).toEqual({ success: false, error: 'Finish or discard your open session first.' })
+        expect(fake.writes).toEqual([])
+    })
+    it('refuses when the row changed after it was read', async () => {
+        spy()
+        setup({ program_enrolments: [runRow()] }, table => {
+            if (table === 'program_sessions') row('e1').revision = 4
+        })
+        expect(await repeatTrainWeek('e1')).toEqual({
+            success: false, error: 'Your program changed on another screen. Reload and try again.',
+        })
+        expect(row('e1').state.cursor).toBe(4)
+    })
+    it('says so when there is no week to repeat', async () => {
+        spy()
+        setup({ program_enrolments: [runRow({ state: runState(0) })] })
+        expect(await repeatTrainWeek('e1')).toEqual({ success: false, error: 'There is no week to repeat yet.' })
+        expect(fake.writes).toEqual([])
+    })
+    it('refuses a program that does not allow it', async () => {
+        setup({ program_enrolments: [enrolment()] })
+        expect(await repeatTrainWeek('e1')).toEqual({ success: false, error: 'There is no week to repeat yet.' })
         expect(fake.writes).toEqual([])
     })
 })

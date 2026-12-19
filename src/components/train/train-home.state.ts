@@ -131,3 +131,12 @@ export const restartQuestion = (def: ProgramDefinition) =>
 
 export const stopQuestion = (name: string) =>
     `Stop ${name}? Its history stays. You can start it again from the catalogue.`
+
+/** The week he could go back to, or null: only for a program that allows it, still live, started, not finished. */
+export function repeatWeekOffer(page: Pick<EnrolmentPage, 'def' | 'state' | 'status'>): { week: number } | null {
+    const { def, state, status } = page
+    if (!def.repeatWeek || !isLive(status) || state.cursor <= 0 || state.finished) return null
+    return { week: currentWeek(def, state) }
+}
+
+export const repeatQuestion = (week: number) => `Go back to the first run of week ${week}? Nothing you logged changes.`

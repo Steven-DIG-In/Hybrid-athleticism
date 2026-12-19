@@ -1,5 +1,7 @@
 import { describe, it, expect } from 'vitest'
-import { start, nextSessionKey, prescribe, advance, currentWeek, optionalNow, usesCardioSlots } from '../runner'
+import { start, nextSessionKey, prescribe, advance, currentWeek, optionalNow, usesCardioSlots, repeatWeek } from '../runner'
+import { programSchema } from '../format'
+import type { ProgramDefinition } from '../format'
 import { shapeKey } from '../runner-cardio'
 import { paceReason } from '../runner-rower'
 import { clock } from '../numbers'
@@ -298,5 +300,49 @@ describe('run and walk programs', () => {
 
   it('a rower still has a short version without a sport', () => {
     expect(rx(fresh(), 'w1-a', 'short').items).toEqual([{ kind: 'easy', minutes: 15, why: 'Short version: 15 easy minutes.' }])
+  })
+})
+
+describe('repeat this week', () => {
+  const sessions = [1, 2].flatMap((week) =>
+    [1, 2, 3].map((n) => ({ ...runWalkProgram.sessions[0], key: `w${week}-r${n}`, name: `Week ${week} run ${n}`, week })),
+  )
+  const base: ProgramDefinition = { ...runWalkProgram, weeks: 2, sessions, optional: [], extraByWeek: undefined }
+  const rep: ProgramDefinition = { ...base, repeatWeek: true }
+  const at = (cursor: number): ProgramState => ({
+    ...start(rep, { bests: {}, rowed: [] }),
+    cursor,
+    lastSessionOn: '2026-12-18',
+    shapes: { 'x/y': { pace: 300, reps: 2 } },
+  })
+
+  it('goes back to the first run of the week just worked on', () => {
+    expect(repeatWeek(rep, at(4)).cursor).toBe(3)
+    expect(repeatWeek(rep, at(5)).cursor).toBe(3)
+  })
+  it('a finished week goes back to its own first run', () => {
+    expect(repeatWeek(rep, at(3)).cursor).toBe(0)
+    expect(repeatWeek(rep, at(6)).cursor).toBe(3)
+  })
+  it('changes nothing but the cursor', () => {
+    const before = at(4)
+    const after = repeatWeek(rep, before)
+    expect(after).toEqual({ ...before, cursor: 3 })
+    expect(after.lastSessionOn).toBe('2026-12-18')
+    expect(after.shapes).toEqual(before.shapes)
+  })
+  it('has nothing to repeat at the start', () => {
+    expect(() => repeatWeek(rep, at(0))).toThrow('nothing to repeat')
+  })
+  it('throws when the plan is finished', () => {
+    expect(() => repeatWeek(rep, { ...at(6), finished: true })).toThrow('nothing to repeat')
+  })
+  it('throws for a program without the flag', () => {
+    expect(() => repeatWeek(base, at(4))).toThrow('this program has no week to repeat')
+  })
+  it('the flag needs weeks', () => {
+    const bad = { ...rep, weeks: undefined, sessions: sessions.map((s) => ({ ...s, week: undefined })) }
+    expect(programSchema.safeParse(bad).success).toBe(false)
+    expect(programSchema.safeParse(rep).success).toBe(true)
   })
 })

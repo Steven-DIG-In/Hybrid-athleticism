@@ -30,6 +30,14 @@ export function currentWeek(def: ProgramDefinition, state: ProgramState): number
   return def.sessions[Math.min(state.cursor, def.sessions.length) - 1].week ?? 1
 }
 
+/** Back to the first core session of the week just worked on. Changes nothing else. */
+export function repeatWeek(def: ProgramDefinition, state: ProgramState): ProgramState {
+  if (!def.repeatWeek) throw new Error('this program has no week to repeat')
+  if (state.cursor <= 0 || state.finished) throw new Error('nothing to repeat')
+  const week = currentWeek(def, state)
+  return { ...state, cursor: def.sessions.findIndex((s) => (s.week ?? 1) === week) }
+}
+
 /** The optional sessions open now: all, or this week's when the program has weeks. None once finished. */
 export function optionalNow(def: ProgramDefinition, state: ProgramState): SessionDef[] {
   if (def.weeks === undefined) return def.optional

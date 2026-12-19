@@ -16,6 +16,8 @@ import {
     queuedSessionLabel,
     restartKey,
     restartQuestion,
+    repeatWeekOffer,
+    repeatQuestion,
     restartSentence,
     resumeSentence,
     startLabels,
@@ -201,5 +203,37 @@ describe('a run program never shows lift or rower copy', () => {
         expect(restartSentence(24, 'run')).toBe('You have not done this for 24 days. Start over from the first session?')
         expect(restartSentence(24, 'rower')).toBe('You have not done this for 24 days. Start over from the first session?')
         expect(restartSentence(24, 'strength')).toBe('You have not done this for 24 days. Start over at 90% of your last weights?')
+    })
+})
+
+describe('repeatWeekOffer', () => {
+    const sessions = [1, 2].flatMap(week =>
+        [1, 2, 3].map(n => ({ ...runWalkProgram.sessions[0], key: `w${week}-r${n}`, name: `W${week} R${n}`, week })))
+    const rep = { ...runWalkProgram, weeks: 2, sessions, optional: [], extraByWeek: undefined, repeatWeek: true } as ProgramDefinition
+    const page = (over: Record<string, unknown> = {}) => ({
+        def: rep, state: { ...start(rep, { bests: {}, rowed: [] }), cursor: 4 }, status: 'active', ...over,
+    }) as never
+    it('offers the week just worked on', () => {
+        expect(repeatWeekOffer(page())).toEqual({ week: 2 })
+        expect(repeatWeekOffer(page({ status: 'paused' }))).toEqual({ week: 2 })
+    })
+    it('offers nothing at the start', () => {
+        expect(repeatWeekOffer(page({ state: { ...start(rep, { bests: {}, rowed: [] }), cursor: 0 } }))).toBeNull()
+    })
+    it('offers nothing once finished or ended', () => {
+        expect(repeatWeekOffer(page({ state: { ...start(rep, { bests: {}, rowed: [] }), cursor: 6, finished: true } }))).toBeNull()
+        expect(repeatWeekOffer(page({ status: 'finished' }))).toBeNull()
+        expect(repeatWeekOffer(page({ status: 'stopped' }))).toBeNull()
+    })
+    it('offers nothing without the flag, and never for the lifting and rower programs', () => {
+        expect(repeatWeekOffer(page({ def: { ...rep, repeatWeek: undefined } }))).toBeNull()
+        for (const key of ['madcow-5x5', 'pete-plan', 'concept2-2k-12-week']) {
+            const def = getProgram(key) as ProgramDefinition
+            expect(def.repeatWeek).toBeUndefined()
+            expect(repeatWeekOffer(page({ def, state: { ...start(def, { bests: { squat: 100, bench: 80, row: 70, press: 50, deadlift: 120 }, rowed: [{ meters: 10000, seconds: 2400 }] }), cursor: 2 } }))).toBeNull()
+        }
+    })
+    it('words the question', () => {
+        expect(repeatQuestion(2)).toBe('Go back to the first run of week 2? Nothing you logged changes.')
     })
 })
