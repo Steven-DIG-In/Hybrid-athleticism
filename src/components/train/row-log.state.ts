@@ -67,6 +67,26 @@ function singlePiece(rx: Prescription): { meters: number | null; seconds: number
     return { meters: null, seconds: null, isTest: false, rows: false }
 }
 
+/** Whether the metres field is asked on a `piece` form. A run never insists, but a finished test's are set. */
+export function metresAsked(rx: Prescription, finished: boolean): boolean {
+    const piece = singlePiece(rx)
+    if (isRun(rx)) return !(piece.isTest && finished)
+    return finished ? piece.meters === null : true
+}
+
+/**
+ * The metres a row counts for, by the rule the server uses: a finished test was run over its set
+ * distance; otherwise what he typed; a finished run by distance with the field cleared took the
+ * prescribed distance. Null when there is none to count. Rowers' pace is kept by their own rule.
+ */
+export function effectiveMetres(rx: Prescription, f: RowFields): number | null {
+    const piece = singlePiece(rx)
+    if (piece.isTest && f.finished) return piece.meters
+    const typed = parseMeters(f.meters)
+    if (typed !== null || f.meters.trim() !== '') return typed
+    return f.finished ? piece.meters : null
+}
+
 /** The label of the "finished" switch. */
 export function finishedLabel(rx: Prescription): string {
     const kind = rowKind(rx)
@@ -166,12 +186,13 @@ export function workedOutPace(rx: Prescription, f: RowFields): number | null {
 export function workedOutPacePerKm(rx: Prescription, f: RowFields): number | null {
     const kind = rowKind(rx)
     if (!isRun(rx) || (kind !== 'piece' && kind !== 'timed')) return null
+    // Several pieces have rests and jogs in their minutes: a pace per km would mislead.
+    if (kind === 'timed' && !isRunWalk(rx)) return null
     let seconds: number | null
     let meters: number | null
     if (kind === 'piece') {
-        const piece = singlePiece(rx)
         seconds = parseTime(f.time)
-        meters = f.finished && piece.isTest ? piece.meters : parseMeters(f.meters)
+        meters = effectiveMetres(rx, f)
     } else {
         const minutes = parseMinutes(shownMinutes(rx, f))
         seconds = minutes === null ? null : minutes * 60
@@ -206,7 +227,6 @@ export function buildRowInput(rx: Prescription, f: RowFields): { input: RowInput
     let minutes: number | null
     let seconds: number | undefined
     if (kind === 'piece') {
-        const piece = singlePiece(rx)
         const typed = parseTime(f.time)
         if (typed === null) errors.time = 'Enter the time as m:ss.t, like 7:30.0, or h:mm:ss.'
         minutes = typed === null ? null : round2(typed / 60)
@@ -217,7 +237,7 @@ export function buildRowInput(rx: Prescription, f: RowFields): { input: RowInput
         const run = isRun(rx)
         // Metres are set when the piece is by distance or a test, and he finished it. Otherwise he says how far.
         // A run never insists: the distance is optional, and a finished test's is hidden.
-        const asked = run ? !(piece.isTest && f.finished) : f.finished ? piece.meters === null : true
+        const asked = metresAsked(rx, f.finished)
         if (asked && !blank(f.meters)) {
             if (parseMeters(f.meters) === null) errors.meters = METRES_ERROR
             else meters = number('meters', parseMeters(f.meters), ROW_CHECKS.meters)
@@ -291,7 +311,7 @@ export function rowLogLines(rx: Prescription, row: RowInput): string[] {
     const run = isRun(rx)
     let perKm: number | null = null
     if (kind === 'timed') lines.push(row.finished ? finishedLabel(rx) : notFinished(rx))
-    if (kind === 'timed' && run && row.meters) perKm = (row.minutes * 60) / (row.meters / 1000)
+    if (kind === 'timed' && run && isRunWalk(rx) && row.meters) perKm = (row.minutes * 60) / (row.meters / 1000)
     if (kind === 'piece') {
         const piece = singlePiece(rx)
         const seconds = row.seconds ?? row.minutes * 60

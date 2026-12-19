@@ -3,7 +3,8 @@ import { getProgram } from '@/lib/train/catalogue'
 import type { ProgramDefinition } from '@/lib/train/format'
 import { prescribe, start } from '@/lib/train/runner'
 import { outcomeFrom, rowInputFrom, type RowInput } from '@/lib/actions/train-sessions.helpers'
-import { buildRowInput, finishedLabel, firstWrongRowField, isRun, paceSentence, rowKind, initialRowFields, rowLogLines, shownMinutes, workedOutPace, type RowFields } from '../row-log.state'
+import { buildRowInput, effectiveMetres, finishedLabel, metresAsked, firstWrongRowField, isRun, paceSentence, rowKind, initialRowFields, rowLogLines, shownMinutes, workedOutPace, type RowFields } from '../row-log.state'
+import { higdonIntermediate5k } from '@/lib/train/catalogue/higdon-intermediate-5k'
 import { runWalkProgram } from '@/lib/train/__tests__/fixtures/run-walk-program'
 
 const pete = getProgram('pete-plan', 1) as ProgramDefinition
@@ -288,6 +289,50 @@ describe('running', () => {
         expect(paceSentence(test5k, runFields(test5k, { time: '25:00.0' }))).toBe('That is 5:00 per km.')
         expect(paceSentence(byDistance, runFields(byDistance, { time: '15:00.0', meters: '2900' }))).toBe('That is 5:10 per km.')
         expect(paceSentence(steady, runFields(steady, { meters: '10000', time: '41:17' }))).toBe('That is 2:03.8 per 500 m.')
+    })
+    it('a finished run by distance with its metres cleared counts the prescribed metres, as the server does', () => {
+        const cleared = runFields(byDistance, { time: '15:00.0', meters: '' })
+        expect(effectiveMetres(byDistance, cleared)).toBe(3000)
+        expect(paceSentence(byDistance, cleared)).toBe('That is 5:00 per km.')
+        // too slow for the prescribed distance: the form refuses what the server would
+        expect(buildRowInput(byDistance, runFields(byDistance, { time: '60:00.0', meters: '' }))).toHaveProperty('errors.time')
+        expect(buildRowInput(byDistance, cleared)).toMatchObject({ input: { meters: null } })
+    })
+    it('an unfinished run, or one by time, has no metres to take for granted', () => {
+        expect(effectiveMetres(byDistance, runFields(byDistance, { finished: false, time: '15:00.0', meters: '' }))).toBeNull()
+        expect(paceSentence(byDistance, runFields(byDistance, { finished: false, time: '15:00.0', meters: '' }))).toBeNull()
+        expect(effectiveMetres(byTime, runFields(byTime, { meters: '' }))).toBeNull()
+        expect(effectiveMetres(byDistance, runFields(byDistance, { time: '15:00.0', meters: '2900' }))).toBe(2900)
+        expect(effectiveMetres(test5k, runFields(test5k, { time: '25:00.0', meters: '4000' }))).toBe(5000)
+        expect(effectiveMetres(test5k, runFields(test5k, { finished: false, time: '10:00.0', meters: '2000' }))).toBe(2000)
+    })
+    it('says in one place whether the metres are asked', () => {
+        expect(metresAsked(byDistance, true)).toBe(true) // a run: always optional
+        expect(metresAsked(byTime, true)).toBe(true)
+        expect(metresAsked(test5k, true)).toBe(false)
+        expect(metresAsked(test5k, false)).toBe(true)
+        const c2 = getProgram('concept2-2k-12-week') as ProgramDefinition
+        const rowTest = prescribe(c2, start(c2, { bests: {}, rowed: [] }), { sessionKey: 'w1-d1', variant: 'full', loading })
+        expect(metresAsked(rowTest, true)).toBe(false)
+        expect(metresAsked(rowTest, false)).toBe(true)
+    })
+
+    describe('400 m repeats', () => {
+        const higdon = start(higdonIntermediate5k, { bests: {}, rowed: [], targetFiveK: 1680 })
+        const repeats = prescribe(higdonIntermediate5k, higdon, { sessionKey: 'w1-speed', variant: 'full', loading })
+        const repFields = (over: Partial<RowFields> = {}) => ({ ...initialRowFields(repeats, null), ...over })
+        it('is a timed run with no pace per km, whatever distance is typed', () => {
+            expect(rowKind(repeats)).toBe('timed')
+            expect(isRun(repeats)).toBe(true)
+            expect(paceSentence(repeats, repFields({ minutes: '30', meters: '4000' }))).toBeNull()
+        })
+        it('does not refuse a distance for its pace, since the recoveries are in the minutes', () => {
+            expect(buildRowInput(repeats, repFields({ minutes: '45', meters: '3200' }))).toMatchObject({ input: { minutes: 45, meters: 3200 } })
+        })
+        it('writes the log without a pace per km', () => {
+            const row = { finished: true, avgPace: null, minutes: 30, meters: 4000, avgHr: null, rpe: null }
+            expect(rowLogLines(repeats, row)).toEqual(['Finished every piece', '30 minutes', '4,000 m'])
+        })
     })
     it('puts the time before the metres on a piece form', () => {
         expect(firstWrongRowField({ time: 'x', meters: 'x' }, 'piece')).toBe('time')

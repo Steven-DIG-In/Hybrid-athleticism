@@ -369,8 +369,9 @@ function cardioOutcome(rx: Prescription, input: RowInput): SessionOutcome {
     }
 
     // A run is never given a pace to type: it is worked out from the distance, when there is one.
+    // Several pieces have rests and jogs in their minutes, so their pace per km would mislead: none is kept.
     let pacePerKm: number | null = null
-    if (runs) {
+    if (runs && !intervals) {
         if (single && finished && item?.kind === 'test') meters = item.meters
         else if (single && finished && meters === null) meters = pieces[0]?.meters ?? null
         if (meters !== null) {

@@ -15,7 +15,8 @@ const SUN = '2026-12-20'
 const program = (enrolmentId: string, domain: Domain) => ({ enrolmentId, domain, name: enrolmentId }) as TrainHomeProgram
 const lift = program('madcow', 'strength')
 const row = program('pete', 'rower')
-const DEFS = { strength: getProgram('madcow-5x5'), rower: getProgram('pete-plan', 1) } as Record<Domain, ProgramDefinition>
+const run = program('couch', 'run')
+const DEFS = { strength: getProgram('madcow-5x5'), rower: getProgram('pete-plan', 1), run: getProgram('nhs-couch-to-5k') } as Record<Domain, ProgramDefinition>
 
 type Home = Pick<TrainHome, 'programs' | 'plan' | 'finished' | 'daysKnown'>
 type Setup = {
@@ -84,6 +85,7 @@ describe('spokenDay', () => {
         ['done', { today: WED, done: [[MON, 'strength']] }, 0, 'Monday: lifting done'],
         ['nothing', { today: WED }, 5, 'Saturday: nothing planned'],
         ['running', { today: WED, done: [[MON, 'run']] }, 0, 'Monday: running done'],
+        ['running planned', { today: WED, programs: [run], days: { run: [3] } }, 2, 'Wednesday, today: running planned'],
         [
             'two kinds', { today: TUE, days: { strength: [2], rower: [2] }, done: [[TUE, 'strength']] }, 1,
             'Tuesday, today: lifting done, rowing planned',

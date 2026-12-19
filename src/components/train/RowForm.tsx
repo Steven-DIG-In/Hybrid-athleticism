@@ -14,6 +14,7 @@ import {
     firstWrongRowField,
     initialRowFields,
     isRun,
+    metresAsked,
     paceSentence,
     rowKind,
     shownMinutes,
@@ -59,9 +60,6 @@ export function RowForm({
     const minutes = shownMinutes(rx, fields)
     const run = isRun(rx)
     const paceLine = paceSentence(rx, fields)
-    // A piece set by time has no distance to take for granted, so a finished one asks how far.
-    const testSession = rx.items.some(i => i.kind === "test")
-    const pieceNeedsMetres = kind === "piece" && !rx.items.some(i => i.kind === "test" || (i.kind === "pieces" && i.pieces[0].meters !== undefined))
 
     // A row is saved only at the end, so until then what he typed lives only in this tab.
     const typed = typedFields !== initial
@@ -144,7 +142,7 @@ export function RowForm({
             {kind === "piece" && (
                 <>
                     {field("time", "Time", { hint: "Minutes, seconds and tenths, like 7:30.0." })}
-                    {(run ? !(testSession && fields.finished) : !fields.finished || pieceNeedsMetres) &&
+                    {metresAsked(rx, fields.finished) &&
                         field("meters", `Distance ${run ? "run" : "rowed"} in metres${run || !fields.finished ? " (optional)" : ""}`, { inputMode: "numeric" })}
                     <p role="status" className="text-sm font-inter text-neutral-200">
                         {paceLine}

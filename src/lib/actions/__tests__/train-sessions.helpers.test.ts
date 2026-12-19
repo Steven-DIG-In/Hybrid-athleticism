@@ -403,7 +403,8 @@ describe('running sessions', () => {
     it('several run pieces are INTERVALS, with no pace asked', () => {
         const r = valueOf(reps, typed({ minutes: 8 }))
         expect(r.cardio).toMatchObject({ cardio_type: 'INTERVALS', duration_minutes: 8, distance_km: null, avg_pace_sec_per_km: null })
-        expect(valueOf(reps, typed({ minutes: 8, meters: 1600 })).cardio).toMatchObject({ distance_km: 1.6, avg_pace_sec_per_km: 300 })
+        // The minutes hold the rests, so a pace per km would mislead: the distance is kept, the pace is not.
+        expect(valueOf(reps, typed({ minutes: 8, meters: 1600 })).cardio).toMatchObject({ distance_km: 1.6, avg_pace_sec_per_km: null })
     })
     it('plannedMinutes of a run/walk is its total', () => {
         expect(plannedMinutes(walk)).toBe(28.5)
