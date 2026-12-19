@@ -16,7 +16,8 @@ Looked up 2026-12-17 (search results only, pages not read in full; check again b
 - **Apple Music**: has a recent tracks list; found no sign that it gives the time of play.
 - **YouTube Music**: not found.
 
-Open: which service he uses, and whether he means music only or also podcasts and video.
+He uses Spotify and SoundCloud (2026-12-19). SoundCloud not looked up yet.
+Open: whether he means music only or also podcasts and video.
 Likely needs the tracks read soon after the session, because a "recent" list is short.
 
 ## Garmin next to Train sessions (2026-12-17)
