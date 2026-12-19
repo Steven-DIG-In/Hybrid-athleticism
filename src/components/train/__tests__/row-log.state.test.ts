@@ -3,7 +3,7 @@ import { getProgram } from '@/lib/train/catalogue'
 import type { ProgramDefinition } from '@/lib/train/format'
 import { prescribe, start } from '@/lib/train/runner'
 import { outcomeFrom, rowInputFrom, type RowInput } from '@/lib/actions/train-sessions.helpers'
-import { buildRowInput, firstWrongRowField, initialRowFields, rowLogLines, shownMinutes, workedOutPace, type RowFields } from '../row-log.state'
+import { buildRowInput, finishedLabel, firstWrongRowField, rowKind, initialRowFields, rowLogLines, shownMinutes, workedOutPace, type RowFields } from '../row-log.state'
 
 const pete = getProgram('pete-plan', 1) as ProgramDefinition
 const state = start(pete, { bests: {}, rowed: [{ meters: 10000, seconds: 2476.9 }] })
@@ -170,5 +170,36 @@ describe('rowLogLines', () => {
             '10,000 m in 41:17', 'Average 2:03.8 per 500 m',
         ])
         expect(rowLogLines(easy, { ...none, finished: true, minutes: 1 })).toEqual(['1 minute'])
+    })
+})
+
+describe('timed pieces and tests', () => {
+    const c2 = getProgram('concept2-2k-12-week') as ProgramDefinition
+    const c2state = start(c2, { bests: {}, rowed: [] })
+    const at = (i: number) => prescribe(c2, { ...c2state, cursor: i }, { variant: 'full', loading })
+    const test = at(0)
+    const timed = at(1)
+
+    it('knows the kinds and the finished labels', () => {
+        expect(rowKind(test)).toBe('piece')
+        expect(rowKind(timed)).toBe('timed')
+        expect(finishedLabel(timed)).toBe('Finished every piece')
+        expect(finishedLabel(test)).toBe('Finished the test')
+        expect(finishedLabel(intervals)).toBe('Finished every rep')
+    })
+    it('prefills the minutes of 4 x 4 / 2 with the planned total', () => {
+        expect(shownMinutes(timed, fields(timed))).toBe('22')
+    })
+    it('needs a pace for finished timed pieces', () => {
+        const built = buildRowInput(timed, fields(timed))
+        expect(built).toHaveProperty('errors.pace')
+    })
+    it('logs a test by its time only', () => {
+        expect(buildRowInput(test, fields(test, { time: '7:30.0' }))).toEqual({
+            input: { finished: true, avgPace: null, minutes: 7.5, seconds: 450, meters: null, avgHr: null, rpe: null },
+        })
+    })
+    it('needs a time for a test', () => {
+        expect(buildRowInput(test, fields(test))).toHaveProperty('errors.time')
     })
 })

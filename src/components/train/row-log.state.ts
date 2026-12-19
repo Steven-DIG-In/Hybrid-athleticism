@@ -1,12 +1,13 @@
 import {
     estimateRowMinutes,
+    plannedMinutes,
     PACE_ERROR,
     parsePace,
     ROW_CHECKS,
     type RowInput,
 } from '@/lib/actions/train-sessions.helpers'
 import type { Prescription } from '@/lib/train/format'
-import { metres, num, round2 } from '@/lib/train/numbers'
+import { clock, metres, num, round2 } from '@/lib/train/numbers'
 import { formatPace } from '@/lib/train/runner-rower'
 import { METRES_ERROR, parseDecimal, parseMeters, parseTime } from './start-form.state'
 
@@ -28,10 +29,45 @@ const ON_SCREEN: (keyof RowErrors)[] = ['pace', 'meters', 'time', 'minutes', 'hr
 /** The first wrong field, reading down the form. */
 export const firstWrongRowField = (errors: RowErrors) => ON_SCREEN.find(f => errors[f]) ?? null
 
-/** Which questions a row asks. */
-export function rowKind(rx: Prescription): 'intervals' | 'distance' | 'easy' {
+/**
+ * Which questions a row asks. `timed` is several pieces; `piece` is one piece or a test.
+ */
+export function rowKind(rx: Prescription): 'intervals' | 'timed' | 'piece' | 'distance' | 'easy' {
     if (rx.items.some(i => i.kind === 'intervals')) return 'intervals'
-    return rx.items.some(i => i.kind === 'distance') ? 'distance' : 'easy'
+    if (rx.items.some(i => i.kind === 'distance')) return 'distance'
+    const pieces = rx.items.find(i => i.kind === 'pieces')
+    if (pieces?.kind === 'pieces') return pieces.pieces.length > 1 ? 'timed' : 'piece'
+    return rx.items.some(i => i.kind === 'test') ? 'piece' : 'easy'
+}
+
+/** The one piece, or the test, of a `piece` row: what is set, and whether it was rowed. */
+function singlePiece(rx: Prescription): { meters: number | null; seconds: number | null; isTest: boolean; rows: boolean } {
+    for (const item of rx.items) {
+        if (item.kind === 'test') return { meters: item.meters, seconds: null, isTest: true, rows: item.sport === 'row' }
+        if (item.kind === 'pieces') {
+            const p = item.pieces[0]
+            return { meters: p.meters ?? null, seconds: p.seconds ?? null, isTest: false, rows: item.sport === 'row' }
+        }
+    }
+    return { meters: null, seconds: null, isTest: false, rows: false }
+}
+
+/** The label of the "finished" switch. */
+export function finishedLabel(rx: Prescription): string {
+    const kind = rowKind(rx)
+    if (kind === 'piece') return singlePiece(rx).isTest ? 'Finished the test' : 'Finished the whole piece'
+    return kind === 'timed' ? 'Finished every piece' : 'Finished every rep'
+}
+
+const notFinished = (rx: Prescription) => finishedLabel(rx).replace(/^Finished/, 'Did not finish')
+
+/** 450 -> "7:30.0"; from an hour on "1:02:30.0". */
+function tenthsText(seconds: number): string {
+    const tenths = Math.round(seconds * 10)
+    const whole = Math.floor(tenths / 10)
+    const pad = (n: number) => String(n).padStart(2, '0')
+    const [h, m, s] = [Math.floor(whole / 3600), Math.floor((whole % 3600) / 60), whole % 60]
+    return `${h > 0 ? `${h}:${pad(m)}` : m}:${pad(s)}.${tenths % 10}`
 }
 
 /** 41.28 minutes -> "41:17"; from an hour on "1:02:30". */
@@ -54,7 +90,10 @@ function parseMinutes(raw: string): number | null {
 
 /** An empty form, or a saved row as it was typed. */
 export function initialRowFields(rx: Prescription, saved: RowInput | null): RowFields {
-    if (!saved) return { finished: true, pace: '', minutes: null, meters: '', time: '', hr: '', effort: '' }
+    if (!saved) {
+        const set = rowKind(rx) === 'piece' ? singlePiece(rx).seconds : null
+        return { finished: true, pace: '', minutes: null, meters: '', time: set === null ? '' : clock(set), hr: '', effort: '' }
+    }
     const pace = saved.avgPace === null ? '' : formatPace(saved.avgPace)
     const text = (n: number | null) => (n === null ? '' : num(n))
     const fields: RowFields = {
@@ -62,10 +101,14 @@ export function initialRowFields(rx: Prescription, saved: RowInput | null): RowF
         pace,
         minutes: null,
         meters: text(saved.meters),
-        time: rowKind(rx) === 'distance' ? timeText(saved.minutes) : '',
+        time:
+            rowKind(rx) === 'distance'
+                ? timeText(saved.minutes)
+                : rowKind(rx) === 'piece' ? tenthsText(saved.seconds ?? saved.minutes * 60) : '',
         hr: text(saved.avgHr),
         effort: text(saved.rpe),
     }
+    if (rowKind(rx) === 'piece') return fields
     // Minutes that match what the app would fill in were not his, so they keep following the pace.
     return shownMinutes(rx, fields) === num(saved.minutes) ? fields : { ...fields, minutes: num(saved.minutes) }
 }
@@ -75,6 +118,10 @@ export function shownMinutes(rx: Prescription, f: RowFields): string {
     if (f.minutes !== null) return f.minutes
     const easy = rx.items.find(i => i.kind === 'easy')
     if (easy?.kind === 'easy') return num(easy.minutes)
+    if (rowKind(rx) === 'timed') {
+        const planned = plannedMinutes(rx)
+        return planned === null ? '' : num(planned)
+    }
     // The estimate is for the whole session, so it says nothing about one that was cut short.
     const pace = parsePace(f.pace)
     return rowKind(rx) === 'intervals' && f.finished && pace !== 'invalid' ? num(estimateRowMinutes(rx, pace)) : ''
@@ -82,7 +129,15 @@ export function shownMinutes(rx: Prescription, f: RowFields): string {
 
 /** Seconds per 500 m of a distance piece, once both numbers can be read. */
 export function workedOutPace(rx: Prescription, f: RowFields): number | null {
-    if (rowKind(rx) !== 'distance') return null
+    const kind = rowKind(rx)
+    if (kind === 'piece') {
+        const piece = singlePiece(rx)
+        if (!piece.rows) return null
+        const seconds = parseTime(f.time)
+        const meters = f.finished && piece.meters !== null ? piece.meters : parseMeters(f.meters)
+        return meters && seconds ? Math.round((seconds / meters) * 5000) / 10 : null
+    }
+    if (kind !== 'distance') return null
     const meters = parseMeters(f.meters)
     const minutes = parseMinutes(f.time)
     return meters && minutes ? Math.round(((minutes * 60) / meters) * 5000) / 10 : null
@@ -104,7 +159,27 @@ export function buildRowInput(rx: Prescription, f: RowFields): { input: RowInput
     let avgPace: number | null = null
     let meters: number | null = null
     let minutes: number | null
-    if (kind === 'distance') {
+    let seconds: number | undefined
+    if (kind === 'piece') {
+        const piece = singlePiece(rx)
+        const typed = parseTime(f.time)
+        if (typed === null) errors.time = 'Enter the time as m:ss.t, like 7:30.0, or h:mm:ss.'
+        minutes = typed === null ? null : round2(typed / 60)
+        if (typed !== null) {
+            seconds = typed
+            number('time', minutes, ROW_CHECKS.minutes)
+        }
+        // Metres are set when the piece is by distance or a test, and he finished it. Otherwise he says how far.
+        const asked = f.finished ? piece.meters === null : true
+        if (asked && !blank(f.meters)) {
+            if (parseMeters(f.meters) === null) errors.meters = METRES_ERROR
+            else meters = number('meters', parseMeters(f.meters), ROW_CHECKS.meters)
+        } else if (asked && f.finished) errors.meters = METRES_ERROR
+        const pace = workedOutPace(rx, f)
+        if (!errors.meters && !errors.time && pace !== null && parsePace(formatPace(pace)) === 'invalid') {
+            errors.time = 'Check the distance and the time: that pace is not realistic.'
+        }
+    } else if (kind === 'distance') {
         if (parseMeters(f.meters) === null) errors.meters = METRES_ERROR
         else meters = number('meters', parseMeters(f.meters), ROW_CHECKS.meters)
         minutes = parseMinutes(f.time)
@@ -117,7 +192,7 @@ export function buildRowInput(rx: Prescription, f: RowFields): { input: RowInput
     } else {
         minutes = number('minutes', parseMinutes(shownMinutes(rx, f)), ROW_CHECKS.minutes)
     }
-    if (kind === 'intervals') {
+    if (kind === 'intervals' || kind === 'timed') {
         const pace = parsePace(f.pace)
         if (pace !== 'invalid') avgPace = pace
         else if (!blank(f.pace)) errors.pace = PACE_ERROR
@@ -132,7 +207,18 @@ export function buildRowInput(rx: Prescription, f: RowFields): { input: RowInput
     const rpe = blank(f.effort) ? null : number('effort', parseDecimal(f.effort), ROW_CHECKS.rpe)
 
     if (Object.keys(errors).length > 0 || minutes === null) return { errors }
-    return { input: { finished: kind === 'intervals' ? f.finished : true, avgPace, minutes, meters, avgHr, rpe } }
+    const asksFinished = kind === 'intervals' || kind === 'timed' || kind === 'piece'
+    return {
+        input: {
+            finished: asksFinished ? f.finished : true,
+            avgPace,
+            minutes,
+            ...(seconds === undefined ? {} : { seconds }),
+            meters,
+            avgHr,
+            rpe,
+        },
+    }
 }
 
 /** A finished row in words. */
@@ -145,8 +231,19 @@ export function rowLogLines(rx: Prescription, row: RowInput): string[] {
         pace = ((row.minutes * 60) / row.meters) * 500
     }
     if (kind === 'intervals') lines.push(row.finished ? 'Finished every rep' : 'Did not finish every rep')
+    if (kind === 'timed') lines.push(row.finished ? finishedLabel(rx) : notFinished(rx))
+    if (kind === 'piece') {
+        const piece = singlePiece(rx)
+        const seconds = row.seconds ?? row.minutes * 60
+        const meters = row.meters ?? (row.finished ? piece.meters : null)
+        lines.push(row.finished ? finishedLabel(rx) : notFinished(rx), `Time ${tenthsText(seconds)}`)
+        if (meters) {
+            lines.push(metres(meters))
+            if (piece.rows) pace = (seconds / meters) * 500
+        }
+    }
     if (pace !== null) lines.push(`Average ${formatPace(pace)} per 500 m`)
-    if (kind !== 'distance') {
+    if (kind !== 'distance' && kind !== 'piece') {
         lines.push(`${num(row.minutes)} ${row.minutes === 1 ? 'minute' : 'minutes'}`)
         if (row.meters !== null) lines.push(metres(row.meters))
     }

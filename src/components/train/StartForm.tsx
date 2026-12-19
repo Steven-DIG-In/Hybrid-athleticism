@@ -10,6 +10,7 @@ import { enrol, type ProgramStart } from "@/lib/actions/train-programs.actions"
 import { closeMesocycle } from "@/lib/actions/block-retrospective.actions"
 import { DaysPicker } from "./DaysPicker"
 import { focusSoon } from "./focus"
+import { needsRows } from "@/lib/train/runner"
 import { PrescriptionView } from "./PrescriptionView"
 import {
     bestHint,
@@ -158,7 +159,7 @@ export function StartForm({ start }: { start: ProgramStart }) {
                 )
             })}
 
-            {def.domain === "rower" && (
+            {needsRows(def) && (
                 <div className="space-y-4">
                     <p className="text-sm font-inter text-neutral-300">{ROWER_EXPLANATION}</p>
                     {fields.rows.map((row, i) => (

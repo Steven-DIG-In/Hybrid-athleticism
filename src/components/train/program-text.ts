@@ -2,6 +2,8 @@ import {
     domainSchema,
     type Domain,
     type Level,
+    type Licence,
+    type Piece,
     type PrescribedItem,
     type ProgramDefinition,
     type RampSet,
@@ -100,6 +102,44 @@ export function describeIntervals(reps: Rep[]): string[] {
     })
 }
 
+/**
+ * One line per run of equal pieces: "4 × 4:00, 2:00 rest", "5,000 m", "30:00". As with intervals,
+ * the rest after the last piece never happens and is not printed.
+ */
+export function describePieces(pieces: Piece[]): string[] {
+    const size = (p: Piece) => (p.meters !== undefined ? metres(p.meters) : formatRest(p.seconds ?? 0))
+    const groups: { piece: Piece; restSec: number; count: number }[] = []
+    pieces.forEach((piece, i) => {
+        const isLast = i === pieces.length - 1
+        const prev = groups[groups.length - 1]
+        const same = prev && size(prev.piece) === size(piece) && (isLast || prev.restSec === piece.restSec)
+        if (same) prev.count += 1
+        else groups.push({ piece, restSec: isLast ? 0 : piece.restSec, count: 1 })
+    })
+    return groups.map((g) => {
+        const text = g.count > 1 ? `${g.count} \u00d7 ${size(g.piece)}` : size(g.piece)
+        return g.restSec > 0 ? `${text}, ${formatRest(g.restSec)} rest` : text
+    })
+}
+
+/** What a pace memory key stands for: "t240/r120" is 4:00 pieces with 2:00 rest; "single" every steady row. */
+export function shapeLabel(key: string): string {
+    if (key === 'single') return 'Steady rows'
+    const m = /^([tm])(\d+)\/r(\d+)$/.exec(key)
+    if (!m) return key
+    const size = m[1] === 't' ? formatRest(Number(m[2])) : metres(Number(m[2]))
+    return `${size} pieces, ${formatRest(Number(m[3]))} rest`
+}
+
+const LICENCE_LINES: Record<Licence['kind'], string> = {
+    open: 'Open licence.',
+    personal: 'For personal use only.',
+    reserved: 'All rights reserved: for personal use only.',
+    unclear: 'Licence unclear.',
+    unchecked: 'Licence not checked yet.',
+}
+export const licenceLine = (l: Licence): string => LICENCE_LINES[l.kind]
+
 type DistanceLike = { minMeters: number; maxMeters: number | null; strokeRate: [number, number] | null }
 
 /** "5 to 10 km" or "5 km or more", then the stroke rate if there is one. */
@@ -157,8 +197,8 @@ export function describeSession(def: ProgramDefinition, session: SessionDef): Se
         if (slot.kind === 'ramp') return describeRamp(def, slot)
         if (slot.kind === 'intervals') return { title: null, lines: describeIntervals(slot.reps) }
         if (slot.kind === 'distance') return { title: null, lines: describeDistance(slot) }
-        // Timed pieces and tests are shown in full by a later task.
-        return { title: null, lines: slot.note ? [slot.note] : [] }
+        if (slot.kind === 'pieces') return { title: null, lines: [...describePieces(slot.pieces), ...(slot.note ? [slot.note] : [])] }
+        return { title: null, lines: [metres(slot.meters), ...(slot.note ? [slot.note] : [])] }
     })
     return { key: session.key, name: session.name, hard: session.hard, blocks }
 }
@@ -192,9 +232,21 @@ export function describePrescribed(item: PrescribedItem): PrescribedText {
         case 'easy':
             return { title: 'Easy row', lines: [`${item.minutes} minutes, easy`], why: item.why }
         case 'pieces':
-            return { title: 'Pieces', lines: item.note ? [item.note] : [], why: item.why }
+            return {
+                title: item.pieces.length > 1 ? 'Intervals' : 'Steady',
+                lines: [
+                    ...describePieces(item.pieces),
+                    ...(item.targetPace !== null ? [`Target: ${formatPace(item.targetPace)} per 500 m`] : []),
+                    ...(item.note ? [item.note] : []),
+                ],
+                why: item.why,
+            }
         case 'test':
-            return { title: item.label === 'race' ? 'Race' : 'Test', lines: item.note ? [item.note] : [], why: item.why }
+            return {
+                title: item.label === 'race' ? 'Race' : 'Test',
+                lines: [metres(item.meters), ...(item.note ? [item.note] : [])],
+                why: item.why,
+            }
     }
 }
 
@@ -224,13 +276,21 @@ export function outlineSession(def: ProgramDefinition, session: SessionDef): Ses
         if (slot.kind === 'ramp') return { title: def.lifts[slot.lift].name, lines: [setsInOrder(slot.sets)] }
         if (slot.kind === 'intervals') return { title: 'Intervals', lines: describeIntervals(slot.reps) }
         if (slot.kind === 'distance') return { title: 'Distance', lines: describeDistance(slot) }
-        // Placeholder until Task 7 writes the real outline of timed pieces and tests.
-        return { title: slot.kind === 'test' ? 'Test' : 'Pieces', lines: [slot.note || 'Timed pieces.'] }
+        if (slot.kind === 'pieces') {
+            return {
+                title: slot.pieces.length > 1 ? 'Intervals' : 'Steady',
+                lines: [...describePieces(slot.pieces), ...(slot.note ? [slot.note] : [])],
+            }
+        }
+        return {
+            title: slot.label === 'race' ? 'Race' : 'Test',
+            lines: [metres(slot.meters), ...(slot.note ? [slot.note] : [])],
+        }
     })
     const has = (kind: Slot['kind']) => session.slots.some((slot) => slot.kind === kind)
     const note = has('ramp')
         ? 'The weights depend on your sessions before this one.'
-        : has('intervals')
+        : has('intervals') || has('pieces')
           ? 'The target pace depends on your rows before this one.'
           : null
     return { items, note }

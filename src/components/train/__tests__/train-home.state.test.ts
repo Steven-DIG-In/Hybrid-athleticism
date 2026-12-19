@@ -5,6 +5,8 @@ import { start } from '@/lib/train/runner'
 import type { TrainHomeProgram } from '@/lib/actions/train-sessions.helpers'
 import {
     currentNumbers,
+    progressLine,
+    weekLabel,
     dayLabel,
     dropKey,
     dropSentence,
@@ -140,5 +142,35 @@ describe('program page', () => {
         expect(dayLabel('2026-10-12', '2026-12-16')).toBe('12 Oct')
         expect(dayLabel('2025-10-12', '2026-12-16')).toBe('12 Oct 2025')
         expect(dayLabel('', '2026-12-16')).toBe('')
+    })
+})
+
+describe('programs with weeks', () => {
+    const c2 = getProgram('concept2-2k-12-week') as ProgramDefinition
+    const loading = { step: 2.5, min: 20 }
+    const fresh = start(c2, { bests: {}, rowed: [] })
+    const rx = (week?: number) => ({ cycle: 1, week }) as never
+
+    it('labels the week, else the cycle', () => {
+        expect(weekLabel(rx(2), 12)).toBe('Week 2 of 12')
+        expect(weekLabel(rx(undefined), null)).toBe('Cycle 1')
+        expect(weekLabel(rx(2), null)).toBe('Cycle 1')
+    })
+    it('says where he is, and when it is over', () => {
+        const state = { ...fresh, cursor: 3 }
+        expect(progressLine(c2, state, 'active')).toBe(`Week 1 of 12. Next: ${c2.sessions[3].name}.`)
+        expect(progressLine(c2, { ...state, finished: true }, 'finished')).toBe('Finished all 12 weeks.')
+        expect(progressLine(madcow, start(madcow, { bests: { squat: 100, bench: 80, row: 70, press: 50, deadlift: 120 }, rowed: [] }), 'active')).toBeNull()
+    })
+    it('shows the last test and each shape', () => {
+        const state = { ...fresh, lastTest: { meters: 2000, seconds: 450 }, shapes: { 't240/r120': { pace: 112.5, reps: 4 } } }
+        expect(currentNumbers({ def: c2, state, status: 'active', loading }, '2026-12-16').rows).toEqual([
+            { label: '2,000 m test', value: '7:30.0' },
+            { label: '4:00 pieces, 2:00 rest', value: '1:52.5 per 500 m' },
+        ])
+        expect(currentNumbers({ def: c2, state: fresh, status: 'active', loading }, '2026-12-16').rows).toEqual([])
+    })
+    it('asks before starting over', () => {
+        expect(restartQuestion(c2)).toBe('Start over from week 1? Your targets are cleared; your history stays.')
     })
 })

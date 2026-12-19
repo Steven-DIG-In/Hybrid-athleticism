@@ -12,6 +12,9 @@ import {
     daysLabel,
     describeDistance,
     describeIntervals,
+    describePieces,
+    licenceLine,
+    shapeLabel,
     describePrescribed,
     describeSession,
     formatRest,
@@ -315,5 +318,45 @@ describe('outlineSession', () => {
                 expect(items.every((i) => i.title && i.lines.length > 0)).toBe(true)
             }
         }
+    })
+})
+
+describe('timed pieces, tests and licences', () => {
+    const c2 = () => getProgram('concept2-2k-12-week')!
+    const four = Array.from({ length: 4 }, (_, i) => ({ seconds: 240, restSec: i === 3 ? 0 : 120 }))
+    const item = (over: object) => ({ kind: 'pieces', sport: 'row', pieces: four, targetPace: null, note: '', why: 'w', ...over }) as never
+
+    it('describes pieces', () => {
+        expect(describePieces(four)).toEqual(['4 \u00d7 4:00, 2:00 rest'])
+        expect(describePieces([{ meters: 5000, restSec: 0 }])).toEqual(['5,000 m'])
+        expect(describePieces([{ seconds: 1800, restSec: 0 }])).toEqual(['30:00'])
+    })
+    it('describes prescribed pieces and tests', () => {
+        expect(describePrescribed(item({ targetPace: 112.5 }))).toEqual({
+            title: 'Intervals', lines: ['4 \u00d7 4:00, 2:00 rest', 'Target: 1:52.5 per 500 m'], why: 'w',
+        })
+        expect(describePrescribed(item({ pieces: [{ meters: 5000, restSec: 0 }], note: 'Even.' })).title).toBe('Steady')
+        const test = { kind: 'test', sport: 'row', meters: 2000, label: 'test', lastPace: null, note: 'Row it evenly.', why: 'w' }
+        expect(describePrescribed(test as never)).toEqual({ title: 'Test', lines: ['2,000 m', 'Row it evenly.'], why: 'w' })
+        expect(describePrescribed({ ...test, label: 'race' } as never).title).toBe('Race')
+    })
+    it('outlines Concept2: a note for pieces, none for a test', () => {
+        const def = c2()
+        const timed = outlineSession(def, def.sessions[1])
+        expect(timed.note).toBe('The target pace depends on your rows before this one.')
+        const test = outlineSession(def, def.sessions[0])
+        expect(test.note).toBeNull()
+        expect(test.items[0].title).toBe('Test')
+    })
+    it('names the shapes', () => {
+        expect(shapeLabel('t240/r120')).toBe('4:00 pieces, 2:00 rest')
+        expect(shapeLabel('single')).toBe('Steady rows')
+    })
+    it('says each licence', () => {
+        const l = (kind: string) => licenceLine({ kind, note: 'n', attribution: null } as never)
+        expect(['open', 'personal', 'reserved', 'unclear', 'unchecked'].map(l)).toEqual([
+            'Open licence.', 'For personal use only.', 'All rights reserved: for personal use only.',
+            'Licence unclear.', 'Licence not checked yet.',
+        ])
     })
 })

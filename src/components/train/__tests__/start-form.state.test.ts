@@ -195,6 +195,10 @@ describe('prefill and hints', () => {
         expect(initialFields(pete(), {}).rows).toEqual([{ meters: '', time: '' }])
     })
 
+    it('starts a program that needs no rows with none', () => {
+        expect(initialFields(getProgram('concept2-2k-12-week')!, {}).rows).toEqual([])
+    })
+
     it('hints with the older best and its date', () => {
         expect(bestHint(bests.bench)).toBe(
             'Estimated best for 5 reps: 82.5 kg, from 12 Oct. That is over 28 days ago, so check it still holds.'

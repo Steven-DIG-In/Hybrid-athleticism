@@ -1,7 +1,7 @@
 import type { Loading } from '@/lib/train/loading'
 import type { Prescription, ProgramDefinition, RowedPiece, StartInputs } from '@/lib/train/format'
 import { round1 } from '@/lib/train/numbers'
-import { prescribe, start } from '@/lib/train/runner'
+import { needsRows, prescribe, start } from '@/lib/train/runner'
 import { BAR_KG, validateInputs, type BestGuess } from '@/lib/actions/train-programs.helpers'
 import type { ProgramStart } from '@/lib/actions/train-programs.actions'
 import type { ActionResult } from '@/lib/types/training.types'
@@ -138,7 +138,7 @@ export function initialFields(def: ProgramDefinition, bests: Record<string, Best
     const lifts = Object.fromEntries(
         Object.keys(def.lifts).map((key) => [key, bests[key]?.weight != null ? String(bests[key].weight) : ''])
     )
-    return { lifts, rows: def.domain === 'rower' ? [{ meters: '', time: '' }] : [] }
+    return { lifts, rows: needsRows(def) ? [{ meters: '', time: '' }] : [] }
 }
 
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']

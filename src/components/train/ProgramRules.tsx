@@ -1,4 +1,5 @@
 import type { ProgramDefinition } from "@/lib/train/format"
+import { licenceLine } from "./program-text"
 
 /** Rules in plain words, the ones we added, and who wrote the program. */
 export function ProgramRules({ def }: { def: ProgramDefinition }) {
@@ -29,6 +30,14 @@ export function ProgramRules({ def }: { def: ProgramDefinition }) {
                     </ul>
                 </section>
             )}
+            <section className="space-y-1">
+                <h2 className="text-xs font-mono uppercase tracking-wider text-neutral-400">Licence</h2>
+                <p className="text-sm font-inter text-neutral-200">{licenceLine(def.licence)}</p>
+                <p className="text-sm font-inter text-neutral-300">{def.licence.note}</p>
+                {def.licence.attribution !== null && (
+                    <p className="text-sm font-inter text-neutral-300">{def.licence.attribution}</p>
+                )}
+            </section>
             <p className="text-sm font-inter text-neutral-300">
                 By {def.author}.{" "}
                 <a

@@ -1,10 +1,12 @@
 import type { EnrolmentPage, TrainHome, TrainHomeProgram } from '@/lib/actions/train-sessions.helpers'
 import { daysBetween } from '@/lib/train/dates'
-import type { ProgramDefinition } from '@/lib/train/format'
+import type { Prescription, ProgramDefinition, ProgramState } from '@/lib/train/format'
 import { roundToLoadable } from '@/lib/train/loading'
-import { num } from '@/lib/train/numbers'
+import { metres, num } from '@/lib/train/numbers'
+import { currentWeek, nextSessionKey, usesCardioSlots } from '@/lib/train/runner'
 import { formatPace } from '@/lib/train/runner-rower'
 import { applyTimeOff } from '@/lib/train/time-off'
+import { shapeLabel } from './program-text'
 import { shortDate } from './start-form.state'
 
 /** The words and numbers of the home screen and the program page. */
@@ -67,12 +69,37 @@ export function pastLabel(p: Pick<TrainHome['past'][number], 'name' | 'startedOn
     return p.endedOn ? `${p.name}, ${from} to ${dayLabel(p.endedOn, today)}` : `${p.name}, from ${from}`
 }
 
+/** "Week 2 of 12" for a program that has weeks, else "Cycle 3". */
+export const weekLabel = (rx: Pick<Prescription, 'week' | 'cycle'>, weeks: number | null): string =>
+    rx.week !== undefined && weeks !== null ? `Week ${rx.week} of ${weeks}` : `Cycle ${rx.cycle}`
+
+/** Where he is in a program that ends, or null for one that does not. */
+export function progressLine(def: ProgramDefinition, state: ProgramState, status: string): string | null {
+    if (def.weeks === undefined) return null
+    if (status === 'finished' || state.finished) return `Finished all ${def.weeks} weeks.`
+    const next = def.sessions.find(s => s.key === nextSessionKey(def, state))
+    return `Week ${currentWeek(def, state)} of ${def.weeks}.${next ? ` Next: ${next.name}.` : ''}`
+}
+
 /** Each lift's next top weight, or the target pace of each session in the cycle, as the home screen shows them. */
 export function currentNumbers(
     { def, state, status, loading }: Pick<EnrolmentPage, 'def' | 'state' | 'status' | 'loading'>,
     today: string,
 ): { rows: { label: string; value: string }[]; note: string | null } {
     const now = isLive(status) ? applyTimeOff(def, state, today) : { state, reason: null }
+    if (usesCardioSlots(def)) {
+        const { lastTest, shapes } = now.state
+        return {
+            note: now.reason,
+            rows: [
+                ...(lastTest ? [{ label: `${metres(lastTest.meters)} test`, value: formatPace(lastTest.seconds) }] : []),
+                ...Object.entries(shapes ?? {}).map(([key, m]) => ({
+                    label: shapeLabel(key),
+                    value: `${formatPace(m.pace)} per 500 m`,
+                })),
+            ],
+        }
+    }
     if (def.domain === 'rower') {
         return {
             note: now.reason,
@@ -93,7 +120,9 @@ export function currentNumbers(
 
 /** True of restartInputs: lifts reopen at 90%; a rower keeps only its entered rows, slowed for time off. */
 export const restartQuestion = (def: ProgramDefinition) =>
-    def.domain === 'rower'
+    def.weeks !== undefined
+        ? 'Start over from week 1? Your targets are cleared; your history stays.'
+        : def.domain === 'rower'
         ? 'Start over from the first session? Your targets are cleared. New ones come from the rows you entered at the start, slowed for any full weeks away.'
         : 'Start over at 90% of your last weights?'
 

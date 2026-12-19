@@ -10,7 +10,8 @@ import type { ActionResult } from "@/lib/types/training.types"
 import { EnrolmentActions } from "./EnrolmentActions"
 import { EnrolmentDays } from "./EnrolmentDays"
 import { LoadView } from "./LoadView"
-import { currentNumbers, dayLabel, isLive, statusLabel } from "./train-home.state"
+import { currentNumbers, dayLabel, isLive, progressLine, statusLabel } from "./train-home.state"
+import { usesCardioSlots } from "@/lib/train/runner"
 import { useLoad } from "./use-load"
 
 const HEADING = "text-xs font-mono uppercase tracking-wider text-neutral-400"
@@ -72,20 +73,29 @@ export function EnrolmentScreen({ enrolmentId }: { enrolmentId: string }) {
             {({ page, today }) => {
                 const { def, status, bests, history } = page
                 const numbers = currentNumbers(page, today)
+                const progress = progressLine(def, page.state, status)
                 return (
                     <div className="space-y-6">
                         <div className="space-y-1">
                             <h1 className="text-xl font-space-grotesk font-bold">{def.name}</h1>
                             <p role="status" className="text-sm font-inter text-neutral-300">{statusLabel(status)}</p>
+                            {progress && <p className="text-sm font-inter text-neutral-100">{progress}</p>}
                         </div>
                         {refreshError && (
                             <p role="alert" className="text-sm font-inter text-amber-300">This may be out of date. {refreshError}</p>
                         )}
 
-                        <div className="space-y-2">
-                            <Numbers title={def.domain === "rower" ? "Target paces" : "Next top weights"} rows={numbers.rows} />
-                            {numbers.note && <p className="text-sm font-inter text-amber-300">{numbers.note}</p>}
-                        </div>
+                        {(numbers.rows.length > 0 || numbers.note) && (
+                            <div className="space-y-2">
+                                {numbers.rows.length > 0 && (
+                                    <Numbers
+                                        title={usesCardioSlots(def) ? "Your numbers" : def.domain === "rower" ? "Target paces" : "Next top weights"}
+                                        rows={numbers.rows}
+                                    />
+                                )}
+                                {numbers.note && <p className="text-sm font-inter text-amber-300">{numbers.note}</p>}
+                            </div>
+                        )}
                         {bests.length > 0 && (
                             <Numbers title="Bests in this program" rows={bests.map(b => ({ ...b, date: dayLabel(b.date, today) }))} />
                         )}

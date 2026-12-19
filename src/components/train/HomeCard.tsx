@@ -11,7 +11,7 @@ import { ConfirmPanel } from "./ConfirmPanel"
 import { OptionalSessions } from "./OptionalSessions"
 import { PrescriptionView } from "./PrescriptionView"
 import { DAYS_HASH } from "./train-days.state"
-import { dropKey, dropSentence, lastDoneSentence, queuedSessionLabel, restartKey, restartSentence, startLabels } from "./train-home.state"
+import { dropKey, dropSentence, lastDoneSentence, queuedSessionLabel, restartKey, restartSentence, startLabels, weekLabel } from "./train-home.state"
 
 const WIDE = "w-full h-auto min-h-12 px-3 py-3 whitespace-normal normal-case"
 
@@ -79,7 +79,7 @@ export function HomeCard({
                     <ChevronRight aria-hidden className="w-5 h-5 text-neutral-400" />
                 </Link>
             </Title>
-            <p className="text-xs font-inter text-neutral-400">Cycle {program.full.cycle}</p>
+            <p className="text-xs font-inter text-neutral-400">{weekLabel(program.full, program.weeks)}</p>
             {next && <p className="text-sm font-inter text-neutral-100">Next: {next}</p>}
             {next === null && (
                 <p className="flex flex-wrap items-center gap-x-3 text-sm font-inter text-neutral-300">

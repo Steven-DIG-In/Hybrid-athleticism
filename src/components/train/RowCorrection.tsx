@@ -25,6 +25,7 @@ export function RowCorrection({
             busyLabel="Saving..."
             busy={busy}
             error={error}
+            finishedLocked={view.endsProgram}
             onSubmit={input => void run(
                 () => correctTrainSession(view.workout.id, { kind: "row", ...input }, []),
                 { done: ({ reasons }) => onCorrected(reasons) },
