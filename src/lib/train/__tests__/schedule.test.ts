@@ -435,6 +435,34 @@ describe('rest days before a test or race', () => {
     expect(sessions[1].earliest).toBe(FRI)
     expect(sessions[0].latest).toBe(WED)
   })
+  it('the session before a rest session cannot be moved past a slot dropped for the rest', () => {
+    // Tue, Wed, Thu, Sun: the race waits for Sun, so the dropped Wed and Thu slots hold nothing.
+    const input = { cursor: 1, state: { cursor: 1, lastSessionOn: null }, today: TUE, until: SUN2 }
+    const base = plan(raceRestProgram, [2, 3, 4, 7], input)
+    expect(brief(base)).toEqual([`${TUE} easy`, `${SUN} race`])
+    expect(base[0].latest).toBe(WED)
+    // Moved to the last date offered, it stays there.
+    const onWed = plan(raceRestProgram, [2, 3, 4, 7], { ...input, moves: [{ from: TUE, to: WED }] })
+    expect(brief(onWed)).toEqual([`${WED} easy`, `${SUN} race`])
+    // Moved to Thursday, past what is offered, the old range would have put it on Wednesday: it is not offered.
+    expect(base[0].latest < THU).toBe(true)
+  })
+  it('the brief days: the session before the race has a range that holds', () => {
+    const base = plan(raceRestProgram, days, { cursor: 1, state: { cursor: 1, lastSessionOn: null }, today: TUE, until: SUN2 })
+    expect(brief(base)).toEqual([`${TUE} easy`, `${SAT} race`])
+    expect(range(base[0])).toEqual([TUE, TUE, WED])
+    const moved = plan(raceRestProgram, days, {
+      cursor: 1, state: { cursor: 1, lastSessionOn: null }, today: TUE, until: SUN2, moves: [{ from: TUE, to: WED }],
+    })
+    expect(brief(moved)).toEqual([`${WED} easy`, `${SAT} race`])
+  })
+  it('old programs keep the same move range with or without a last session date', () => {
+    for (const def of [madcow, pete2]) {
+      const a = plan(def, [1, 3, 5])
+      const b = planSessions({ def, state: { cursor: 0, lastSessionOn: MON }, days: [1, 3, 5], moves: [], finishedOn: [], today: MON, until: SUN2 })
+      expect(b.map(range)).toEqual(a.map(range))
+    }
+  })
   it('a session without the rule is not held back', () => {
     const sessions = plan(raceRestProgram, days, { cursor: 0, state: { cursor: 0, lastSessionOn: THU }, finishedOn: [THU], today: SAT })
     expect(brief(sessions)).toEqual([`${SAT} reps`, `${SUN} easy`, `${WED2} race`])

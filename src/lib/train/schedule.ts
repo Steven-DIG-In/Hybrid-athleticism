@@ -86,6 +86,8 @@ export function planSessions({ def, state, days, moves, finishedOn, today, until
   let queued = 0
   // The date of the queued session before, or of the last one done: a session that wants rest days
   // takes no slot within them. A slot skipped for this is dropped and the session waits for the next.
+  // Dates of core slots dropped for rest: a session moved past one would land on the slot before it.
+  const restDropped: string[] = []
   let prevQueued: string | null = state.lastSessionOn ?? null
   const assigned: {
     from: string
@@ -108,7 +110,10 @@ export function planSessions({ def, state, days, moves, finishedOn, today, until
       const session = def.sessions[p % length]
       const rest = session.restDaysBefore ?? 0
       const notBefore = rest > 0 && prevQueued !== null ? addDays(prevQueued, rest + 1) : null
-      if (notBefore !== null && date < notBefore) continue
+      if (notBefore !== null && date < notBefore) {
+        restDropped.push(date)
+        continue
+      }
       queued++
       prevQueued = date
       assigned.push({ from, date, sessionKey: session.key, extra: false, isNext: place === 0, rest, notBefore })
@@ -127,6 +132,11 @@ export function planSessions({ def, state, days, moves, finishedOn, today, until
   const planned = assigned.map((slot, i): PlannedSession => {
     const earliest = i === 0 ? firstFree : addDays(assigned[i - 1].date, 1)
     let latest = addDays(assigned[i + 1]?.date ?? end, -1)
+    // It may be moved onto a dropped slot's date (its own `from` comes first) but not past one.
+    if (!slot.extra) {
+      const dropped = restDropped.find((d) => d > slot.date)
+      if (dropped !== undefined && dropped < latest) latest = dropped
+    }
     // Moving it must not take the next queued session inside its rest days.
     const following = slot.extra ? undefined : assigned.slice(i + 1).find((s) => !s.extra)
     if (following && following.rest > 0) latest = latest < addDays(following.date, -following.rest - 1) ? latest : addDays(following.date, -following.rest - 1)
