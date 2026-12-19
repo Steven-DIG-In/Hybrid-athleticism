@@ -4,7 +4,7 @@ import type { ProgramDefinition } from '@/lib/train/format'
 import { trainSessionLoad, trainWeekLoad } from '../train-load'
 
 const madcow = getProgram('madcow-5x5') as ProgramDefinition
-const pete = getProgram('pete-plan') as ProgramDefinition
+const pete = getProgram('pete-plan', 1) as ProgramDefinition
 const MON = '2026-12-14'
 
 describe('trainSessionLoad', () => {
@@ -17,6 +17,11 @@ describe('trainSessionLoad', () => {
         expect(trainSessionLoad(pete, 'steady')).toMatchObject({
             sessionName: 'Steady distance', modality: 'CARDIO', totalLoad: 4, cnsLoad: 2, muscularLoad: 3, isHighIntensity: false,
         })
+    })
+    it('version 2 scores its steady rows moderate and its hard row hard', () => {
+        const v2 = getProgram('pete-plan', 2) as ProgramDefinition
+        expect(trainSessionLoad(v2, 'w1-steady-a')).toMatchObject({ modality: 'CARDIO', isHighIntensity: false })
+        expect(trainSessionLoad(v2, 'w1-hard')).toMatchObject({ modality: 'CARDIO', isHighIntensity: true })
     })
     it('lifting is scored from the lifts in the session', () => {
         expect(trainSessionLoad(madcow, 'a')).toMatchObject({

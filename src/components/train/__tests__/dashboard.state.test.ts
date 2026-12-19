@@ -36,7 +36,7 @@ const program = (def: ProgramDefinition, enrolmentId: string, shortName: string)
     enrolmentId, domain: def.domain, name: def.name, shortName, programKey: def.key, programVersion: def.version,
     full: rx(def.sessions[0].key), optional: def.optional.map(s => rx(s.key)), timeOffNote: null, restart: null, drops: [],
 }) as unknown as TrainHomeProgram
-const DEFS: Record<Domain, ProgramDefinition> = { strength: getProgram('madcow-5x5')!, rower: getProgram('pete-plan')! }
+const DEFS: Record<Domain, ProgramDefinition> = { strength: getProgram('madcow-5x5')!, rower: getProgram('pete-plan', 1)! }
 const lift = program(DEFS.strength, 'e1', 'MC')
 const row = program(DEFS.rower, 'e2', 'PP')
 

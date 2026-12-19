@@ -24,7 +24,7 @@ import {
 } from '../start-form.state'
 
 const madcow = () => getProgram('madcow-5x5')!
-const pete = () => getProgram('pete-plan')!
+const pete = () => getProgram('pete-plan', 1)!
 const LOADING = { step: 2.5, min: 20 }
 
 const liftFields = (over: Record<string, string> = {}): StartFields => ({

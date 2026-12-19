@@ -1,4 +1,4 @@
-import type { ProgramDefinition, SessionDef } from '../format'
+import type { ProgramDefinition, SessionDef, Slot } from '../format'
 
 /** Equal pieces with the same rest after each, none after the last. */
 const equal = (count: number, meters: number, restSec: number) =>
@@ -19,6 +19,24 @@ const intervals = (key: string, name: string, reps: { meters: number; restSec: n
 })
 
 const ENDURANCE_KEYS = ['w1-endurance', 'w2-endurance', 'w3-endurance']
+
+const HARD_DISTANCE_SLOT: Slot = {
+  kind: 'distance',
+  minMeters: 5000,
+  maxMeters: null,
+  strokeRate: null,
+  slowerThanIntervals: null,
+  note: 'Faster than steady. No set target.',
+}
+
+const STEADY_SLOT: Slot = {
+  kind: 'distance',
+  minMeters: 8000,
+  maxMeters: 15000,
+  strokeRate: [22, 25],
+  slowerThanIntervals: { sessionKeys: ENDURANCE_KEYS, seconds: 10 },
+  note: 'At least 10 seconds per 500 m slower than your endurance intervals.',
+}
 
 export const petePlan: ProgramDefinition = {
   key: 'pete-plan',
@@ -73,32 +91,55 @@ export const petePlan: ProgramDefinition = {
       key: 'hard-distance',
       name: 'Hard distance',
       hard: true,
-      slots: [
-        {
-          kind: 'distance',
-          minMeters: 5000,
-          maxMeters: null,
-          strokeRate: null,
-          slowerThanIntervals: null,
-          note: 'Faster than steady. No set target.',
-        },
-      ],
+      slots: [HARD_DISTANCE_SLOT],
     },
     {
       key: 'steady',
       name: 'Steady distance',
       hard: false,
-      slots: [
-        {
-          kind: 'distance',
-          minMeters: 8000,
-          maxMeters: 15000,
-          strokeRate: [22, 25],
-          slowerThanIntervals: { sessionKeys: ENDURANCE_KEYS, seconds: 10 },
-          note: 'At least 10 seconds per 500 m slower than your endurance intervals.',
-        },
-      ],
+      slots: [STEADY_SLOT],
     },
   ],
   extraSession: 'steady',
 }
+
+const v1Session = (key: string) => petePlan.sessions.find((s) => s.key === key)!
+
+const distance = (key: string, name: string, hard: boolean, slot: Slot): SessionDef => ({
+  key,
+  name,
+  hard,
+  slots: [slot],
+})
+
+/** The source page's week: speed, steady, endurance, steady, hard distance, steady, then a rest day. */
+const weekV2 = (n: number): SessionDef[] => [
+  v1Session(`w${n}-speed`),
+  distance(`w${n}-steady-a`, `Week ${n} steady`, false, STEADY_SLOT),
+  v1Session(`w${n}-endurance`),
+  distance(`w${n}-steady-b`, `Week ${n} steady`, false, STEADY_SLOT),
+  distance(`w${n}-hard`, `Week ${n} hard distance`, true, HARD_DISTANCE_SLOT),
+  distance(`w${n}-steady-c`, `Week ${n} steady`, false, STEADY_SLOT),
+]
+
+/** Version 2 runs the whole week as the page lays it out. Version 1 stays as published. */
+export const petePlanV2: ProgramDefinition = {
+  ...petePlan,
+  version: 2,
+  coreDaysPerWeek: 6,
+  maxDaysPerWeek: 6,
+  description:
+    'A continuous three-week rowing cycle of six sessions a week: a speed session, steady rowing, ' +
+    'an endurance interval session, steady rowing, hard distance and steady rowing again, then one full ' +
+    'rest day. Every interval session is paced off your last time at it. Sessions can run over an hour ' +
+    'once you add a warm-up.',
+  spacing: 'Six sessions a week with one full rest day. Row easy between the interval sessions.',
+  gaps: [
+    ...petePlan.gaps.slice(0, 3),
+    'The page gives the order of the week but no rule for training fewer days. With fewer picked days the sessions keep their order and the cycle takes longer.',
+    'A steady row ended short still counts as done; the page gives no rule.',
+  ],
+  sessions: [1, 2, 3].flatMap(weekV2),
+  optional: [petePlan.optional.find((o) => o.key === 'steady')!],
+}
+delete petePlanV2.extraSession

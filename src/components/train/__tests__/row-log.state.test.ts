@@ -5,7 +5,7 @@ import { prescribe, start } from '@/lib/train/runner'
 import { outcomeFrom, rowInputFrom, type RowInput } from '@/lib/actions/train-sessions.helpers'
 import { buildRowInput, firstWrongRowField, initialRowFields, rowLogLines, shownMinutes, workedOutPace, type RowFields } from '../row-log.state'
 
-const pete = getProgram('pete-plan') as ProgramDefinition
+const pete = getProgram('pete-plan', 1) as ProgramDefinition
 const state = start(pete, { bests: {}, rowed: [{ meters: 10000, seconds: 2476.9 }] })
 const loading = { step: 2.5, min: 20 }
 const rx = (sessionKey: string, variant: 'full' | 'short' = 'full') => prescribe(pete, state, { sessionKey, variant, loading })

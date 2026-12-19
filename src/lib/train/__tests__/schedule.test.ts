@@ -6,7 +6,8 @@ import { coreDays, planSessions, type PlannedSession, type SessionMove } from '.
 import { seeded } from './seeded-random'
 
 const madcow = getProgram('madcow-5x5') as ProgramDefinition
-const pete = getProgram('pete-plan') as ProgramDefinition
+const pete = getProgram('pete-plan', 1) as ProgramDefinition
+const pete2 = getProgram('pete-plan', 2) as ProgramDefinition
 
 // December 2026: the 14th is a Monday.
 const MON = '2026-12-14'
@@ -281,5 +282,23 @@ describe('any days and any legal moves', () => {
       }
     }
     expect(moved).toBeGreaterThan(500)
+  })
+})
+
+describe('planSessions: Pete Plan version 2', () => {
+  const ORDER = ['w1-speed', 'w1-steady-a', 'w1-endurance', 'w1-steady-b', 'w1-hard', 'w1-steady-c']
+  it('Monday to Saturday plans the first week in order, with no extra sessions', () => {
+    const sessions = plan(pete2, [1, 2, 3, 4, 5, 6], { until: SUN })
+    expect(sessions.map((s) => s.sessionKey)).toEqual(ORDER)
+    expect(sessions.map((s) => s.date)).toEqual([MON, TUE, WED, THU, FRI, SAT])
+    expect(sessions.every((s) => !s.extra)).toBe(true)
+  })
+  it('Monday, Wednesday and Friday keep the same order over two weeks', () => {
+    const sessions = plan(pete2, [1, 3, 5], { until: SUN2 })
+    expect(brief(sessions)).toEqual([
+      `${MON} ${ORDER[0]}`, `${WED} ${ORDER[1]}`, `${FRI} ${ORDER[2]}`,
+      `${MON2} ${ORDER[3]}`, `${WED2} ${ORDER[4]}`, `${FRI2} ${ORDER[5]}`,
+    ])
+    expect(sessions.every((s) => !s.extra)).toBe(true)
   })
 })

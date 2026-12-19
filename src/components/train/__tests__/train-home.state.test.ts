@@ -21,7 +21,7 @@ import {
 } from '../train-home.state'
 
 const madcow = getProgram('madcow-5x5') as ProgramDefinition
-const pete = getProgram('pete-plan') as ProgramDefinition
+const pete = getProgram('pete-plan', 1) as ProgramDefinition
 
 describe('lastDoneSentence', () => {
     it.each([

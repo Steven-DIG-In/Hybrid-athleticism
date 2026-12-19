@@ -15,7 +15,7 @@ const SUN = '2026-12-20'
 const program = (enrolmentId: string, domain: Domain) => ({ enrolmentId, domain, name: enrolmentId }) as TrainHomeProgram
 const lift = program('madcow', 'strength')
 const row = program('pete', 'rower')
-const DEFS = { strength: getProgram('madcow-5x5'), rower: getProgram('pete-plan') } as Record<Domain, ProgramDefinition>
+const DEFS = { strength: getProgram('madcow-5x5'), rower: getProgram('pete-plan', 1) } as Record<Domain, ProgramDefinition>
 
 type Home = Pick<TrainHome, 'programs' | 'plan' | 'finished' | 'daysKnown'>
 type Setup = {

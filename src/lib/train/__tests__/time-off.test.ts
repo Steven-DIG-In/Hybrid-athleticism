@@ -6,7 +6,7 @@ import type { Loading } from '../loading'
 import type { ProgramState, RowedPiece } from '../format'
 
 const madcow = () => getProgram('madcow-5x5')!
-const pete = () => getProgram('pete-plan')!
+const pete = () => getProgram('pete-plan', 1)!
 const LOADING: Loading = { step: 2.5, min: 20 }
 const fiveK: RowedPiece = { meters: 5000, seconds: 1190 }
 const tenK: RowedPiece = { meters: 10000, seconds: 2476.9 }

@@ -30,7 +30,7 @@ import {
 } from '../train-programs.actions'
 
 const madcow = getProgram('madcow-5x5') as ProgramDefinition
-const pete = getProgram('pete-plan') as ProgramDefinition
+const pete = getProgram('pete-plan', 1) as ProgramDefinition
 const TODAY = '2026-12-16'
 const bests = { squat: 100, bench: 80, row: 70, press: 50, deadlift: 120 }
 const madcowState = () => start(madcow, { bests, rowed: [] })

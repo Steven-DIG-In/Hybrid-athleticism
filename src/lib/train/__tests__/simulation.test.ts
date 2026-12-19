@@ -301,7 +301,7 @@ describe('lifting scenarios', () => {
 })
 
 describe('rower invariants', () => {
-  const pete = getProgram('pete-plan')!
+  const pete = getProgram('pete-plan', 1)!
   const rowerCases = CASES.filter((c) => c.key === 'pete-plan')
 
   it.each(rowerCases)('$behaviour, seed $seed: cursor moves only on a finished, full, core session', ({ behaviour, seed }) => {

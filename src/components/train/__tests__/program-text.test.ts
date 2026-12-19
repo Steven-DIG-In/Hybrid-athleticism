@@ -26,7 +26,7 @@ import {
 } from '../program-text'
 
 const madcow = () => getProgram('madcow-5x5')!
-const pete = () => getProgram('pete-plan')!
+const pete = () => getProgram('pete-plan', 1)!
 const sessionOf = (def: ReturnType<typeof madcow>, key: string) =>
     [...def.sessions, ...def.optional].find((s) => s.key === key)!
 

@@ -30,7 +30,7 @@ import {
 import { saveTrainFeeling } from '../train-feelings-save.helpers'
 
 const madcow = getProgram('madcow-5x5') as ProgramDefinition
-const pete = getProgram('pete-plan') as ProgramDefinition
+const pete = getProgram('pete-plan', 1) as ProgramDefinition
 const MON = '2026-12-14'
 const TUE = '2026-12-15'
 const WED = '2026-12-16'

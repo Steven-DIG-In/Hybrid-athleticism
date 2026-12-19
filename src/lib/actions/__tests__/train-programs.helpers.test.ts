@@ -15,7 +15,7 @@ import {
 } from '../train-programs.helpers'
 
 const madcow = getProgram('madcow-5x5') as ProgramDefinition
-const pete = getProgram('pete-plan') as ProgramDefinition
+const pete = getProgram('pete-plan', 1) as ProgramDefinition
 const squat = madcow.lifts.squat
 const press = madcow.lifts.press
 const TODAY = '2026-12-16'

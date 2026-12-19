@@ -15,7 +15,7 @@ import {
 } from '../train-sessions.helpers'
 
 const madcow = getProgram('madcow-5x5') as ProgramDefinition
-const pete = getProgram('pete-plan') as ProgramDefinition
+const pete = getProgram('pete-plan', 1) as ProgramDefinition
 const loading = { step: 2.5, min: 20 }
 const lifter = start(madcow, { bests: { squat: 100, bench: 80, row: 70, press: 50, deadlift: 120 }, rowed: [] })
 const rower = start(pete, { bests: {}, rowed: [{ meters: 10000, seconds: 2400 }] })

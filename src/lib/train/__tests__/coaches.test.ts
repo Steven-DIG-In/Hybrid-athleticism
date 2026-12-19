@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { CATALOGUE } from '../catalogue'
+import { CATALOGUE, getProgram } from '../catalogue'
 import { COACHES, goalsFromProfile, recommend, type Athlete } from '../coaches'
 import type { ProgramDefinition } from '../format'
 
@@ -56,8 +56,8 @@ describe('coaches', () => {
     ])
   })
 
-  it('recommends the Pete Plan for Steven with the exact reasons', () => {
-    expect(recommend('rower', steven, CATALOGUE)).toEqual([
+  it('recommends Pete Plan version 1 for Steven with the exact reasons', () => {
+    expect(recommend('rower', steven, [getProgram('pete-plan', 1)!])).toEqual([
       {
         programKey: 'pete-plan',
         verdict: 'recommended',
@@ -70,6 +70,13 @@ describe('coaches', () => {
         ],
       },
     ])
+  })
+
+  it('holds Pete Plan version 2 back for five days, since it needs six', () => {
+    const [rec] = recommend('rower', steven, CATALOGUE)
+    expect(rec.programKey).toBe('pete-plan')
+    expect(rec.verdict).toBe('not-now')
+    expect(rec.reasons).toContain('Needs 6 days a week, and you have 5.')
   })
 
   it('uses only programs of the domain asked for', () => {

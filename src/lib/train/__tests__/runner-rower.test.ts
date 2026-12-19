@@ -6,7 +6,8 @@ import { applyTimeOff } from '../time-off'
 import type { Loading } from '../loading'
 import { programSchema, programStateSchema, type ProgramState, type RowedPiece, type SessionResult } from '../format'
 
-const pete = () => getProgram('pete-plan')!
+const pete = () => getProgram('pete-plan', 1)!
+const pete2 = () => getProgram('pete-plan', 2)!
 const LOADING: Loading = { step: 2.5, min: 20 }
 const tenK: RowedPiece = { meters: 10000, seconds: 2476.9 }
 const fiveK: RowedPiece = { meters: 5000, seconds: 1190 }
@@ -406,5 +407,46 @@ describe('rower runner: a core distance session', () => {
     expect(() => advance(distanceDef(), st, rxD(st), done(118), '2026-12-19')).toThrow(
       'a distance session needs an untimed result'
     )
+  })
+})
+
+describe('rower runner: Pete Plan version 2', () => {
+  const INTERVAL_KEYS = ['w1-speed', 'w1-endurance', 'w2-speed', 'w2-endurance', 'w3-speed', 'w3-endurance']
+  const HARD_ROW: SessionResult = { kind: 'untimed' }
+
+  it('a cycle of 18 finished sessions ends at cursor 18 and sets paces only for the interval sessions', () => {
+    const def = pete2()
+    let st = start(def, { bests: {}, rowed: ROWED })
+    const avgs: Record<string, number> = {}
+    INTERVAL_KEYS.forEach((k, i) => (avgs[k] = 118 + i))
+    for (let i = 0; i < 18; i++) {
+      const key = nextSessionKey(def, st)
+      const p = prescribe(def, st, { variant: 'full', loading: LOADING })
+      const result: SessionResult = key in avgs ? done(avgs[key]) : HARD_ROW
+      st = advance(def, st, p, result, `2026-12-${String(1 + i).padStart(2, '0')}`).state
+    }
+    expect(st.cursor).toBe(18)
+    expect(Object.keys(st.paces).sort()).toEqual([...INTERVAL_KEYS].sort())
+    expect(st.paces).toEqual(avgs)
+  })
+  it('prescribes steady with the no-faster-than limit from the endurance pace', () => {
+    const def = pete2()
+    const st: ProgramState = { ...start(def, { bests: {}, rowed: ROWED }), cursor: 1, paces: { 'w1-endurance': 124, 'w2-endurance': 126, 'w3-endurance': 127 } }
+    const p = prescribe(def, st, { variant: 'full', loading: LOADING })
+    expect(p.sessionKey).toBe('w1-steady-a')
+    expect(p.optional).toBe(false)
+    const item = p.items[0]
+    if (item.kind !== 'distance') throw new Error('expected distance')
+    expect(item.noFasterThan).toBe(137)
+    expect(item.why).toContain('no faster than 2:17.0')
+  })
+  it('an enrolment on version 1 still prescribes version 1', () => {
+    const def = pete()
+    const st = start(def, { bests: {}, rowed: ROWED })
+    expect(def.sessions).toHaveLength(6)
+    expect(nextSessionKey(def, st)).toBe('w1-speed')
+    const p = prescribe(def, st, { sessionKey: 'steady', variant: 'full', loading: LOADING })
+    expect(p.optional).toBe(true)
+    expect(nextSessionKey(def, { ...st, cursor: 1 })).toBe('w1-endurance')
   })
 })

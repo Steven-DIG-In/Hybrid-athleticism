@@ -19,7 +19,7 @@ describe('catalogue', () => {
   })
 
   it('words the Pete Plan first-pace rule as changing the rows, not editing a pace', () => {
-    const gap = getProgram('pete-plan')!.gaps.find((g) => g.startsWith('To pick the first pace'))!
+    const gap = getProgram('pete-plan', 1)!.gaps.find((g) => g.startsWith('To pick the first pace'))!
     expect(gap.endsWith('or the longest one if none is. You can change the rows before starting.')).toBe(true)
     expect(gap).not.toMatch(/edit it/)
   })
@@ -28,7 +28,7 @@ describe('catalogue', () => {
     expect(getProgram('madcow-5x5')!.spacing).toBe(
       'Rest a day between sessions. A and B can run back to back if you need to.',
     )
-    expect(getProgram('pete-plan')!.spacing).toBe(
+    expect(getProgram('pete-plan', 1)!.spacing).toBe(
       'Row easy or rest between the two interval sessions, and take one full rest day a week.',
     )
     rejects({ ...clone(), spacing: '' })
@@ -48,11 +48,14 @@ describe('catalogue', () => {
 
   it('looks programs up by key and version', () => {
     expect(getProgram('madcow-5x5')!.sessions.map((s) => s.key)).toEqual(['a', 'b', 'c'])
-    expect(getProgram('pete-plan')!.sessions.map((s) => s.key)).toEqual([
+    expect(getProgram('pete-plan')!.version).toBe(2)
+    expect(getProgram('pete-plan', 1)!.sessions.map((s) => s.key)).toEqual([
       'w1-speed', 'w1-endurance', 'w2-speed', 'w2-endurance', 'w3-speed', 'w3-endurance',
     ])
-    expect(getProgram('pete-plan', 1)).not.toBeNull()
-    expect(getProgram('pete-plan', 2)).toBeNull()
+    expect(getProgram('pete-plan', 2)!.sessions.map((s) => s.key).slice(0, 6)).toEqual([
+      'w1-speed', 'w1-steady-a', 'w1-endurance', 'w1-steady-b', 'w1-hard', 'w1-steady-c',
+    ])
+    expect(getProgram('pete-plan', 3)).toBeNull()
     expect(getProgram('nope')).toBeNull()
   })
 
@@ -97,13 +100,13 @@ describe('catalogue', () => {
     expect(m).toMatch(/same weight/)
     expect(m).toMatch(/loadable jump/)
     expect(m).toMatch(/three misses/)
-    const p = getProgram('pete-plan')!.gaps.join(' ')
+    const p = getProgram('pete-plan', 1)!.gaps.join(' ')
     expect(p).toMatch(/"intermediate" tag is ours/)
     expect(p).toMatch(/first pace|pace of the shortest/)
   })
 
   it('puts each rule on the right side of rules and gaps', () => {
-    const pete = getProgram('pete-plan')!
+    const pete = getProgram('pete-plan', 1)!
     expect(pete.gaps.join(' ')).not.toMatch(/source says nothing about time off/)
     expect(pete.gaps.join(' ')).toMatch(/seven clear days/)
     expect(pete.rules.join(' ')).toMatch(/1 second per 500 m slower/)
@@ -122,7 +125,7 @@ describe('catalogue', () => {
   })
 
   it('builds Pete Plan rests', () => {
-    const p = getProgram('pete-plan')!
+    const p = getProgram('pete-plan', 1)!
     const reps = (k: string) => {
       const slot = p.sessions.find((s) => s.key === k)!.slots[0]
       return slot.kind === 'intervals' ? slot.reps : []
@@ -139,13 +142,13 @@ describe('catalogue', () => {
   })
 
   it('only the Pete Plan names a session for extra days', () => {
-    expect(getProgram('pete-plan')!.extraSession).toBe('steady')
+    expect(getProgram('pete-plan', 1)!.extraSession).toBe('steady')
     expect(getProgram('madcow-5x5')!.extraSession).toBeUndefined()
   })
 
   describe('schema rejections', () => {
     it('an extra session that is not one of the optional ones', () => {
-      const pete = getProgram('pete-plan')!
+      const pete = getProgram('pete-plan', 1)!
       rejects({ ...pete, extraSession: 'nope' })
       rejects({ ...pete, extraSession: 'w1-speed' })
       rejects({ ...clone(), extraSession: 'a' })
@@ -169,7 +172,7 @@ describe('catalogue', () => {
       rejects(p)
     })
     it('slowerThanIntervals naming an unknown session', () => {
-      const p = structuredClone(getProgram('pete-plan')!)
+      const p = structuredClone(getProgram('pete-plan', 1)!)
       const slot = p.optional[1].slots[0]
       if (slot.kind === 'distance') slot.slowerThanIntervals = { sessionKeys: ['w9-endurance'], seconds: 10 }
       rejects(p)
@@ -179,5 +182,50 @@ describe('catalogue', () => {
       p.sessions[0].slots.push({ kind: 'intervals', reps: [{ meters: 500, restSec: 0 }] })
       rejects(p)
     })
+  })
+})
+
+describe('Pete Plan version 2', () => {
+  const v1 = () => getProgram('pete-plan', 1)!
+  const v2 = () => getProgram('pete-plan', 2)!
+
+  it('runs six sessions a week, 18 in all, with no extra session', () => {
+    expect(v2().sessions).toHaveLength(18)
+    expect(v2().extraSession).toBeUndefined()
+    expect(v2().coreDaysPerWeek).toBe(6)
+    expect(v2().maxDaysPerWeek).toBe(6)
+    expect(programSchema.safeParse(v2()).success).toBe(true)
+  })
+  it('keeps version 1 as published', () => {
+    expect(v1().version).toBe(1)
+    expect(v1().extraSession).toBe('steady')
+    expect(v1().coreDaysPerWeek).toBe(2)
+  })
+  it('shares the interval sessions and the steady and hard slots with version 1', () => {
+    const by = (p: ProgramDefinition) => Object.fromEntries(p.sessions.map((s) => [s.key, s]))
+    for (const k of ['w1-speed', 'w2-endurance', 'w3-speed']) expect(by(v2())[k]).toEqual(by(v1())[k])
+    const steady = v1().optional.find((o) => o.key === 'steady')!
+    const hard = v1().optional.find((o) => o.key === 'hard-distance')!
+    for (const n of [1, 2, 3]) {
+      const a = by(v2())[`w${n}-steady-a`]
+      expect(a.name).toBe(`Week ${n} steady`)
+      expect(a.hard).toBe(false)
+      expect(a.slots).toEqual(steady.slots)
+      const h = by(v2())[`w${n}-hard`]
+      expect(h.name).toBe(`Week ${n} hard distance`)
+      expect(h.hard).toBe(true)
+      expect(h.slots).toEqual(hard.slots)
+    }
+    expect(v2().optional).toEqual([steady])
+  })
+  it('says six sessions and one rest day, and states the two new gaps', () => {
+    expect(v2().description).toContain('six sessions a week')
+    expect(v2().spacing).toContain('Six sessions a week')
+    expect(v2().spacing).toContain('one full rest day')
+    expect(v2().gaps.join(' ')).not.toContain('Optional sessions can be done any time')
+    expect(v2().gaps).toContain(
+      'The page gives the order of the week but no rule for training fewer days. With fewer picked days the sessions keep their order and the cycle takes longer.'
+    )
+    expect(v2().gaps).toContain('A steady row ended short still counts as done; the page gives no rule.')
   })
 })
