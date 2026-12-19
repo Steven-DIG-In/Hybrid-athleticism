@@ -1285,7 +1285,7 @@ describe('getTrainHome', () => {
     it('says when settings were never saved', async () => {
         setup({ train_settings: [], program_enrolments: [], profiles: [{ id: 'u1', available_days: 3 }] })
         expect(ok(await getTrainHome(MON))).toEqual({ openWorkoutId: null, openEnrolmentId: null, settingsSaved: false, programs: [], paused: [], past: [],
-            days: { strength: [], rower: [] }, plan: [], finished: [], daysKnown: true,
+            days: { strength: [], rower: [], run: [] }, plan: [], finished: [], daysKnown: true,
         })
     })
 
@@ -1303,7 +1303,7 @@ describe('getTrainHome', () => {
                 { user_id: 'u1', domain: 'yoga', days: [7] },
             ],
         })
-        expect(ok(await getTrainHome(MON)).days).toEqual({ strength: [1, 3, 5], rower: [] })
+        expect(ok(await getTrainHome(MON)).days).toEqual({ strength: [1, 3, 5], rower: [], run: [] })
     })
 
     it.each([
@@ -1319,7 +1319,7 @@ describe('getTrainHome', () => {
 
         fake.failNext(table, 'select')
         const home = ok(await getTrainHome(MON))
-        expect(home).toMatchObject({ daysKnown: false, days: { strength: [], rower: [] }, plan: [], finished: [] })
+        expect(home).toMatchObject({ daysKnown: false, days: { strength: [], rower: [], run: [] }, plan: [], finished: [] })
         expect(home.programs.map(p => p.enrolmentId)).toEqual(['e1', 'e2'])
         expect(log).toHaveBeenCalledTimes(1)
     })

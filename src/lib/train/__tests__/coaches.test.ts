@@ -12,7 +12,7 @@ const KIT = [
 ]
 
 const steven: Athlete = {
-  levels: { strength: 'intermediate', rower: 'intermediate' },
+  levels: { strength: 'intermediate', rower: 'intermediate', run: 'intermediate' },
   goals: ['strength', 'fitness'],
   daysPerWeek: 5,
   sessionMinutes: 60,
@@ -36,6 +36,13 @@ describe('coaches', () => {
     expect(COACHES.rower).toEqual({
       name: 'Rowing coach',
       intro: 'Builds fitness on the rower, one session at a time.',
+    })
+  })
+
+  it('names the running coach', () => {
+    expect(COACHES.run).toEqual({
+      name: 'Running coach',
+      intro: 'Builds running fitness, one run at a time.',
     })
   })
 

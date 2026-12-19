@@ -89,7 +89,7 @@ export function EnrolmentScreen({ enrolmentId }: { enrolmentId: string }) {
                             <div className="space-y-2">
                                 {numbers.rows.length > 0 && (
                                     <Numbers
-                                        title={usesCardioSlots(def) ? "Your numbers" : def.domain === "rower" ? "Target paces" : "Next top weights"}
+                                        title={usesCardioSlots(def) ? "Your numbers" : def.domain === "rower" ? "Target paces" : def.domain === "run" ? "Your times" : "Next top weights"}
                                         rows={numbers.rows}
                                     />
                                 )}

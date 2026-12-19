@@ -83,6 +83,7 @@ describe('spokenDay', () => {
         ['planned today', { today: WED }, 2, 'Wednesday, today: lifting planned'],
         ['done', { today: WED, done: [[MON, 'strength']] }, 0, 'Monday: lifting done'],
         ['nothing', { today: WED }, 5, 'Saturday: nothing planned'],
+        ['running', { today: WED, done: [[MON, 'run']] }, 0, 'Monday: running done'],
         [
             'two kinds', { today: TUE, days: { strength: [2], rower: [2] }, done: [[TUE, 'strength']] }, 1,
             'Tuesday, today: lifting done, rowing planned',

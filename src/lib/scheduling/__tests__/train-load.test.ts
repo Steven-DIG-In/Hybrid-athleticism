@@ -18,6 +18,15 @@ describe('trainSessionLoad, Concept2', () => {
     })
 })
 
+describe('trainSessionLoad, running', () => {
+    const run = { ...pete, domain: 'run' } as ProgramDefinition
+    it('a steady run is a moderate run on the legs', () => {
+        const load = trainSessionLoad(run, 'steady')
+        expect(load).toMatchObject({ modality: 'CARDIO', totalLoad: 4 })
+        expect(load.primaryMuscleGroups).toContain('lower_body')
+    })
+})
+
 describe('trainSessionLoad', () => {
     it.each(pete.sessions.map(s => s.key).concat('hard-distance'))('%s is a hard row', key => {
         expect(trainSessionLoad(pete, key)).toMatchObject({

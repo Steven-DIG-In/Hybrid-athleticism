@@ -1,12 +1,12 @@
 import { describe, it, expect } from 'vitest'
 import { buildSettings, STEP_CHOICES } from '../settings-form.state'
 
-const base = { days: 4, levels: { strength: 'intermediate', rower: 'beginner' } as const, stepText: '2.5' }
+const base = { days: 4, levels: { strength: 'intermediate', rower: 'beginner', run: 'intermediate' } as const, stepText: '2.5' }
 
 describe('buildSettings', () => {
     it('builds settings from the form', () => {
         expect(buildSettings(base)).toEqual({
-            settings: { daysPerWeek: 4, levels: { strength: 'intermediate', rower: 'beginner' }, weightStepKg: 2.5 },
+            settings: { daysPerWeek: 4, levels: { strength: 'intermediate', rower: 'beginner', run: 'intermediate' }, weightStepKg: 2.5 },
         })
     })
     it('accepts a comma in the step', () => {

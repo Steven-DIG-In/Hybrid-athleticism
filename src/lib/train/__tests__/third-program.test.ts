@@ -8,7 +8,7 @@ import { kettlebellProgram } from './fixtures/kettlebell-program'
 const LOADING = { step: 4, min: 6 }
 
 const athlete: Athlete = {
-  levels: { strength: 'intermediate', rower: 'intermediate' },
+  levels: { strength: 'intermediate', rower: 'intermediate', run: 'intermediate' },
   goals: ['strength', 'fitness'],
   daysPerWeek: 3,
   sessionMinutes: 60,

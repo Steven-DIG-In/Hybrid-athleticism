@@ -24,6 +24,10 @@ export const COACHES: Record<Domain, { name: string; intro: string }> = {
     name: 'Rowing coach',
     intro: 'Builds fitness on the rower, one session at a time.',
   },
+  run: {
+    name: 'Running coach',
+    intro: 'Builds running fitness, one run at a time.',
+  },
 }
 
 const MAX_RECOMMENDED = 3

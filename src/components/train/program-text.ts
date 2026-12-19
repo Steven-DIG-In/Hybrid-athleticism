@@ -1,5 +1,4 @@
 import {
-    domainSchema,
     type Domain,
     type Level,
     type Licence,
@@ -26,16 +25,14 @@ export const LEVEL_LABELS: Record<Level, string> = {
     advanced: 'Advanced',
 }
 
-/** A domain's own name with a capital: "Strength", "Rower". */
-export const DOMAIN_LABELS = Object.fromEntries(
-    domainSchema.options.map((d) => [d, d[0].toUpperCase() + d.slice(1)]),
-) as Record<Domain, string>
+/** A domain's own name with a capital: "Strength", "Rower", "Running". */
+export const DOMAIN_LABELS: Record<Domain, string> = { strength: 'Strength', rower: 'Rower', run: 'Running' }
 
 /** What a session of each kind is called where there is little room, as in the week strip. */
-export const DOMAIN_SHORT: Record<Domain, string> = { strength: 'Lift', rower: 'Row' }
+export const DOMAIN_SHORT: Record<Domain, string> = { strength: 'Lift', rower: 'Row', run: 'Run' }
 
 /** The same inside a sentence: "Days for lifting", "rowing planned". */
-export const DOMAIN_ACTIVITY: Record<Domain, string> = { strength: 'lifting', rower: 'rowing' }
+export const DOMAIN_ACTIVITY: Record<Domain, string> = { strength: 'lifting', rower: 'rowing', run: 'running' }
 
 const PROGRAM_SHORT: Record<string, string> = { 'madcow-5x5': 'MC', 'pete-plan': 'PP', 'concept2-2k-12-week': 'C2' }
 

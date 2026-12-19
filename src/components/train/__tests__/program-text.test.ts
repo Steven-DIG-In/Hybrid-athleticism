@@ -221,9 +221,9 @@ describe('card labels', () => {
         expect(verdictLabel('fits')).toBe('Also fits')
         expect(verdictLabel('not-now')).toBe('Not a fit right now')
         expect(LEVEL_LABELS).toEqual({ beginner: 'Beginner', intermediate: 'Intermediate', advanced: 'Advanced' })
-        expect(DOMAIN_LABELS).toEqual({ strength: 'Strength', rower: 'Rower' })
-        expect(DOMAIN_SHORT).toEqual({ strength: 'Lift', rower: 'Row' })
-        expect(DOMAIN_ACTIVITY).toEqual({ strength: 'lifting', rower: 'rowing' })
+        expect(DOMAIN_LABELS).toEqual({ strength: 'Strength', rower: 'Rower', run: 'Running' })
+        expect(DOMAIN_SHORT).toEqual({ strength: 'Lift', rower: 'Row', run: 'Run' })
+        expect(DOMAIN_ACTIVITY).toEqual({ strength: 'lifting', rower: 'rowing', run: 'running' })
     })
 })
 

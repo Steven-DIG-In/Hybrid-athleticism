@@ -95,7 +95,7 @@ describe('not signed in', () => {
         setup({}, undefined, null)
         const results = await Promise.all([
             getTrainSettings(),
-            saveTrainSettings({ daysPerWeek: 3, levels: { strength: 'beginner', rower: 'beginner' }, weightStepKg: 2.5 }),
+            saveTrainSettings({ daysPerWeek: 3, levels: { strength: 'beginner', rower: 'beginner', run: 'intermediate' }, weightStepKg: 2.5 }),
             getCatalogue(),
             getProgramStart('madcow-5x5', TODAY),
             enrol({ programKey: 'madcow-5x5', inputs: { bests, rowed: [] }, startedOn: TODAY, replaceEnrolmentId: null, closeBlockId: null }),
@@ -118,7 +118,7 @@ describe('settings', () => {
             success: true,
             data: {
                 saved: false,
-                settings: { daysPerWeek: 5, levels: { strength: 'intermediate', rower: 'intermediate' }, weightStepKg: 2.5 },
+                settings: { daysPerWeek: 5, levels: { strength: 'intermediate', rower: 'intermediate', run: 'intermediate' }, weightStepKg: 2.5 },
             },
         })
     })
@@ -134,26 +134,26 @@ describe('settings', () => {
         })
         expect(await getTrainSettings()).toEqual({
             success: true,
-            data: { saved: true, settings: { daysPerWeek: 3, levels: { strength: 'beginner', rower: 'intermediate' }, weightStepKg: 1.25 } },
+            data: { saved: true, settings: { daysPerWeek: 3, levels: { strength: 'beginner', rower: 'intermediate', run: 'intermediate' }, weightStepKg: 1.25 } },
         })
     })
     it('saving upserts train_settings and never writes to profiles', async () => {
         setup({ profiles: [{ id: 'u1', available_days: 5 }] })
-        const r = await saveTrainSettings({ daysPerWeek: 3, levels: { strength: 'beginner', rower: 'advanced' }, weightStepKg: 5 })
+        const r = await saveTrainSettings({ daysPerWeek: 3, levels: { strength: 'beginner', rower: 'advanced', run: 'intermediate' }, weightStepKg: 5 })
         expect(r).toEqual({ success: true, data: null })
         expect(fake.rows('train_settings')).toEqual([
-            { id: expect.any(String), user_id: 'u1', days_per_week: 3, levels: { strength: 'beginner', rower: 'advanced' }, weight_step_kg: 5 },
+            { id: expect.any(String), user_id: 'u1', days_per_week: 3, levels: { strength: 'beginner', rower: 'advanced', run: 'intermediate' }, weight_step_kg: 5 },
         ])
         expect(fake.wrote('profiles')).toBe(false)
         expect(revalidatePath).toHaveBeenCalledWith('/train')
         // saving again replaces the row rather than adding one
-        await saveTrainSettings({ daysPerWeek: 2, levels: { strength: 'beginner', rower: 'advanced' }, weightStepKg: 5 })
+        await saveTrainSettings({ daysPerWeek: 2, levels: { strength: 'beginner', rower: 'advanced', run: 'intermediate' }, weightStepKg: 5 })
         expect(fake.rows('train_settings')).toHaveLength(1)
         expect(fake.rows('train_settings')[0].days_per_week).toBe(2)
     })
     it('refuses invalid settings with one sentence and writes nothing', async () => {
         setup()
-        const r = await saveTrainSettings({ daysPerWeek: 9, levels: { strength: 'beginner', rower: 'advanced' }, weightStepKg: 5 })
+        const r = await saveTrainSettings({ daysPerWeek: 9, levels: { strength: 'beginner', rower: 'advanced', run: 'intermediate' }, weightStepKg: 5 })
         expect(r).toEqual({ success: false, error: 'Days per week must be a whole number from 1 to 7.' })
         expect(fake.writes).toEqual([])
     })
@@ -161,7 +161,7 @@ describe('settings', () => {
         setup()
         vi.spyOn(console, 'error').mockImplementation(() => {})
         fake.failNext('train_settings', 'upsert', { message: 'relation "train_settings" does not exist' })
-        const r = await saveTrainSettings({ daysPerWeek: 3, levels: { strength: 'beginner', rower: 'advanced' }, weightStepKg: 5 })
+        const r = await saveTrainSettings({ daysPerWeek: 3, levels: { strength: 'beginner', rower: 'advanced', run: 'intermediate' }, weightStepKg: 5 })
         expect(r).toEqual({ success: false, error: 'Could not save. Try again.' })
     })
 })
@@ -258,7 +258,7 @@ describe('getCatalogue', () => {
         const r = await getCatalogue()
         expect(r.success).toBe(true)
         if (!r.success) return
-        expect(r.data.sections.map(d => d.domain)).toEqual(['strength', 'rower'])
+        expect(r.data.sections.map(d => d.domain)).toEqual(['strength', 'rower', 'run'])
         expect(r.data.sections[0].coach.name).toBe('Strength coach')
         expect(r.data.sections[0].items[0].def.key).toBe('madcow-5x5')
         expect(r.data.sections[0].items[0].rec).toMatchObject({ programKey: 'madcow-5x5', verdict: 'recommended' })
@@ -753,7 +753,7 @@ describe('acceptDrop', () => {
 
 describe('what the dashboard shows is read again', () => {
     it.each([
-        ['settings', () => saveTrainSettings({ daysPerWeek: 3, levels: { strength: 'beginner', rower: 'beginner' }, weightStepKg: 5 })],
+        ['settings', () => saveTrainSettings({ daysPerWeek: 3, levels: { strength: 'beginner', rower: 'beginner', run: 'intermediate' }, weightStepKg: 5 })],
         ['status', () => setEnrolmentStatus('e1', 'paused')],
         ['restart', () => restartEnrolment('e1', TODAY)],
         ['drop', () => acceptDrop('e1', 'squat')],

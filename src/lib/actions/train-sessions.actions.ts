@@ -506,7 +506,7 @@ export async function getEnrolmentPage(id: string): Promise<ActionResult<Enrolme
                 .not('finished_at', 'is', null)
                 .order('finished_at', { ascending: false })
                 .limit(HISTORY_LIMIT),
-            def.domain === 'rower' ? rowBests(ctx, id, def) : liftBests(ctx, id, def),
+            def.domain === 'strength' ? liftBests(ctx, id, def) : rowBests(ctx, id, def),
             loadSettings(ctx),
             readOrNull('the days', loadTrainDays(ctx)),
         ])

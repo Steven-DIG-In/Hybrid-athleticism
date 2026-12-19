@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { programSchema, programStateSchema } from '../format'
+import { domainSchema, programSchema, programStateSchema } from '../format'
 import type { ProgramDefinition } from '../format'
 import { madcow5x5 } from '../catalogue/madcow-5x5'
 import { petePlan, petePlanV2 } from '../catalogue/pete-plan'
@@ -8,6 +8,12 @@ import { kettlebellProgram } from './fixtures/kettlebell-program'
 
 const clone = (): ProgramDefinition => structuredClone(timedRowerProgram)
 const bad = (p: unknown) => expect(programSchema.safeParse(p).success).toBe(false)
+
+describe('domains', () => {
+  it('are strength, rower and run', () => {
+    expect(domainSchema.options).toEqual(['strength', 'rower', 'run'])
+  })
+})
 
 describe('definition format', () => {
   it('existing definitions parse unchanged', () => {

@@ -104,7 +104,7 @@ export function TrainHome() {
                                     <p className="text-sm font-inter text-neutral-400">
                                         {home.programs.length === 0
                                             ? "You have no active program. Pick one to start."
-                                            : "Strength and rower programs."}
+                                            : "Strength, rowing and running programs."}
                                     </p>
                                 </Card>
                             </Link>

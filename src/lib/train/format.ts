@@ -1,7 +1,7 @@
 import { z } from 'zod'
 import type { Loading } from './loading'
 
-export const domainSchema = z.enum(['strength', 'rower'])
+export const domainSchema = z.enum(['strength', 'rower', 'run'])
 export const levelSchema = z.enum(['beginner', 'intermediate', 'advanced'])
 const goalSchema = z.enum(['strength', 'muscle', 'fitness', 'endurance'])
 

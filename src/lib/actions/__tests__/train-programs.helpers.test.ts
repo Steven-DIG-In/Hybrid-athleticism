@@ -11,6 +11,7 @@ import {
     friendlyTrainError,
     historyFrom,
     loadingFrom,
+    settingsFromRow,
     validateInputs,
     validateSettings,
 } from '../train-programs.helpers'
@@ -157,10 +158,10 @@ describe('settings helpers', () => {
         expect(defaultSettings(0).daysPerWeek).toBe(1)
         expect(defaultSettings(12).daysPerWeek).toBe(7)
         expect(defaultSettings(3)).toEqual({
-            daysPerWeek: 3, levels: { strength: 'intermediate', rower: 'intermediate' }, weightStepKg: 2.5,
+            daysPerWeek: 3, levels: { strength: 'intermediate', rower: 'intermediate', run: 'intermediate' }, weightStepKg: 2.5,
         })
     })
-    const ok = { daysPerWeek: 4, levels: { strength: 'beginner', rower: 'advanced' }, weightStepKg: 2.5 } as const
+    const ok = { daysPerWeek: 4, levels: { strength: 'beginner', rower: 'advanced', run: 'intermediate' }, weightStepKg: 2.5 } as const
     it('accepts valid settings', () => {
         expect(validateSettings({ ...ok })).toBeNull()
     })
@@ -171,7 +172,7 @@ describe('settings helpers', () => {
         [{ weightStepKg: 0.4 }, 'The weight step must be between 0.5 and 10 kg.'],
         [{ weightStepKg: 10.5 }, 'The weight step must be between 0.5 and 10 kg.'],
         [{ weightStepKg: NaN }, 'The weight step must be between 0.5 and 10 kg.'],
-        [{ levels: { strength: 'expert', rower: 'advanced' } }, 'Choose a level for each kind of training.'],
+        [{ levels: { strength: 'expert', rower: 'advanced', run: 'intermediate' } }, 'Choose a level for each kind of training.'],
         [{ levels: { strength: 'beginner' } }, 'Choose a level for each kind of training.'],
     ])('refuses %j', (over, message) => {
         expect(validateSettings({ ...ok, ...over } as never)).toBe(message)
@@ -179,6 +180,13 @@ describe('settings helpers', () => {
     it('builds the loading from the step and the bar', () => {
         expect(BAR_KG).toBe(20)
         expect(loadingFrom({ ...ok, weightStepKg: 1.25 })).toEqual({ step: 1.25, min: 20 })
+    })
+})
+
+describe('settingsFromRow', () => {
+    it('reads an old row without run as intermediate for running', () => {
+        const row = { days_per_week: 4, levels: { strength: 'beginner', rower: 'advanced' }, weight_step_kg: 2.5 }
+        expect(settingsFromRow(row).levels).toEqual({ strength: 'beginner', rower: 'advanced', run: 'intermediate' })
     })
 })
 

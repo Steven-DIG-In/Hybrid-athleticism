@@ -93,7 +93,7 @@ describe('Concept2 2k, 12 weeks', () => {
 
   it('is on the rower shelf next to the Pete Plan', () => {
     const athlete: Athlete = {
-      levels: { strength: 'intermediate', rower: 'intermediate' },
+      levels: { strength: 'intermediate', rower: 'intermediate', run: 'intermediate' },
       goals: ['fitness'],
       daysPerWeek: 5,
       sessionMinutes: 60,

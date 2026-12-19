@@ -18,7 +18,9 @@ const CHIP = "w-full min-h-11 flex items-center gap-1 px-1.5 text-left text-[11p
     "focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-cyan-500"
 
 const iconOf = (session: CalendarSession) =>
-    session.domain === "strength" ? getModalityMiniConfig("LIFTING", "") : getModalityMiniConfig("CARDIO", "row")
+    session.domain === "strength"
+        ? getModalityMiniConfig("LIFTING", "")
+        : getModalityMiniConfig("CARDIO", session.domain === "run" ? "run" : "row")
 const edgeOf = (session: CalendarSession) => ({ borderLeft: `2px solid ${iconOf(session).accentColor}` })
 
 /** Where there is room the program's letters and the session, else the letters only. Read aloud it is the full name. */
