@@ -264,6 +264,13 @@ describe('run and walk programs', () => {
     expect(out.reasons[0]).toBe('5K race: 25:00.')
   })
 
+  it('a run test with no earlier time says the time is kept', () => {
+    const st = { ...rfresh(), cursor: 3 }
+    expect(rrx(st, 'w3-test').items[0].why).toBe(
+      'Run at a pace you can hold to the end. Your time is kept to compare next time.'
+    )
+  })
+
   it('a test asks for the last time shown per km', () => {
     const st = { ...rfresh(), cursor: 3, lastTest: { meters: 5000, seconds: 1500 } }
     expect(rrx(st, 'w3-test').items[0]).toMatchObject({ kind: 'test', sport: 'run', lastPace: 300 })

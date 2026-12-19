@@ -35,7 +35,7 @@ export const DOMAIN_SHORT: Record<Domain, string> = { strength: 'Lift', rower: '
 /** The same inside a sentence: "Days for lifting", "rowing planned". */
 export const DOMAIN_ACTIVITY: Record<Domain, string> = { strength: 'lifting', rower: 'rowing', run: 'running' }
 
-const PROGRAM_SHORT: Record<string, string> = { 'madcow-5x5': 'MC', 'pete-plan': 'PP', 'concept2-2k-12-week': 'C2' }
+const PROGRAM_SHORT: Record<string, string> = { 'madcow-5x5': 'MC', 'pete-plan': 'PP', 'concept2-2k-12-week': 'C2', 'nhs-couch-to-5k': 'C5' }
 
 /** A program where there is room for two letters only, as on a phone's calendar. Its initials until it has its own. */
 export const programShortName = (key: string): string =>

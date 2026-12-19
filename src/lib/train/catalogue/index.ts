@@ -2,9 +2,10 @@ import type { ProgramDefinition } from '../format'
 
 import { concept2TwoK12 } from './concept2-2k'
 import { madcow5x5 } from './madcow-5x5'
+import { nhsCouchTo5k } from './nhs-couch-to-5k'
 import { petePlan, petePlanV2 } from './pete-plan'
 
-const ALL_VERSIONS: ProgramDefinition[] = [madcow5x5, petePlan, petePlanV2, concept2TwoK12]
+const ALL_VERSIONS: ProgramDefinition[] = [madcow5x5, petePlan, petePlanV2, concept2TwoK12, nhsCouchTo5k]
 
 /** Newest version of each program. */
 export const CATALOGUE: ProgramDefinition[] = Object.values(

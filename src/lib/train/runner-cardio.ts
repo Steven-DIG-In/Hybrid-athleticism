@@ -101,7 +101,7 @@ function testItem(
       why:
         last && pace !== null
           ? `Last time: ${clock(last.seconds)}, ${clock(pace)} per km.`
-          : 'Run at a pace you can hold to the end. Your time is saved.',
+          : 'Run at a pace you can hold to the end. Your time is kept to compare next time.',
     }
   }
   const pace = last ? paceOf(last) : null

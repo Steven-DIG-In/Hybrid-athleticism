@@ -122,7 +122,9 @@ export function currentNumbers(
 /** True of restartInputs: lifts reopen at 90%; a rower keeps only its entered rows, slowed for time off. */
 export const restartQuestion = (def: ProgramDefinition) =>
     def.weeks !== undefined
-        ? 'Start over from week 1? Your targets are cleared; your history stays.'
+        ? def.domain === 'run'
+            ? 'Start over from week 1? Your history stays.'
+            : 'Start over from week 1? Your targets are cleared; your history stays.'
         : usesCardioSlots(def)
         ? 'Start over from the first session? Your history stays.'
         : def.domain === 'rower'

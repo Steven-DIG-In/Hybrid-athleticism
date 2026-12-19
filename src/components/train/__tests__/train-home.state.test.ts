@@ -196,7 +196,7 @@ describe('a run program never shows lift or rower copy', () => {
         expect(rows).toEqual([{ label: '5,000 m test', value: '25:00.0' }])
     })
     it('asks about starting over without weights or rows', () => {
-        expect(restartQuestion(runWalkProgram)).toBe('Start over from week 1? Your targets are cleared; your history stays.')
+        expect(restartQuestion(runWalkProgram)).toBe('Start over from week 1? Your history stays.')
         expect(restartQuestion(open)).toBe('Start over from the first session? Your history stays.')
     })
     it('offers a restart after time off without weights', () => {
