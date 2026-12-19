@@ -96,20 +96,21 @@ His words: "Need a how did it feel after each movement and at the end of the wor
    tap, editable afterwards, and shown in the session's history. It never changes the program's weights or sets.
    Needs somewhere to be saved, so a database change he has to approve.
 
-## Order of work
+## Order of work (reordered by Steven, 2026-12-19: the catalogue grows before the filters)
 0. How did it feel, with notes. Live 2026-12-17 (`5612d13`, migration 032).
-1. a. The Pete Plan as designed: version 2, six sessions a week in the page's order (plan
-      `docs/superpowers/plans/2026-12-19-pete-plan-v2.md`). First, because his first rowing session is due.
-   b. Filters Goal → Kind → Experience, each program's commitment, warm-up and short-on-time guidance, plain names
-      (plan `docs/superpowers/plans/2026-12-19-catalogue-filters.md`). No equipment yet.
-2. Equipment, a stage of its own (Steven, 2026-12-19): kit in onboarding and settings (bars, plates, which bar per lift,
-   and the kit programs need), weights his plates can make (correction 1), and the equipment filter.
-3. Garmin next to sessions: match each Garmin activity to its Train session by time and show time, heart rate,
-   calories and training load with it (Steven, 2026-12-17: after the filters). Logged sets stay the truth; Garmin's
-   set count can differ. See `docs/superpowers/future-releases.md`.
-4. Weeks with an end and timed pieces, then the four rowing plans.
-5. StrongLifts.
-6. Kettlebell shelf and Prep Strong!.
+1. a. The Pete Plan as designed: version 2, six sessions a week in the page's order, and his enrolment moved
+      straight to it (plan `docs/superpowers/plans/2026-12-19-pete-plan-v2.md`).
+   b. Program facts, commitment on each card, warm-up and short-on-time guidance, plain names. No filters
+      (Tasks 1 and the card and page parts of 4 in `docs/superpowers/plans/2026-12-19-catalogue-filters.md`).
+2. Garmin next to sessions: match each Garmin activity to its Train session by time and show time, heart rate,
+   calories and training load with it. Logged sets stay the truth. See `docs/superpowers/future-releases.md`.
+3. Expand the catalogue across the domains Steven named: strength (barbell), rower, kettlebell and bodyweight,
+   running, bike, swim, ruck, and full-body calisthenics or gymnastics with no equipment. The last two groups need
+   research first. The engine additions they need (weeks with an end, timed pieces, every set made, new kinds of
+   training) come with the programs that need them.
+4. Equipment, a stage of its own: kit in onboarding and settings (bars, plates, which bar per lift, the kit programs
+   need), weights his plates can make (correction 1).
+5. Filters Goal → Kind → Experience (+ equipment), designed against the real catalogue, with the personas run again.
 
 Each step is tested, reviewed and released on its own, after his yes.
 
