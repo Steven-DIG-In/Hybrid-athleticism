@@ -3,6 +3,7 @@ import { getProgram } from '../catalogue'
 import { addDays, isoWeekday } from '../dates'
 import type { ProgramDefinition } from '../format'
 import { coreDays, planSessions, type PlannedSession, type SessionMove } from '../schedule'
+import { timedRowerProgram as rower } from './fixtures/timed-rower-program'
 import { seeded } from './seeded-random'
 
 const madcow = getProgram('madcow-5x5') as ProgramDefinition
@@ -300,5 +301,48 @@ describe('planSessions: Pete Plan version 2', () => {
       `${MON2} ${ORDER[3]}`, `${WED2} ${ORDER[4]}`, `${FRI2} ${ORDER[5]}`,
     ])
     expect(sessions.every((s) => !s.extra)).toBe(true)
+  })
+})
+
+describe('a plan that ends, with optional sessions by week', () => {
+  const START = '2026-12-21' // a Monday
+  const planRower = (days: number[], cursor: number) =>
+    planSessions({
+      def: { ...rower, coreDaysPerWeek: 2 },
+      state: { cursor },
+      days,
+      moves: [],
+      finishedOn: [],
+      today: START,
+      until: '2027-02-28',
+    })
+
+  it('a plan with weeks plans nothing after its last session', () => {
+    expect(planRower([1, 3, 5], 2).map((s) => s.sessionKey)).toEqual(['w2-a', 'w2-test'])
+  })
+  it("an extra picked day takes the current week's optional session", () => {
+    const planned = planRower([1, 2, 4], 0)
+    expect(planned.map((s) => `${s.date} ${s.sessionKey}`)).toEqual([
+      '2026-12-21 w1-test',
+      '2026-12-22 w1-steady',
+      '2026-12-24 w1-a',
+      '2026-12-28 w2-a',
+      '2026-12-29 w2-steady',
+      '2026-12-31 w2-test',
+    ])
+    expect(planned.map((s) => s.extra)).toEqual([false, true, false, false, true, false])
+  })
+  it("the last week's optional is offered only before the last session", () => {
+    expect(planRower([1, 2, 4], 3).map((s) => `${s.date} ${s.sessionKey}`)).toEqual(['2026-12-21 w2-test'])
+  })
+  it('isNext is the first queued session, not an extra', () => {
+    const planned = planRower([1, 2, 4], 1)
+    expect(planned.map((s) => s.isNext)).toEqual([true, false, false, false])
+    expect(planned.map((s) => s.sessionKey)).toEqual(['w1-a', 'w1-steady', 'w2-a', 'w2-test'])
+  })
+  it('a dropped slot does not leave a gap in the move range of the last one', () => {
+    const planned = planRower([1, 3, 5], 3)
+    expect(planned).toHaveLength(1)
+    expect(planned[0].earliest).toBe(START)
   })
 })

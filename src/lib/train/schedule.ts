@@ -30,7 +30,7 @@ const later = (a: string, b: string) => (a > b ? a : b)
 
 /** The picked weekdays that take the queue. The others, if any, take the program's extra session. */
 export function coreDays(def: ProgramDefinition, days: number[]): number[] {
-  if (def.extraSession === undefined) return days
+  if (def.extraSession === undefined && !def.extraByWeek) return days
   const core: number[] = []
   days.forEach((day, i) => {
     const needed = def.coreDaysPerWeek - core.length
@@ -44,7 +44,7 @@ export function coreDays(def: ProgramDefinition, days: number[]): number[] {
 /** Takes the weekdays sorted, each once, as they are saved. */
 export function planSessions({ def, state, days, moves, finishedOn, today, until }: {
   def: ProgramDefinition
-  state: Pick<ProgramState, 'cursor'>
+  state: Pick<ProgramState, 'cursor'> & Partial<Pick<ProgramState, 'lastSessionOn'>>
   days: number[]
   moves: SessionMove[]
   /** The dates this kind of training was finished on, whatever the program. */
@@ -77,21 +77,37 @@ export function planSessions({ def, state, days, moves, finishedOn, today, until
     // Two devices at once can move two sessions to one day. The day still holds only one.
     .filter((slot, i, sorted) => i === 0 || slot.date !== sorted[i - 1].date)
 
+  // Only a slot that gets a session is kept. A plan with weeks ends: no queued place past its last
+  // session, and no extra day without an optional session for its week.
+  const length = def.sessions.length
+  const ended = def.weeks !== undefined
+  // The week of place p is the week of the session before it, as `currentWeek` in the runner has it.
+  const weekAt = (p: number) => (p <= 0 ? 1 : def.sessions[Math.min(p, length) - 1].week ?? 1)
   let queued = 0
-  const planned = slots.map(({ from, date }, i): PlannedSession => {
-    const extraKey = core.includes(isoWeekday(from)) ? undefined : def.extraSession
-    const place = extraKey === undefined ? queued++ : null
-    const sessionKey = extraKey ?? def.sessions[(state.cursor + (place ?? 0)) % def.sessions.length].key
-    return {
-      date,
-      from,
-      sessionKey,
-      name: findSession(def, sessionKey).session.name,
-      extra: place === null,
-      isNext: place === 0,
-      earliest: i === 0 ? firstFree : addDays(slots[i - 1].date, 1),
-      latest: addDays(slots[i + 1]?.date ?? end, -1),
+  const assigned: { from: string; date: string; sessionKey: string; extra: boolean; isNext: boolean }[] = []
+  for (const { from, date } of slots) {
+    if (core.includes(isoWeekday(from))) {
+      const place = queued++
+      const p = state.cursor + place
+      if (ended && p >= length) continue
+      assigned.push({ from, date, sessionKey: def.sessions[p % length].key, extra: false, isNext: place === 0 })
+      continue
     }
-  })
+    let key = def.extraSession
+    if (def.extraByWeek) {
+      const p = state.cursor + queued
+      if (p >= length) continue
+      const week = weekAt(p)
+      key = def.optional.find((o) => o.week === week)?.key
+    }
+    if (key === undefined) continue
+    assigned.push({ from, date, sessionKey: key, extra: true, isNext: false })
+  }
+  const planned = assigned.map((slot, i): PlannedSession => ({
+    ...slot,
+    name: findSession(def, slot.sessionKey).session.name,
+    earliest: i === 0 ? firstFree : addDays(assigned[i - 1].date, 1),
+    latest: addDays(assigned[i + 1]?.date ?? end, -1),
+  }))
   return planned.filter((s) => s.date <= until)
 }
