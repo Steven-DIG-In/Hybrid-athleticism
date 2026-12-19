@@ -3,7 +3,8 @@ import { getProgram } from '@/lib/train/catalogue'
 import type { ProgramDefinition } from '@/lib/train/format'
 import { prescribe, start } from '@/lib/train/runner'
 import { outcomeFrom, rowInputFrom, type RowInput } from '@/lib/actions/train-sessions.helpers'
-import { buildRowInput, finishedLabel, firstWrongRowField, rowKind, initialRowFields, rowLogLines, shownMinutes, workedOutPace, type RowFields } from '../row-log.state'
+import { buildRowInput, finishedLabel, firstWrongRowField, isRun, paceSentence, rowKind, initialRowFields, rowLogLines, shownMinutes, workedOutPace, type RowFields } from '../row-log.state'
+import { runWalkProgram } from '@/lib/train/__tests__/fixtures/run-walk-program'
 
 const pete = getProgram('pete-plan', 1) as ProgramDefinition
 const state = start(pete, { bests: {}, rowed: [{ meters: 10000, seconds: 2476.9 }] })
@@ -201,5 +202,102 @@ describe('timed pieces and tests', () => {
     })
     it('needs a time for a test', () => {
         expect(buildRowInput(test, fields(test))).toHaveProperty('errors.time')
+    })
+})
+
+describe('running', () => {
+    const runState = start(runWalkProgram, { bests: {}, rowed: [] })
+    const runRx = (sessionKey: string, variant: 'full' | 'short' = 'full') =>
+        prescribe(runWalkProgram, runState, { sessionKey, variant, loading })
+    const walk = runRx('w1-a')
+    const test5k = runRx('w3-test')
+    const byDistance = runRx('w1-easy')
+    const byTime = runRx('w1-tempo')
+    const reps = runRx('w1-reps')
+    const runFields = (p: typeof walk, over: Partial<RowFields> = {}) => ({ ...initialRowFields(p, null), ...over })
+
+    it('knows the kinds and the labels', () => {
+        expect([walk, reps, byDistance, byTime, test5k].map(rowKind)).toEqual(['timed', 'timed', 'piece', 'piece', 'piece'])
+        expect(finishedLabel(walk)).toBe('Finished the whole session')
+        expect(finishedLabel(reps)).toBe('Finished every piece')
+        expect(finishedLabel(test5k)).toBe('Finished the test')
+        expect([walk, byDistance, runRx('w1-a', 'short'), intervals, steady].map(isRun)).toEqual([true, true, true, false, false])
+    })
+    it('a run/walk prefills the planned minutes and asks for no pace', () => {
+        expect(initialRowFields(walk, null)).toEqual({ finished: true, pace: '', minutes: null, meters: '', time: '', hr: '', effort: '' })
+        expect(shownMinutes(walk, runFields(walk))).toBe('28.5')
+        expect(buildRowInput(walk, runFields(walk))).toEqual({
+            input: { finished: true, avgPace: null, minutes: 28.5, meters: null, avgHr: null, rpe: null },
+        })
+    })
+    it('builds a run/walk with its distance, finished or not', () => {
+        expect(buildRowInput(walk, runFields(walk, { minutes: '28:30', meters: '3900' }))).toEqual({
+            input: { finished: true, avgPace: null, minutes: 28.5, meters: 3900, avgHr: null, rpe: null },
+        })
+        expect(buildRowInput(walk, runFields(walk, { finished: false, minutes: '12', meters: '' }))).toEqual({
+            input: { finished: false, avgPace: null, minutes: 12, meters: null, avgHr: null, rpe: null },
+        })
+    })
+    it('checks the distance and the pace of a run/walk', () => {
+        expect(buildRowInput(walk, runFields(walk, { meters: '50' }))).toHaveProperty('errors.meters')
+        expect(buildRowInput(walk, runFields(walk, { meters: '3,9' }))).toHaveProperty('errors.meters')
+        expect(buildRowInput(walk, runFields(walk, { meters: '12001', minutes: '30' }))).toEqual({
+            errors: { minutes: 'Check the distance and the time: that pace is not realistic.' },
+        })
+        expect(buildRowInput(walk, runFields(walk, { meters: '12000', minutes: '30' }))).toHaveProperty('input')
+    })
+    it('a run by distance prefills its metres, which stay editable and optional', () => {
+        expect(initialRowFields(byDistance, null)).toMatchObject({ meters: '3000', time: '' })
+        expect(buildRowInput(byDistance, runFields(byDistance, { time: '15:00.0' }))).toEqual({
+            input: { finished: true, avgPace: null, minutes: 15, seconds: 900, meters: 3000, avgHr: null, rpe: null },
+        })
+        expect(buildRowInput(byDistance, runFields(byDistance, { time: '15:00.0', meters: '2900' }))).toMatchObject({ input: { meters: 2900 } })
+        expect(buildRowInput(byDistance, runFields(byDistance, { time: '15:00.0', meters: '' }))).toMatchObject({ input: { meters: null } })
+        expect(buildRowInput(byDistance, runFields(byDistance, { time: '' }))).toHaveProperty('errors.time')
+    })
+    it('a run by time prefills its time and asks for metres only as an option', () => {
+        expect(initialRowFields(byTime, null)).toMatchObject({ meters: '', time: '20:00' })
+        expect(buildRowInput(byTime, runFields(byTime))).toMatchObject({ input: { seconds: 1200, meters: null } })
+        expect(buildRowInput(byTime, runFields(byTime, { meters: '4000' }))).toMatchObject({ input: { meters: 4000 } })
+    })
+    it('a finished test hides its metres; an unfinished one asks', () => {
+        expect(buildRowInput(test5k, runFields(test5k, { time: '25:00.0', meters: '4000' }))).toEqual({
+            input: { finished: true, avgPace: null, minutes: 25, seconds: 1500, meters: null, avgHr: null, rpe: null },
+        })
+        expect(buildRowInput(test5k, runFields(test5k, { finished: false, time: '10:00.0', meters: '2000' }))).toMatchObject({ input: { meters: 2000 } })
+        expect(buildRowInput(test5k, runFields(test5k, { time: '6:40.0' }))).toHaveProperty('errors.time')
+    })
+    it('says the pace per km, never per 500 m', () => {
+        expect(paceSentence(walk, runFields(walk, { meters: '3900', minutes: '28:30' }))).toBe('That is 7:18 per km.')
+        expect(paceSentence(walk, runFields(walk))).toBeNull()
+        expect(paceSentence(test5k, runFields(test5k, { time: '25:00.0' }))).toBe('That is 5:00 per km.')
+        expect(paceSentence(byDistance, runFields(byDistance, { time: '15:00.0', meters: '2900' }))).toBe('That is 5:10 per km.')
+        expect(paceSentence(steady, runFields(steady, { meters: '10000', time: '41:17' }))).toBe('That is 2:03.8 per 500 m.')
+    })
+    it('puts the time before the metres on a piece form', () => {
+        expect(firstWrongRowField({ time: 'x', meters: 'x' }, 'piece')).toBe('time')
+        expect(firstWrongRowField({ time: 'x', meters: 'x' }, 'distance')).toBe('meters')
+    })
+    it('corrects a saved run as it was typed', () => {
+        const saved = { finished: true, avgPace: null, minutes: 15, seconds: 900, meters: 2900, avgHr: null, rpe: null }
+        expect(initialRowFields(byDistance, saved)).toMatchObject({ time: '15:00.0', meters: '2900' })
+        const savedWalk = { finished: true, avgPace: null, minutes: 31, meters: 3900, avgHr: null, rpe: null }
+        const f = initialRowFields(walk, savedWalk)
+        expect(f).toMatchObject({ minutes: '31', meters: '3900' })
+    })
+    it('writes a finished run in words, per km', () => {
+        const base = { avgPace: null, avgHr: null, rpe: null }
+        expect(rowLogLines(walk, { ...base, finished: true, minutes: 28.5, meters: 3900 })).toEqual([
+            'Finished the whole session', '28.5 minutes', '3,900 m', 'Average 7:18 per km',
+        ])
+        expect(rowLogLines(walk, { ...base, finished: false, minutes: 12, meters: null })).toEqual([
+            'Did not finish the whole session', '12 minutes',
+        ])
+        expect(rowLogLines(test5k, { ...base, finished: true, minutes: 25, seconds: 1500, meters: null })).toEqual([
+            'Finished the test', 'Time 25:00.0', '5,000 m', 'Average 5:00 per km',
+        ])
+        expect(rowLogLines(byTime, { ...base, finished: true, minutes: 20, seconds: 1200, meters: null })).toEqual([
+            'Finished the whole piece', 'Time 20:00.0',
+        ])
     })
 })

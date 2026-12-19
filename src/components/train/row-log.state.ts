@@ -3,6 +3,7 @@ import {
     plannedMinutes,
     PACE_ERROR,
     parsePace,
+    realisticRunPace,
     ROW_CHECKS,
     type RowInput,
 } from '@/lib/actions/train-sessions.helpers'
@@ -26,8 +27,17 @@ export type RowFields = {
 export type RowErrors = Partial<Record<Exclude<keyof RowFields, 'finished'>, string>>
 
 const ON_SCREEN: (keyof RowErrors)[] = ['pace', 'meters', 'time', 'minutes', 'hr', 'effort']
-/** The first wrong field, reading down the form. */
-export const firstWrongRowField = (errors: RowErrors) => ON_SCREEN.find(f => errors[f]) ?? null
+/** A piece form asks the time first, then the metres. */
+const ON_SCREEN_PIECE: (keyof RowErrors)[] = ['pace', 'time', 'meters', 'minutes', 'hr', 'effort']
+/** The first wrong field, reading down the form of that kind of row. */
+export const firstWrongRowField = (errors: RowErrors, kind?: ReturnType<typeof rowKind>) =>
+    (kind === 'piece' ? ON_SCREEN_PIECE : ON_SCREEN).find(f => errors[f]) ?? null
+
+const PACE_WRONG = 'Check the distance and the time: that pace is not realistic.'
+
+/** Whether the session is one of running, which shows pace per km and never per 500 m. */
+export const isRun = (rx: Prescription): boolean =>
+    rx.items.some(i => i.kind === 'run-walk' || ((i.kind === 'pieces' || i.kind === 'test' || i.kind === 'easy') && i.sport === 'run'))
 
 /**
  * Which questions a row asks. `timed` is several pieces; `piece` is one piece or a test.
@@ -35,6 +45,7 @@ export const firstWrongRowField = (errors: RowErrors) => ON_SCREEN.find(f => err
 export function rowKind(rx: Prescription): 'intervals' | 'timed' | 'piece' | 'distance' | 'easy' {
     if (rx.items.some(i => i.kind === 'intervals')) return 'intervals'
     if (rx.items.some(i => i.kind === 'distance')) return 'distance'
+    if (rx.items.some(i => i.kind === 'run-walk')) return 'timed'
     const pieces = rx.items.find(i => i.kind === 'pieces')
     if (pieces?.kind === 'pieces') return pieces.pieces.length > 1 ? 'timed' : 'piece'
     return rx.items.some(i => i.kind === 'test') ? 'piece' : 'easy'
@@ -56,7 +67,8 @@ function singlePiece(rx: Prescription): { meters: number | null; seconds: number
 export function finishedLabel(rx: Prescription): string {
     const kind = rowKind(rx)
     if (kind === 'piece') return singlePiece(rx).isTest ? 'Finished the test' : 'Finished the whole piece'
-    return kind === 'timed' ? 'Finished every piece' : 'Finished every rep'
+    if (kind === 'timed') return rx.items.some(i => i.kind === 'run-walk') ? 'Finished the whole session' : 'Finished every piece'
+    return 'Finished every rep'
 }
 
 const notFinished = (rx: Prescription) => finishedLabel(rx).replace(/^Finished/, 'Did not finish')
@@ -91,8 +103,11 @@ function parseMinutes(raw: string): number | null {
 /** An empty form, or a saved row as it was typed. */
 export function initialRowFields(rx: Prescription, saved: RowInput | null): RowFields {
     if (!saved) {
-        const set = rowKind(rx) === 'piece' ? singlePiece(rx).seconds : null
-        return { finished: true, pace: '', minutes: null, meters: '', time: set === null ? '' : clock(set), hr: '', effort: '' }
+        const piece = singlePiece(rx)
+        const set = rowKind(rx) === 'piece' ? piece.seconds : null
+        // A run by distance starts at the distance set; he changes it if he ran another.
+        const meters = rowKind(rx) === 'piece' && !piece.rows && !piece.isTest && piece.meters !== null ? num(piece.meters) : ''
+        return { finished: true, pace: '', minutes: null, meters, time: set === null ? '' : clock(set), hr: '', effort: '' }
     }
     const pace = saved.avgPace === null ? '' : formatPace(saved.avgPace)
     const text = (n: number | null) => (n === null ? '' : num(n))
@@ -143,6 +158,32 @@ export function workedOutPace(rx: Prescription, f: RowFields): number | null {
     return meters && minutes ? Math.round(((minutes * 60) / meters) * 5000) / 10 : null
 }
 
+/** Seconds per km of a run, once both numbers can be read. A finished test was run over its set distance. */
+export function workedOutPacePerKm(rx: Prescription, f: RowFields): number | null {
+    const kind = rowKind(rx)
+    if (!isRun(rx) || (kind !== 'piece' && kind !== 'timed')) return null
+    let seconds: number | null
+    let meters: number | null
+    if (kind === 'piece') {
+        const piece = singlePiece(rx)
+        seconds = parseTime(f.time)
+        meters = f.finished && piece.isTest ? piece.meters : parseMeters(f.meters)
+    } else {
+        const minutes = parseMinutes(shownMinutes(rx, f))
+        seconds = minutes === null ? null : minutes * 60
+        meters = parseMeters(f.meters)
+    }
+    return meters && seconds ? seconds / (meters / 1000) : null
+}
+
+/** "That is 5:00 per km." or "That is 1:57.3 per 500 m.", once there is a pace to say. */
+export function paceSentence(rx: Prescription, f: RowFields): string | null {
+    const perKm = workedOutPacePerKm(rx, f)
+    if (perKm !== null) return `That is ${clock(perKm)} per km.`
+    const per500 = workedOutPace(rx, f)
+    return per500 === null ? null : `That is ${formatPace(per500)} per 500 m.`
+}
+
 /** What to send, or one error for each field that is wrong. The server checks it all again. */
 export function buildRowInput(rx: Prescription, f: RowFields): { input: RowInput } | { errors: RowErrors } {
     const kind = rowKind(rx)
@@ -169,16 +210,20 @@ export function buildRowInput(rx: Prescription, f: RowFields): { input: RowInput
             seconds = typed
             number('time', minutes, ROW_CHECKS.minutes)
         }
+        const run = isRun(rx)
         // Metres are set when the piece is by distance or a test, and he finished it. Otherwise he says how far.
-        const asked = f.finished ? piece.meters === null : true
+        // A run never insists: the distance is optional, and a finished test's is hidden.
+        const asked = run ? !(piece.isTest && f.finished) : f.finished ? piece.meters === null : true
         if (asked && !blank(f.meters)) {
             if (parseMeters(f.meters) === null) errors.meters = METRES_ERROR
             else meters = number('meters', parseMeters(f.meters), ROW_CHECKS.meters)
-        } else if (asked && f.finished) errors.meters = METRES_ERROR
+        } else if (asked && f.finished && !run) errors.meters = METRES_ERROR
         const pace = workedOutPace(rx, f)
         if (!errors.meters && !errors.time && pace !== null && parsePace(formatPace(pace)) === 'invalid') {
-            errors.time = 'Check the distance and the time: that pace is not realistic.'
+            errors.time = PACE_WRONG
         }
+        const perKm = workedOutPacePerKm(rx, f)
+        if (!errors.meters && !errors.time && perKm !== null && !realisticRunPace(perKm)) errors.time = PACE_WRONG
     } else if (kind === 'distance') {
         if (parseMeters(f.meters) === null) errors.meters = METRES_ERROR
         else meters = number('meters', parseMeters(f.meters), ROW_CHECKS.meters)
@@ -192,7 +237,15 @@ export function buildRowInput(rx: Prescription, f: RowFields): { input: RowInput
     } else {
         minutes = number('minutes', parseMinutes(shownMinutes(rx, f)), ROW_CHECKS.minutes)
     }
-    if (kind === 'intervals' || kind === 'timed') {
+    if (kind === 'timed' && isRun(rx)) {
+        // A run has no pace to type. How far he went is optional.
+        if (!blank(f.meters)) {
+            if (parseMeters(f.meters) === null) errors.meters = METRES_ERROR
+            else meters = number('meters', parseMeters(f.meters), ROW_CHECKS.meters)
+        }
+        const perKm = workedOutPacePerKm(rx, f)
+        if (!errors.meters && !errors.minutes && perKm !== null && !realisticRunPace(perKm)) errors.minutes = PACE_WRONG
+    } else if (kind === 'intervals' || kind === 'timed') {
         const pace = parsePace(f.pace)
         if (pace !== 'invalid') avgPace = pace
         else if (!blank(f.pace)) errors.pace = PACE_ERROR
@@ -231,7 +284,10 @@ export function rowLogLines(rx: Prescription, row: RowInput): string[] {
         pace = ((row.minutes * 60) / row.meters) * 500
     }
     if (kind === 'intervals') lines.push(row.finished ? 'Finished every rep' : 'Did not finish every rep')
+    const run = isRun(rx)
+    let perKm: number | null = null
     if (kind === 'timed') lines.push(row.finished ? finishedLabel(rx) : notFinished(rx))
+    if (kind === 'timed' && run && row.meters) perKm = (row.minutes * 60) / (row.meters / 1000)
     if (kind === 'piece') {
         const piece = singlePiece(rx)
         const seconds = row.seconds ?? row.minutes * 60
@@ -240,6 +296,7 @@ export function rowLogLines(rx: Prescription, row: RowInput): string[] {
         if (meters) {
             lines.push(metres(meters))
             if (piece.rows) pace = (seconds / meters) * 500
+            else perKm = seconds / (meters / 1000)
         }
     }
     if (pace !== null) lines.push(`Average ${formatPace(pace)} per 500 m`)
@@ -247,6 +304,7 @@ export function rowLogLines(rx: Prescription, row: RowInput): string[] {
         lines.push(`${num(row.minutes)} ${row.minutes === 1 ? 'minute' : 'minutes'}`)
         if (row.meters !== null) lines.push(metres(row.meters))
     }
+    if (perKm !== null) lines.push(`Average ${clock(perKm)} per km`)
     if (row.avgHr !== null) lines.push(`Heart rate ${row.avgHr}`)
     if (row.rpe !== null) lines.push(`Effort ${num(row.rpe)} of 10`)
     return lines

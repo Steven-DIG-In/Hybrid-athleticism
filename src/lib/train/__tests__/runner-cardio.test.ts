@@ -1,11 +1,12 @@
 import { describe, it, expect } from 'vitest'
-import { start, nextSessionKey, prescribe, advance, currentWeek, optionalNow } from '../runner'
+import { start, nextSessionKey, prescribe, advance, currentWeek, optionalNow, usesCardioSlots } from '../runner'
 import { shapeKey } from '../runner-cardio'
 import { paceReason } from '../runner-rower'
 import { clock } from '../numbers'
 import type { Loading } from '../loading'
 import type { ProgramState, SessionResult } from '../format'
 import { timedRowerProgram as def } from './fixtures/timed-rower-program'
+import { runWalkProgram, WEEK_1_BLOCKS } from './fixtures/run-walk-program'
 
 const LOADING: Loading = { step: 2.5, min: 20 }
 const fresh = (): ProgramState => start(def, { bests: {}, rowed: [] })
@@ -185,5 +186,117 @@ describe('wording helpers', () => {
     expect(paceReason(109, 110)).toBe('Average 1:49.0, faster than your 1:50.0 target. That is your new target.')
     expect(paceReason(110, 110)).toBe('Average 1:50.0, right on target. Same target next time.')
     expect(paceReason(111, 110)).toBe('Average 1:51.0, slower than your 1:50.0 target. Next time you aim for 1:51.0.')
+  })
+})
+
+describe('run and walk programs', () => {
+  const rdef = runWalkProgram
+  const rfresh = (): ProgramState => start(rdef, { bests: {}, rowed: [] })
+  const rrx = (st: ProgramState, sessionKey?: string, variant: 'full' | 'short' = 'full') =>
+    prescribe(rdef, st, { sessionKey, variant, loading: LOADING })
+  const rrun = (st: ProgramState, key: string, result: SessionResult, variant: 'full' | 'short' = 'full') =>
+    advance(rdef, st, rrx(st, key, variant), result, '2026-12-19')
+  const ran = (seconds = 1710, meters: number | null = null): SessionResult => ({
+    kind: 'cardio',
+    finished: true,
+    avgPace: null,
+    seconds,
+    meters,
+  })
+
+  it('a run program uses cardio slots and starts empty', () => {
+    expect(usesCardioSlots(rdef)).toBe(true)
+    expect(rfresh()).toEqual({ cursor: 0, lifts: {}, paces: {}, rowed: [], lastSessionOn: null, shapes: {} })
+  })
+
+  it('prescribes the blocks, the total and no pace', () => {
+    expect(rrx(rfresh()).items).toEqual([
+      {
+        kind: 'run-walk',
+        sport: 'run',
+        blocks: WEEK_1_BLOCKS,
+        totalSec: 1710,
+        targetPace: null,
+        why: 'Run and walk for the times shown. Your watch or a timer keeps the time.',
+      },
+    ])
+  })
+
+  it('a finished run/walk moves on', () => {
+    const out = rrun(rfresh(), 'w1-a', ran())
+    expect(out.state.cursor).toBe(1)
+    expect(out.state.lastSessionOn).toBe('2026-12-19')
+    expect(out.reasons).toEqual(['Done. That moves you on to the next session.'])
+  })
+
+  it('an unfinished run/walk stays', () => {
+    const out = rrun(rfresh(), 'w1-a', notDone)
+    expect(out.state.cursor).toBe(0)
+    expect(out.reasons).toEqual(['Not finished, so this session is still next.'])
+  })
+
+  it('single and multi-piece runs carry no target, finished or not', () => {
+    expect(rrx(rfresh(), 'w1-easy').items[0]).toMatchObject({ kind: 'pieces', sport: 'run', targetPace: null })
+    expect(rrx(rfresh(), 'w1-reps').items[0]).toMatchObject({ kind: 'pieces', sport: 'run', targetPace: null })
+    const core = structuredClone(rdef)
+    core.sessions[0].slots = [{ kind: 'pieces', pieces: [{ meters: 3000, restSec: 0 }], note: '' }]
+    const st = start(core, { bests: {}, rowed: [] })
+    const out = advance(core, st, prescribe(core, st, { variant: 'full', loading: LOADING }), ran(900, 3000), '2026-12-19')
+    expect(out.state.cursor).toBe(1)
+    expect(out.state.shapes).toEqual({})
+    expect(out.reasons).toEqual(['Done. That moves you on to the next session.'])
+  })
+
+  it('a finished 5K test records the time and moves on', () => {
+    const st = { ...rfresh(), cursor: 3 }
+    const out = rrun(st, 'w3-test', ran(1500, 5000))
+    expect(out.state.lastTest).toEqual({ meters: 5000, seconds: 1500 })
+    expect(out.reasons[0]).toBe('5K test: 25:00.')
+  })
+
+  it('a race says race', () => {
+    const race = structuredClone(rdef)
+    race.sessions[3].slots = [{ kind: 'test', meters: 5000, label: 'race', note: '' }]
+    const st = { ...start(race, { bests: {}, rowed: [] }), cursor: 3 }
+    const out = advance(race, st, prescribe(race, st, { sessionKey: 'w3-test', variant: 'full', loading: LOADING }), ran(1500, 5000), '2026-12-19')
+    expect(out.reasons[0]).toBe('5K race: 25:00.')
+  })
+
+  it('a test asks for the last time shown per km', () => {
+    const st = { ...rfresh(), cursor: 3, lastTest: { meters: 5000, seconds: 1500 } }
+    expect(rrx(st, 'w3-test').items[0]).toMatchObject({ kind: 'test', sport: 'run', lastPace: 300 })
+    expect(rrx(st, 'w3-test').items[0].why).toBe('Last time: 25:00, 5:00 per km.')
+  })
+
+  it('an optional run says it does not move the program, and nothing else', () => {
+    const out = rrun(rfresh(), 'w1-extra', ran())
+    expect(out.state.cursor).toBe(0)
+    expect(out.reasons).toEqual(['Done. It does not move your program.'])
+    expect(rrun(rfresh(), 'w1-easy', ran(900, 3000)).reasons).toHaveLength(1)
+  })
+
+  it('the short version of a run is 15 easy minutes and moves nothing', () => {
+    const short = rrx(rfresh(), 'w1-a', 'short')
+    expect(short.items).toEqual([
+      { kind: 'easy', sport: 'run', minutes: 15, why: 'Short version: 15 easy minutes.' },
+    ])
+    const out = rrun(rfresh(), 'w1-a', ran(900), 'short')
+    expect(out.state.cursor).toBe(0)
+    expect(out.reasons).toEqual(['Easy run done. Your planned session is still next.'])
+  })
+
+  it('the last session ends the plan', () => {
+    const st = { ...rfresh(), cursor: 2 }
+    const out = rrun(st, 'w3-a', ran(1800))
+    // w3-a is not the last core session; the test is
+    expect(out.state.finished).toBeUndefined()
+    const last = rrun({ ...rfresh(), cursor: 3 }, 'w3-test', ran(1500, 5000))
+    expect(last.state.cursor).toBe(4)
+    expect(last.state.finished).toBe(true)
+    expect(last.reasons).toEqual(['5K test: 25:00.', 'That was the last session of Run Walk Fixture. Program finished.'])
+  })
+
+  it('a rower still has a short version without a sport', () => {
+    expect(rx(fresh(), 'w1-a', 'short').items).toEqual([{ kind: 'easy', minutes: 15, why: 'Short version: 15 easy minutes.' }])
   })
 })

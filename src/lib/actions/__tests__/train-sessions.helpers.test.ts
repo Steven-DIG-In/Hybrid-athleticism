@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { getProgram } from '@/lib/train/catalogue'
 import type { Prescription, ProgramDefinition } from '@/lib/train/format'
 import { prescribe, start } from '@/lib/train/runner'
+import { runWalkProgram } from '@/lib/train/__tests__/fixtures/run-walk-program'
 import {
     estimateRowMinutes,
     PACE_ERROR,
@@ -320,5 +321,98 @@ describe('rower sessions by time and tests', () => {
         expect(rowInputFrom(test2k, r.result, r.cardio!)).toMatchObject({ finished: true, seconds: 450, avgPace: null, meters: null })
         const t = valueOf(timed, typed({ avgPace: 112.5, minutes: 22 }))
         expect(rowInputFrom(timed, t.result, t.cardio!)).toMatchObject({ avgPace: 112.5, meters: null, minutes: 22 })
+    })
+})
+
+describe('running sessions', () => {
+    const RUN_PACE_ERROR = 'That pace is not realistic. Check the distance and the time.'
+    const runState = start(runWalkProgram, { bests: {}, rowed: [] })
+    const runRx = (sessionKey: string) => prescribe(runWalkProgram, runState, { sessionKey, variant: 'full', loading })
+    const walk = runRx('w1-a')
+    const test5k = runRx('w3-test')
+    const byDistance = runRx('w1-easy')
+    const byTime = runRx('w1-tempo')
+    const reps = runRx('w1-reps')
+    const typed = (over: Partial<RowLog> = {}): RowLog =>
+        ({ kind: 'row', finished: true, avgPace: null, minutes: 0, meters: null, avgHr: null, rpe: null, ...over }) as RowLog
+
+    it('logs a run/walk with its distance and a pace per km', () => {
+        const r = valueOf(walk, typed({ minutes: 28.5, meters: 3900 }))
+        expect(r.result).toEqual({ kind: 'cardio', finished: true, avgPace: null, seconds: 1710, meters: 3900 })
+        expect(r.cardio).toMatchObject({ cardio_type: 'RUN_WALK', duration_minutes: 28.5, distance_km: 3.9, avg_pace_sec_per_km: 438.5 })
+    })
+    it('a run with no distance has no pace', () => {
+        const r = valueOf(walk, typed({ minutes: 28.5 }))
+        expect(r.cardio).toMatchObject({ cardio_type: 'RUN_WALK', distance_km: null, avg_pace_sec_per_km: null })
+    })
+    it('an unfinished run/walk is logged as such', () => {
+        const r = valueOf(walk, typed({ finished: false, minutes: 12 }))
+        expect(r.result).toMatchObject({ kind: 'cardio', finished: false, meters: null })
+    })
+    it('refuses a pace outside 150 to 900 seconds per km, and takes the edges', () => {
+        expect(errorOf(walk, typed({ minutes: 28.5, meters: 12000 }))).toBe(RUN_PACE_ERROR) // 142.5 s/km
+        expect(errorOf(walk, typed({ minutes: 28.5, meters: 1500 }))).toBe(RUN_PACE_ERROR) // 1140 s/km
+        expect(errorOf(walk, typed({ minutes: 30, meters: 12000 }))).toBeNull() // 150 s/km
+        expect(errorOf(walk, typed({ minutes: 30, meters: 2000 }))).toBeNull() // 900 s/km
+        expect(errorOf(walk, typed({ minutes: 30, meters: 12001 }))).toBe(RUN_PACE_ERROR)
+    })
+    it('refuses a missing or silly time, and the general checks still hold', () => {
+        expect(errorOf(walk, typed({}))).toBe('Minutes must be between 1 and 300.')
+        expect(errorOf(walk, typed({ minutes: 28, meters: 50 }))).toBe('The distance must be between 100 and 100,000 m.')
+        expect(errorOf(walk, typed({ minutes: 28, avgHr: 10 }))).toBe('Heart rate must be a whole number from 30 to 230.')
+        expect(errorOf(byDistance, typed({}))).toBe('Enter your time.')
+    })
+    it('a finished 5K test takes the prescribed metres, whatever was typed', () => {
+        const r = valueOf(test5k, typed({ seconds: 1500, minutes: 25, meters: 4000 }))
+        expect(r.result).toEqual({ kind: 'cardio', finished: true, avgPace: null, seconds: 1500, meters: 5000 })
+        expect(r.cardio).toMatchObject({ cardio_type: 'TEST', duration_minutes: 25, distance_km: 5, avg_pace_sec_per_km: 300 })
+    })
+    it('an unfinished test keeps the distance typed, and a race is a RACE', () => {
+        const r = valueOf(test5k, typed({ finished: false, seconds: 600, meters: 2000 }))
+        expect(r.result).toMatchObject({ finished: false, meters: 2000 })
+        expect(r.cardio).toMatchObject({ distance_km: 2, avg_pace_sec_per_km: 300 })
+        const race = { ...test5k, items: [{ ...test5k.items[0], label: 'race' as const }] } as Prescription
+        expect(valueOf(race, typed({ seconds: 1500 })).cardio?.cardio_type).toBe('RACE')
+    })
+    it('refuses an unrealistic test time', () => {
+        expect(errorOf(test5k, typed({ seconds: 400 }))).toBe(RUN_PACE_ERROR)
+    })
+    it('a single run by distance: typed metres count, blank ones are the prescribed', () => {
+        expect(valueOf(byDistance, typed({ seconds: 900 })).result).toMatchObject({ meters: 3000 })
+        const r = valueOf(byDistance, typed({ seconds: 900, meters: 2900 }))
+        expect(r.result).toMatchObject({ meters: 2900 })
+        expect(r.cardio).toMatchObject({ cardio_type: 'STEADY', distance_km: 2.9, avg_pace_sec_per_km: 310.3 })
+    })
+    it('a hard single run is TEMPO, and one by time has distance only if typed', () => {
+        expect(valueOf(byTime, typed({ seconds: 1200 })).cardio).toMatchObject({ cardio_type: 'TEMPO', distance_km: null, avg_pace_sec_per_km: null })
+        expect(valueOf(byTime, typed({ seconds: 1200, meters: 4000 })).cardio).toMatchObject({ cardio_type: 'TEMPO', distance_km: 4, avg_pace_sec_per_km: 300 })
+    })
+    it('several run pieces are INTERVALS, with no pace asked', () => {
+        const r = valueOf(reps, typed({ minutes: 8 }))
+        expect(r.cardio).toMatchObject({ cardio_type: 'INTERVALS', duration_minutes: 8, distance_km: null, avg_pace_sec_per_km: null })
+        expect(valueOf(reps, typed({ minutes: 8, meters: 1600 })).cardio).toMatchObject({ distance_km: 1.6, avg_pace_sec_per_km: 300 })
+    })
+    it('plannedMinutes of a run/walk is its total', () => {
+        expect(plannedMinutes(walk)).toBe(28.5)
+    })
+    it.each([
+        ['a run/walk', () => walk, () => typed({ minutes: 28.5, meters: 3900 })],
+        ['a run/walk without distance', () => walk, () => typed({ minutes: 28.5 })],
+        ['an unfinished run/walk', () => walk, () => typed({ finished: false, minutes: 12, meters: 1500 })],
+        ['a 5K test', () => test5k, () => typed({ seconds: 1503.4, minutes: 25.06 })],
+        ['a run by distance', () => byDistance, () => typed({ seconds: 900, minutes: 15, meters: 2900 })],
+        ['a run by time', () => byTime, () => typed({ seconds: 1200, minutes: 20 })],
+        ['run pieces', () => reps, () => typed({ minutes: 8, meters: 1600 })],
+    ])('rowInputFrom round-trips %s', (_n, rxOf, inputOf) => {
+        const rx = rxOf()
+        const input = inputOf()
+        const r = valueOf(rx, input)
+        expect(sameRow(rx, input, rowInputFrom(rx, r.result, r.cardio!))).toBe(true)
+    })
+    it('rowInputFrom keeps the metres of a run by distance, and leaves out a test`s', () => {
+        const d = valueOf(byDistance, typed({ seconds: 900, meters: 2900 }))
+        expect(rowInputFrom(byDistance, d.result, d.cardio!)).toMatchObject({ meters: 2900, seconds: 900 })
+        const t = valueOf(test5k, typed({ seconds: 1500 }))
+        expect(rowInputFrom(test5k, t.result, t.cardio!)).toMatchObject({ meters: null, seconds: 1500 })
     })
 })

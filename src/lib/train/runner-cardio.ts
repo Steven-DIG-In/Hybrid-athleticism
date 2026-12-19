@@ -9,7 +9,7 @@ import type {
   StartInputs,
 } from './format'
 import type { Loading } from './loading'
-import { metres, round1 } from './numbers'
+import { clock, metres, num, round1 } from './numbers'
 import { formatPace, paceReason } from './runner-rower'
 
 type Slot = SessionDef['slots'][number]
@@ -29,6 +29,11 @@ const paceOf = (t: { meters: number; seconds: number }) => round1((t.seconds / t
 export function startCardio(_def: ProgramDefinition, _inputs: StartInputs): ProgramState {
   return { cursor: 0, lifts: {}, paces: {}, rowed: [], lastSessionOn: null, shapes: {} }
 }
+
+export const RUN_WALK_WHY = 'Run and walk for the times shown. Your watch or a timer keeps the time.'
+
+/** Seconds per km. */
+const pacePerKm = (t: { meters: number; seconds: number }) => round1(t.seconds / (t.meters / 1000))
 
 const sportOf = (def: ProgramDefinition): 'row' | 'run' => (def.domain === 'rower' ? 'row' : 'run')
 
@@ -71,16 +76,38 @@ function piecesItem(
   }
 }
 
+function runWalkItem(slot: Extract<Slot, { kind: 'run-walk' }>): PrescribedItem {
+  const blocks = slot.blocks.map((b) => ({ ...b }))
+  const totalSec = blocks.reduce((total, b) => total + b.seconds, 0)
+  return { kind: 'run-walk', sport: 'run', blocks, totalSec, targetPace: null, why: RUN_WALK_WHY }
+}
+
 function testItem(
   def: ProgramDefinition,
   state: ProgramState,
   slot: Extract<Slot, { kind: 'test' }>
 ): PrescribedItem {
   const last = state.lastTest
+  const sport = sportOf(def)
+  if (sport === 'run') {
+    const pace = last ? pacePerKm(last) : null
+    return {
+      kind: 'test',
+      sport,
+      meters: slot.meters,
+      label: slot.label,
+      lastPace: pace,
+      note: slot.note,
+      why:
+        last && pace !== null
+          ? `Last time: ${clock(last.seconds)}, ${clock(pace)} per km.`
+          : 'Run at a pace you can hold to the end. Your time is saved.',
+    }
+  }
   const pace = last ? paceOf(last) : null
   return {
     kind: 'test',
-    sport: sportOf(def),
+    sport,
     meters: slot.meters,
     label: slot.label,
     lastPace: pace,
@@ -99,11 +126,13 @@ export function prescribeCardio(
   meta: { week?: number; cycle: number; optional: boolean; variant: 'full' | 'short'; loading: Loading }
 ): Prescription {
   const short = meta.variant === 'short'
+  const easy: PrescribedItem = { kind: 'easy', minutes: 15, why: 'Short version: 15 easy minutes.' }
   const items: PrescribedItem[] = short
-    ? [{ kind: 'easy', minutes: 15, why: 'Short version: 15 easy minutes.' }]
+    ? [sportOf(def) === 'run' ? { ...easy, sport: 'run' } : easy]
     : session.slots.map((slot) => {
         if (slot.kind === 'pieces') return piecesItem(def, state, slot)
         if (slot.kind === 'test') return testItem(def, state, slot)
+        if (slot.kind === 'run-walk') return runWalkItem(slot)
         throw new Error(`a cardio session cannot hold a ${slot.kind} slot`)
       })
   return {
@@ -130,15 +159,17 @@ export function advanceCardio(
   next.lastSessionOn = on
 
   if (rx.variant === 'short') {
-    return { state: next, reasons: ['Easy row done. Your planned session is still next.'] }
+    const run = rx.items.some((i) => i.kind === 'easy' && i.sport === 'run')
+    return { state: next, reasons: [`Easy ${run ? 'run' : 'row'} done. Your planned session is still next.`] }
   }
   if (result.kind !== 'cardio') throw new Error('a cardio session needs a cardio result')
 
-  const item = rx.items.find((i) => i.kind === 'pieces' || i.kind === 'test')
-  if (!item || (item.kind !== 'pieces' && item.kind !== 'test')) {
-    throw new Error('a cardio session needs a pieces or test item')
+  const item = rx.items.find((i) => i.kind === 'pieces' || i.kind === 'test' || i.kind === 'run-walk')
+  if (!item || (item.kind !== 'pieces' && item.kind !== 'test' && item.kind !== 'run-walk')) {
+    throw new Error('a cardio session needs a pieces, test or run-walk item')
   }
   const target = item.kind === 'pieces' ? item.targetPace : null
+  const runs = item.sport === 'run'
 
   if (!result.finished) {
     return {
@@ -155,7 +186,9 @@ export function advanceCardio(
   if (item.kind === 'test') {
     if (result.seconds === null || result.meters === null) throw new Error('a finished test needs a time and a distance')
     next.lastTest = { meters: result.meters, seconds: result.seconds }
-    reason = `${metres(result.meters)} ${item.label}: ${formatPace(result.seconds)}, ${formatPace(paceOf(next.lastTest))} per 500 m.`
+    reason = runs
+      ? `${num(item.meters / 1000)}K ${item.label}: ${clock(result.seconds)}.`
+      : `${metres(result.meters)} ${item.label}: ${formatPace(result.seconds)}, ${formatPace(paceOf(next.lastTest))} per 500 m.`
   } else if (item.sport === 'row') {
     if (result.avgPace === null) throw new Error('a finished row needs an average pace')
     const avg = round1(result.avgPace)
@@ -165,7 +198,11 @@ export function advanceCardio(
     reason = 'Done. That moves you on to the next session.'
   }
 
-  if (rx.optional) return { state: next, reasons: [`${reason} It does not move your program.`] }
+  if (rx.optional) {
+    // A run's reason says it moves you on, which an optional session does not.
+    const said = runs && item.kind !== 'test' ? 'Done.' : reason
+    return { state: next, reasons: [`${said} It does not move your program.`] }
+  }
 
   next.cursor += 1
   const reasons = [reason]

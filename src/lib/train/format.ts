@@ -66,12 +66,27 @@ const testSlotSchema = z.object({
   note: z.string(),
 })
 
+/** Timed blocks of running and walking, in order. Run programs only. */
+const runWalkSlotSchema = z.object({
+  kind: z.literal('run-walk'),
+  blocks: z
+    .array(
+      z.object({
+        kind: z.enum(['run', 'walk']),
+        seconds: z.number().positive(),
+        label: z.string().min(1).optional(),
+      }),
+    )
+    .min(1),
+})
+
 const slotSchema = z.discriminatedUnion('kind', [
   rampSlotSchema,
   intervalsSlotSchema,
   distanceSlotSchema,
   piecesSlotSchema,
   testSlotSchema,
+  runWalkSlotSchema,
 ])
 
 const sessionDefSchema = z.object({
@@ -177,9 +192,9 @@ export const programSchema = z
     }
     {
       const kinds = new Set(all.flatMap((s) => s.slots.map((x) => x.kind)))
-      const timed = kinds.has('pieces') || kinds.has('test')
+      const timed = kinds.has('pieces') || kinds.has('test') || kinds.has('run-walk')
       if (timed && (kinds.has('ramp') || kinds.has('intervals') || kinds.has('distance'))) {
-        issue('pieces and test slots cannot share a program with ramp, intervals or distance slots')
+        issue('pieces, test and run-walk slots cannot share a program with ramp, intervals or distance slots')
       }
     }
     if (p.extraSession !== undefined && !p.optional.some((s) => s.key === p.extraSession)) {
@@ -200,6 +215,9 @@ export const programSchema = z
         })
       }
       for (const slot of s.slots) {
+        if (slot.kind === 'run-walk' && p.domain !== 'run') {
+          issue('run-walk slots belong to run programs only')
+        }
         if (slot.kind === 'pieces' && slot.pieces.length > 1) {
           const first = slot.pieces[0]
           const last = slot.pieces[slot.pieces.length - 1]
@@ -289,7 +307,7 @@ export type PrescribedItem =
       noFasterThan: number | null
       why: string
     }
-  | { kind: 'easy'; minutes: number; why: string }
+  | { kind: 'easy'; minutes: number; sport?: 'run'; why: string }
   | {
       kind: 'pieces'
       sport: 'row' | 'run'
@@ -307,6 +325,16 @@ export type PrescribedItem =
       note: string
       why: string
     }
+  | {
+      kind: 'run-walk'
+      sport: 'run'
+      blocks: RunWalkBlock[]
+      totalSec: number
+      targetPace: null
+      why: string
+    }
+
+export type RunWalkBlock = z.infer<typeof runWalkSlotSchema>['blocks'][number]
 
 export type Prescription = {
   sessionKey: string

@@ -6,11 +6,12 @@ import {
     type PrescribedItem,
     type ProgramDefinition,
     type RampSet,
+  type RunWalkBlock,
     type SessionDef,
     type Slot,
 } from '@/lib/train/format'
 import type { Recommendation } from '@/lib/train/coaches'
-import { metres, num } from '@/lib/train/numbers'
+import { clock, metres, num } from '@/lib/train/numbers'
 import { formatPace } from '@/lib/train/runner-rower'
 import { NO_CONNECTION } from '@/components/workout/blank-session.state'
 
@@ -119,6 +120,47 @@ export function describePieces(pieces: Piece[]): string[] {
     })
 }
 
+const blockWord = (b: RunWalkBlock) => {
+    // A label that already names the block ("Warm-up walk") is not given the word twice.
+    if (!b.label) return b.kind === 'run' ? 'Run' : 'Walk'
+    return b.label.toLowerCase().endsWith(b.kind) ? b.label : `${b.label} ${b.kind}`
+}
+
+const sameBlock = (a: RunWalkBlock, b: RunWalkBlock) => a.kind === b.kind && a.seconds === b.seconds && !a.label && !b.label
+
+/**
+ * One line per block: "Warm-up walk 5:00", "Run 20:00". Unlabelled run and walk pairs that repeat are one line:
+ * "Run 1:00, walk 1:30: 7 times". The total comes last.
+ */
+export function describeRunWalk(blocks: RunWalkBlock[]): string[] {
+    const lines: string[] = []
+    let i = 0
+    while (i < blocks.length) {
+        let grouped = false
+        for (const size of [2, 4]) {
+            const group = blocks.slice(i, i + size)
+            if (group.length < size || group.some((b) => b.label)) continue
+            let count = 1
+            while (
+                i + (count + 1) * size <= blocks.length &&
+                group.every((b, k) => sameBlock(b, blocks[i + count * size + k]))
+            ) {
+                count += 1
+            }
+            if (count < 2) continue
+            const words = group.map((b) => `${b.kind} ${clock(b.seconds)}`).join(', ')
+            lines.push(`${words.replace(/^./, (c) => c.toUpperCase())}: ${count} times`)
+            i += count * size
+            grouped = true
+            break
+        }
+        if (grouped) continue
+        lines.push(`${blockWord(blocks[i])} ${clock(blocks[i].seconds)}`)
+        i += 1
+    }
+    return [...lines, `Total ${clock(blocks.reduce((total, b) => total + b.seconds, 0))}`]
+}
+
 /** What a pace memory key stands for: "t240/r120" is 4:00 pieces with 2:00 rest; "single" every steady row. */
 export function shapeLabel(key: string): string {
     if (key === 'single') return 'Steady rows'
@@ -195,6 +237,7 @@ export function describeSession(def: ProgramDefinition, session: SessionDef): Se
         if (slot.kind === 'intervals') return { title: null, lines: describeIntervals(slot.reps) }
         if (slot.kind === 'distance') return { title: null, lines: describeDistance(slot) }
         if (slot.kind === 'pieces') return { title: null, lines: [...describePieces(slot.pieces), ...(slot.note ? [slot.note] : [])] }
+        if (slot.kind === 'run-walk') return { title: null, lines: describeRunWalk(slot.blocks) }
         return { title: null, lines: [metres(slot.meters), ...(slot.note ? [slot.note] : [])] }
     })
     return { key: session.key, name: session.name, hard: session.hard, blocks }
@@ -227,7 +270,9 @@ export function describePrescribed(item: PrescribedItem): PrescribedText {
                 why: item.why,
             }
         case 'easy':
-            return { title: 'Easy row', lines: [`${item.minutes} minutes, easy`], why: item.why }
+            return { title: item.sport === 'run' ? 'Easy run' : 'Easy row', lines: [`${item.minutes} minutes, easy`], why: item.why }
+        case 'run-walk':
+            return { title: 'Run and walk', lines: describeRunWalk(item.blocks), why: item.why }
         case 'pieces':
             return {
                 title: item.pieces.length > 1 ? 'Intervals' : 'Steady',
@@ -279,6 +324,7 @@ export function outlineSession(def: ProgramDefinition, session: SessionDef): Ses
                 lines: [...describePieces(slot.pieces), ...(slot.note ? [slot.note] : [])],
             }
         }
+        if (slot.kind === 'run-walk') return { title: 'Run and walk', lines: describeRunWalk(slot.blocks) }
         return {
             title: slot.label === 'race' ? 'Race' : 'Test',
             lines: [metres(slot.meters), ...(slot.note ? [slot.note] : [])],
@@ -287,7 +333,7 @@ export function outlineSession(def: ProgramDefinition, session: SessionDef): Ses
     const has = (kind: Slot['kind']) => session.slots.some((slot) => slot.kind === kind)
     const note = has('ramp')
         ? 'The weights depend on your sessions before this one.'
-        : has('intervals') || has('pieces')
+        : has('intervals') || (has('pieces') && def.domain === 'rower')
           ? 'The target pace depends on your rows before this one.'
           : null
     return { items, note }

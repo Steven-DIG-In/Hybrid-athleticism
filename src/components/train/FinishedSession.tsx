@@ -8,7 +8,7 @@ import { isLifting, type TrainSessionView } from "@/lib/actions/train-sessions.h
 import { LiftingCorrection } from "./LiftingCorrection"
 import { CountsMark, LiftSections } from "./LiftSections"
 import { RowCorrection } from "./RowCorrection"
-import { rowLogLines } from "./row-log.state"
+import { isRun, rowLogLines } from "./row-log.state"
 import { SessionResult } from "./SessionResult"
 import { SESSION_QUESTION, type Feel } from "./FeelingPicker"
 import { dayLabel } from "./train-home.state"
@@ -54,7 +54,7 @@ export function FinishedSession({ view, onCorrected, feel }: {
                 </LiftSections>
             ) : (
                 <ul className="space-y-1 border border-[#222222] bg-[#0a0a0a] p-4">
-                    {(cardio ? rowLogLines(rx, cardio) : ["What you rowed was not saved with this session."]).map(line => (
+                    {(cardio ? rowLogLines(rx, cardio) : [`What you ${isRun(rx) ? "ran" : "rowed"} was not saved with this session.`]).map(line => (
                         <li key={line} className="text-sm font-inter text-neutral-200">{line}</li>
                     ))}
                 </ul>

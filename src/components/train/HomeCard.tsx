@@ -96,7 +96,7 @@ export function HomeCard({
 
             {offerRestart && (
                 <ConfirmPanel
-                    question={restartSentence(restart.days)}
+                    question={restartSentence(restart.days, program.domain)}
                     yes="Start over"
                     no="Carry on"
                     onYes={onRestart}

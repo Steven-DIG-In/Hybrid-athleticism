@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { getProgram } from '@/lib/train/catalogue'
 import type { ProgramDefinition } from '@/lib/train/format'
 import { start } from '@/lib/train/runner'
+import { runWalkProgram } from '@/lib/train/__tests__/fixtures/run-walk-program'
 import type { TrainHomeProgram } from '@/lib/actions/train-sessions.helpers'
 import {
     currentNumbers,
@@ -173,5 +174,32 @@ describe('programs with weeks', () => {
     })
     it('asks before starting over', () => {
         expect(restartQuestion(c2)).toBe('Start over from week 1? Your targets are cleared; your history stays.')
+    })
+})
+
+describe('a run program never shows lift or rower copy', () => {
+    const loading = { step: 2.5, min: 20 }
+    const open: ProgramDefinition = {
+        ...runWalkProgram,
+        weeks: undefined,
+        extraByWeek: undefined,
+        sessions: runWalkProgram.sessions.map(s => ({ ...s, week: undefined })),
+        optional: runWalkProgram.optional.map(s => ({ ...s, week: undefined })),
+    }
+    it('reaches the cardio numbers, with none of a lift or a pace per 500 m', () => {
+        const fresh = start(runWalkProgram, { bests: {}, rowed: [] })
+        expect(currentNumbers({ def: runWalkProgram, state: fresh, status: 'active', loading }, '2026-12-19')).toEqual({ note: null, rows: [] })
+        const tested = { ...fresh, lastTest: { meters: 5000, seconds: 1500 } }
+        const { rows } = currentNumbers({ def: runWalkProgram, state: tested, status: 'active', loading }, '2026-12-19')
+        expect(rows).toEqual([{ label: '5,000 m test', value: '25:00.0' }])
+    })
+    it('asks about starting over without weights or rows', () => {
+        expect(restartQuestion(runWalkProgram)).toBe('Start over from week 1? Your targets are cleared; your history stays.')
+        expect(restartQuestion(open)).toBe('Start over from the first session? Your history stays.')
+    })
+    it('offers a restart after time off without weights', () => {
+        expect(restartSentence(24, 'run')).toBe('You have not done this for 24 days. Start over from the first session?')
+        expect(restartSentence(24, 'rower')).toBe('You have not done this for 24 days. Start over from the first session?')
+        expect(restartSentence(24, 'strength')).toBe('You have not done this for 24 days. Start over at 90% of your last weights?')
     })
 })

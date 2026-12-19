@@ -2,6 +2,7 @@ import { describe, it, expect } from 'vitest'
 import { CATALOGUE, getProgram } from '@/lib/train/catalogue'
 import { kettlebellProgram } from '@/lib/train/__tests__/fixtures/kettlebell-program'
 import { start, prescribe } from '@/lib/train/runner'
+import { runWalkProgram, RUN_3_BLOCKS, WEEK_1_BLOCKS } from '@/lib/train/__tests__/fixtures/run-walk-program'
 import {
     DOMAIN_ACTIVITY,
     DOMAIN_LABELS,
@@ -13,6 +14,7 @@ import {
     describeDistance,
     describeIntervals,
     describePieces,
+    describeRunWalk,
     licenceLine,
     shapeLabel,
     describePrescribed,
@@ -358,5 +360,46 @@ describe('timed pieces, tests and licences', () => {
             'Open licence.', 'For personal use only.', 'All rights reserved: for personal use only.',
             'Licence unclear.', 'Licence not checked yet.',
         ])
+    })
+})
+
+describe('run and walk text', () => {
+    it('week 1 groups the repeated pairs and keeps the labels', () => {
+        expect(describeRunWalk(WEEK_1_BLOCKS)).toEqual([
+            'Warm-up walk 5:00', 'Run 1:00, walk 1:30: 7 times', 'Run 1:00', 'Cool-down walk 5:00', 'Total 28:30',
+        ])
+    })
+    it('one long run is one line', () => {
+        expect(describeRunWalk(RUN_3_BLOCKS)).toEqual(['Warm-up walk 5:00', 'Run 20:00', 'Cool-down walk 5:00', 'Total 30:00'])
+    })
+    it('groups a repeated set of four, and does not group a pair that happens once', () => {
+        const set = [
+            { kind: 'run' as const, seconds: 90 }, { kind: 'walk' as const, seconds: 90 },
+            { kind: 'run' as const, seconds: 180 }, { kind: 'walk' as const, seconds: 180 },
+        ]
+        expect(describeRunWalk([...set, ...set])).toEqual(['Run 1:30, walk 1:30, run 3:00, walk 3:00: 2 times', 'Total 18:00'])
+        expect(describeRunWalk(set.slice(0, 2))).toEqual(['Run 1:30', 'Walk 1:30', 'Total 3:00'])
+    })
+    it('does not say the kind twice when the label already does', () => {
+        expect(describeRunWalk([{ kind: 'walk', seconds: 300, label: 'Warm-up walk' }])[0]).toBe('Warm-up walk 5:00')
+    })
+    it('describes a run/walk session, its prescription and its outline', () => {
+        const session = runWalkProgram.sessions[0]
+        expect(describeSession(runWalkProgram, session).blocks[0].lines).toEqual(describeRunWalk(WEEK_1_BLOCKS))
+        const rx = prescribe(runWalkProgram, start(runWalkProgram, { bests: {}, rowed: [] }), { variant: 'full', loading: { step: 2.5, min: 20 } })
+        expect(describePrescribed(rx.items[0])).toEqual({
+            title: 'Run and walk',
+            lines: describeRunWalk(WEEK_1_BLOCKS),
+            why: 'Run and walk for the times shown. Your watch or a timer keeps the time.',
+        })
+        expect(outlineSession(runWalkProgram, session)).toEqual({
+            items: [{ title: 'Run and walk', lines: describeRunWalk(WEEK_1_BLOCKS) }],
+            note: null,
+        })
+    })
+    it('a run has no rows note, and an easy run is not an easy row', () => {
+        expect(outlineSession(runWalkProgram, runWalkProgram.optional[1]).note).toBeNull()
+        expect(describePrescribed({ kind: 'easy', sport: 'run', minutes: 15, why: 'w' }).title).toBe('Easy run')
+        expect(describePrescribed({ kind: 'easy', minutes: 15, why: 'w' }).title).toBe('Easy row')
     })
 })

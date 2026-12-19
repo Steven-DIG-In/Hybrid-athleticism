@@ -21,6 +21,9 @@ import type { WorkoutWithSets } from '@/lib/types/training.types'
 
 const MIN_PACE = 80
 const MAX_PACE = 240
+const MIN_RUN_PACE = 150
+const MAX_RUN_PACE = 900
+export const RUN_PACE_ERROR = 'That pace is not realistic. Check the distance and the time.'
 export const PACE_ERROR = 'That pace is not realistic. Use minutes and seconds, like 1:57.3.'
 export const SESSION_FINISHED = 'This session is already finished.'
 export const NOTHING_LOGGED = 'Log at least one set, or discard this session.'
@@ -125,6 +128,9 @@ export type EnrolmentPage = {
 }
 
 const within = (n: number, min: number, max: number) => Number.isFinite(n) && n >= min && n <= max
+
+/** Whether a running pace, in seconds per km, is one a person could run. */
+export const realisticRunPace = (secPerKm: number) => within(secPerKm, MIN_RUN_PACE, MAX_RUN_PACE)
 
 /** 'm:ss.t' to seconds per 500 m. A comma counts as a decimal point: phones type one. */
 export function parsePace(raw: string): number | 'invalid' {
@@ -303,6 +309,8 @@ function cardioItem(rx: Prescription) {
 
 /** The total of the pieces set by time, rests included, in minutes to 0.1. Null when any piece is by distance. */
 export function plannedMinutes(rx: Prescription): number | null {
+    const runWalk = rx.items.find(i => i.kind === 'run-walk')
+    if (runWalk?.kind === 'run-walk') return round1(runWalk.totalSec / 60)
     const pieces = rx.items.flatMap(i => (i.kind === 'pieces' ? i.pieces : []))
     if (pieces.length === 0 || pieces.some(p => p.seconds === undefined)) return null
     return round1(sum(pieces.map(p => (p.seconds ?? 0) + p.restSec)) / 60)
@@ -316,6 +324,7 @@ function cardioOutcome(rx: Prescription, input: RowInput): SessionOutcome {
     const kind: string | undefined = item?.kind
     const pieces = item?.kind === 'pieces' ? item.pieces : []
     const rows = item?.kind === 'test' || item?.kind === 'pieces' ? item.sport === 'row' : false
+    const runs = item?.kind === 'run-walk' || (item?.kind === 'test' || item?.kind === 'pieces' ? item.sport === 'run' : false)
     const isTest = item?.kind === 'test'
     const single = isTest || pieces.length === 1
     const intervals = kind === 'pieces' && pieces.length > 1
@@ -356,6 +365,18 @@ function cardioOutcome(rx: Prescription, input: RowInput): SessionOutcome {
         }
     }
 
+    // A run is never given a pace to type: it is worked out from the distance, when there is one.
+    let pacePerKm: number | null = null
+    if (runs) {
+        if (single && finished && item?.kind === 'test') meters = item.meters
+        else if (single && finished && meters === null) meters = pieces[0]?.meters ?? null
+        if (meters !== null) {
+            const pace = seconds / (meters / 1000)
+            if (!realisticRunPace(pace)) return refuse(RUN_PACE_ERROR)
+            pacePerKm = round1(pace)
+        }
+    }
+
     const { avgHr, rpe } = input
     const wrongEffort = (avgHr == null ? null : ROW_CHECKS.avgHr(avgHr)) ?? (rpe == null ? null : ROW_CHECKS.rpe(rpe))
     if (wrongEffort) return refuse(wrongEffort)
@@ -365,9 +386,11 @@ function cardioOutcome(rx: Prescription, input: RowInput): SessionOutcome {
             ? 'RUN_WALK'
             : item?.kind === 'test'
               ? item.label === 'race' ? 'RACE' : 'TEST'
-              : rows && intervals
+              : intervals
                 ? 'INTERVALS'
-                : rows ? 'STEADY' : 'EASY'
+                : runs
+                  ? rx.hard ? 'TEMPO' : 'STEADY'
+                  : rows ? 'STEADY' : 'EASY'
     return {
         ok: true,
         result: { kind: 'cardio', finished, avgPace, seconds, meters },
@@ -375,7 +398,7 @@ function cardioOutcome(rx: Prescription, input: RowInput): SessionOutcome {
             cardio_type: type,
             duration_minutes: minutes,
             distance_km: meters === null ? null : meters / 1000,
-            avg_pace_sec_per_km: avgPace === null ? null : round1(avgPace * 2),
+            avg_pace_sec_per_km: runs ? pacePerKm : avgPace === null ? null : round1(avgPace * 2),
             avg_heart_rate_bpm: avgHr ?? null,
             perceived_effort_rpe: rpe == null ? null : round1(rpe),
         },
@@ -414,11 +437,13 @@ function cardioInputFrom(
     const item = cardioItem(rx)
     const pieces = item?.kind === 'pieces' ? item.pieces : []
     const single = item?.kind === 'test' || pieces.length === 1
-    const intervals = item?.kind === 'pieces' && pieces.length > 1 && item.sport === 'row'
+    const rows = item?.kind === 'pieces' && item.sport === 'row'
+    const intervals = rows && pieces.length > 1
     const byTime = pieces.length > 0 && pieces.every(p => p.seconds !== undefined)
     const stored = log.distance_km === null ? null : Math.round(log.distance_km * 1000)
-    // Metres the app worked out come back as null: a finished test, finished intervals, a finished distance piece.
-    const workedOut = result.finished && (item?.kind === 'test' || intervals || (single && !byTime))
+    // Metres the app worked out come back as null: a finished test, finished row intervals, a finished row distance piece.
+    // A run by distance keeps what was typed.
+    const workedOut = result.finished && (item?.kind === 'test' || intervals || (rows && single && !byTime))
     return {
         finished: result.finished,
         avgPace: intervals && log.avg_pace_sec_per_km !== null ? round1(log.avg_pace_sec_per_km / 2) : null,

@@ -7,16 +7,16 @@ import { cn } from "@/lib/utils"
 import { guardUnload } from "@/components/workout/blank-session.state"
 import type { RowInput } from "@/lib/actions/train-sessions.helpers"
 import type { Prescription } from "@/lib/train/format"
-import { formatPace } from "@/lib/train/runner-rower"
 import { focusSoon } from "./focus"
 import {
     buildRowInput,
     finishedLabel,
     firstWrongRowField,
     initialRowFields,
+    isRun,
+    paceSentence,
     rowKind,
     shownMinutes,
-    workedOutPace,
     type RowErrors,
     type RowFields,
 } from "./row-log.state"
@@ -24,7 +24,7 @@ import {
 const LABEL = "block text-sm font-inter text-neutral-200"
 const HINT = "text-xs font-inter text-neutral-400"
 
-/** What was rowed. Used to finish a row and to correct one; everything typed stays through a failed save. */
+/** What was rowed or run. Used to finish a row and to correct one; everything typed stays through a failed save. */
 export function RowForm({
     rx,
     saved,
@@ -57,8 +57,10 @@ export function RowForm({
     const built = buildRowInput(rx, fields)
     const errors: RowErrors = tried && "errors" in built ? built.errors : {}
     const minutes = shownMinutes(rx, fields)
-    const pace = workedOutPace(rx, fields)
+    const run = isRun(rx)
+    const paceLine = paceSentence(rx, fields)
     // A piece set by time has no distance to take for granted, so a finished one asks how far.
+    const testSession = rx.items.some(i => i.kind === "test")
     const pieceNeedsMetres = kind === "piece" && !rx.items.some(i => i.kind === "test" || (i.kind === "pieces" && i.pieces[0].meters !== undefined))
 
     // A row is saved only at the end, so until then what he typed lives only in this tab.
@@ -103,7 +105,7 @@ export function RowForm({
                 if (busy) return
                 if ("input" in built) return onSubmit(built.input)
                 if (built.errors.hr || built.errors.effort) setMore(true)
-                focusSoon(`row-${firstWrongRowField(built.errors)}`)
+                focusSoon(`row-${firstWrongRowField(built.errors, kind)}`)
             }}
             className="space-y-5"
         >
@@ -121,7 +123,8 @@ export function RowForm({
                     </span>
                 </button>
             )}
-            {(kind === "intervals" || kind === "timed") && (
+            {kind === "timed" && run && field("meters", "Distance in metres (optional)", { inputMode: "numeric" })}
+            {(kind === "intervals" || kind === "timed") && !run && (
                 <>
                     {field("pace", `Average pace per 500 m${fields.finished ? "" : " (optional)"}`, {
                         hint: "Minutes and seconds, like 1:57.3.",
@@ -134,29 +137,34 @@ export function RowForm({
                     {field("meters", "Distance in metres", { inputMode: "numeric" })}
                     {field("time", "Time", { hint: "Like 41:17, 1:02:30, or 41 for plain minutes." })}
                     <p role="status" className="text-sm font-inter text-neutral-200">
-                        {pace !== null && `That is ${formatPace(pace)} per 500 m.`}
+                        {paceLine}
                     </p>
                 </>
             )}
             {kind === "piece" && (
                 <>
                     {field("time", "Time", { hint: "Minutes, seconds and tenths, like 7:30.0." })}
-                    {(!fields.finished || pieceNeedsMetres) &&
-                        field("meters", `Distance rowed in metres${fields.finished ? "" : " (optional)"}`, { inputMode: "numeric" })}
+                    {(run ? !(testSession && fields.finished) : !fields.finished || pieceNeedsMetres) &&
+                        field("meters", `Distance ${run ? "run" : "rowed"} in metres${run || !fields.finished ? " (optional)" : ""}`, { inputMode: "numeric" })}
                     <p role="status" className="text-sm font-inter text-neutral-200">
-                        {pace !== null && `That is ${formatPace(pace)} per 500 m.`}
+                        {paceLine}
                     </p>
                 </>
             )}
-            {kind !== "distance" && kind !== "piece" && field("minutes", kind === "easy" ? "Minutes" : "Total minutes, with rests", {
+            {kind !== "distance" && kind !== "piece" && field("minutes", kind === "easy" ? "Minutes" : run ? "Total minutes" : "Total minutes, with rests", {
                 value: minutes,
                 inputMode: "decimal",
                 hint: kind === "intervals" && fields.minutes === null && minutes !== ""
                     ? "Worked out from your pace and the planned rests. Change it if it is wrong."
                     : kind === "timed" && fields.minutes === null && minutes !== ""
-                      ? "The planned total, rests included. Change it if it took longer."
+                      ? run
+                          ? "The planned total. Change it if it took longer."
+                          : "The planned total, rests included. Change it if it took longer."
                       : null,
             })}
+            {kind === "timed" && run && (
+                <p role="status" className="text-sm font-inter text-neutral-200">{paceLine}</p>
+            )}
 
             {more ? (
                 <>

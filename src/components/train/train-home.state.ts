@@ -1,6 +1,6 @@
 import type { EnrolmentPage, TrainHome, TrainHomeProgram } from '@/lib/actions/train-sessions.helpers'
 import { daysBetween } from '@/lib/train/dates'
-import type { Prescription, ProgramDefinition, ProgramState } from '@/lib/train/format'
+import type { Domain, Prescription, ProgramDefinition, ProgramState } from '@/lib/train/format'
 import { roundToLoadable } from '@/lib/train/loading'
 import { metres, num } from '@/lib/train/numbers'
 import { currentWeek, nextSessionKey, usesCardioSlots } from '@/lib/train/runner'
@@ -31,8 +31,9 @@ export function startLabels(session: string, starting: boolean) {
 export const queuedSessionLabel = (extra: string | null) =>
     extra === null ? 'Show the planned session' : 'Show the interval session'
 
-export const restartSentence = (days: number) =>
-    `You have not done this for ${days} days. Start over at 90% of your last weights?`
+/** Only lifts reopen at 90% of the last weights; the other kinds of training start from their first session. */
+export const restartSentence = (days: number, domain: Domain = 'strength') =>
+    `You have not done this for ${days} days. ${domain === 'strength' ? 'Start over at 90% of your last weights?' : 'Start over from the first session?'}`
 
 const COUNTS = ['Zero', 'One', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven', 'Eight', 'Nine']
 
@@ -122,6 +123,8 @@ export function currentNumbers(
 export const restartQuestion = (def: ProgramDefinition) =>
     def.weeks !== undefined
         ? 'Start over from week 1? Your targets are cleared; your history stays.'
+        : usesCardioSlots(def)
+        ? 'Start over from the first session? Your history stays.'
         : def.domain === 'rower'
         ? 'Start over from the first session? Your targets are cleared. New ones come from the rows you entered at the start, slowed for any full weeks away.'
         : 'Start over at 90% of your last weights?'
