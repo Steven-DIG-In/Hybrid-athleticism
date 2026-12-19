@@ -27,3 +27,18 @@ He records his workouts on Garmin. His Garmin Personal API key (read-only, offic
 The live app does not use the key yet (the old in-app connection, sleep and steps only, was never connected).
 Now in the build order, after the filters. Idea: match the Garmin activity to a Train session by time, and show heart rate, calories, duration and training load
 with it. Garmin counts sets from the watch, so its count can differ from what was logged.
+
+## Timers and a short-on-time button (Steven, 2026-12-19)
+- A "Short on time" button next to Rough day that builds a shorter session. Changes how a session is prescribed,
+  so it needs its own design.
+- Rest timers that follow each program's own rest (Madcow: 1-2 min light sets, 3 min, 5 min before the top set;
+  research in `docs/superpowers/research/2026-12-17-catalogue-expansion.md`).
+- A tempo timer, when a program with a prescribed tempo joins the catalogue.
+
+## Warm-up, activation and cool-down routines (Steven, 2026-12-19)
+Step 1 only counts them in session time and shows a reminder. What to do in each comes later, from the source where
+it states one.
+
+## Public release (Steven, 2026-12-19)
+He uses the app on an iPad for now; phone layouts are checked for the public release. Before that release, a lawyer
+checks program names and source credits.

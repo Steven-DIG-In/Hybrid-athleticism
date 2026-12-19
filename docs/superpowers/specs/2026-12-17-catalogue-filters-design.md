@@ -33,27 +33,36 @@ Second batch, later: Simple & Sinister, StrengthLog kettlebell, the bodyweight r
 5. Versions of one program chosen at the start (8 or 12 weeks; plan A or B).
 6. Rest from the source, shown by the timer. Madcow gets its rest times at the same time.
 
-## Filters
-At the top of the catalogue, filled in from his settings. Changing one here does not change his settings.
+## Filters (revised by Steven, 2026-12-19)
 
-| Filter | Choices | How a program matches |
-|---|---|---|
-| Kind | Strength, Rower, Kettlebell | Any of the ticked ones |
-| Goal | Strength, Muscle, Fitness, Endurance | It shares at least one ticked goal (Steven, 2026-12-19: in step 1) |
-| Experience | Beginner, Intermediate, Advanced | The program covers that level; it can cover two |
-| Time per session | A range: from (any, 30, 45, 60) to (30, 45, 60, 90, any) minutes | Its time range overlaps yours (Steven, 2026-12-19, replacing "its longest core session fits") |
-| Days a week | 1 to 7 | Its fewest days fit |
-| Equipment | On: only what I have kit for | Step 2, the equipment stage |
+Programs are off the shelf, so the filters stay few and the choices come from the catalogue, never free ranges.
 
-- A program whose sessions can run past the top of his range still matches, and says so: "Some sessions run to 70
-  minutes, past your 60." Each program page has **Short on time**: how to shorten its sessions and what to keep, from
-  the source where it says, marked as ours where it does not. The Rough day button stays as it is.
-- Rowing targets (2k, 5k) join the goals when the Concept2 plans arrive (step 4).
-- Why the changes: `docs/superpowers/research/2026-12-19-catalogue-filters-personas.md`. No source states session
-  minutes, so a cut on the longest session rested on our own estimates and left two of six personas with nothing.
+- **Three filters, in priority order: Goal → Kind → Experience.** Each offers only what the catalogue has, given the
+  picks above it: pick Fitness and Kind shows only kinds with a fitness program, then Experience only the levels those
+  programs cover. Equipment joins in step 2.
+- Filled in from his profile and settings; changing one here does not change them.
+- **Days and time are not filters.** A program's days and minutes are fixed by its design ("run at least 45 minutes,
+  three times a week"), so each card shows the commitment for him to plan around: days a week, minutes a session
+  including warm-up, activation and cool-down, hours a week, and length in weeks.
 - Programs that do not match are never silently hidden. They sit in a folded list, "Not a match (3)", each with its
-  reason: "Sessions run to 70 minutes, and you picked 60."
-- Each card shows level, days, minutes and length. A fact the source does not state is marked "our estimate".
+  reason.
+- A fact the source does not state is marked "our estimate".
+
+## Followed as designed (Steven, 2026-12-19)
+
+- Programs run as their source designs them: every session the source prescribes, in its order. Nothing we make
+  optional that the source does not. The Pete Plan's own page prescribes six sessions a week; version 1 made four of
+  them optional, so it gets a version 2 that runs all six.
+- **Warm-up, activation and cool-down** count in every session's time and are shown as a reminder on the program and
+  session pages. From the source where it states them, ours otherwise. Routines (what to do) come later.
+- **Short on time** on each program page opens with "These programs work best followed as written", then the tips,
+  each marked as the source's, ours, or the app's. The Rough day button stays.
+
+## Names (Steven, 2026-12-19)
+
+Programs get plain descriptive names; no trademarks or authors' names in titles. The program's rules page keeps one
+quiet line, "Adapted from a public write-up", with the link. A lawyer checks this before any public release. Internal
+keys (`madcow-5x5`, `pete-plan`) stay, so history and enrolments are untouched.
 
 ## Age
 Age never hides or ranks a program, because no source we found sets rules by age. It does one thing: from 40, the
@@ -89,7 +98,10 @@ His words: "Need a how did it feel after each movement and at the end of the wor
 
 ## Order of work
 0. How did it feel, with notes. Live 2026-12-17 (`5612d13`, migration 032).
-1. Filters and the new facts, on the two programs there are now: kind, experience, time, days. No equipment yet.
+1. a. The Pete Plan as designed: version 2, six sessions a week in the page's order (plan
+      `docs/superpowers/plans/2026-12-19-pete-plan-v2.md`). First, because his first rowing session is due.
+   b. Filters Goal → Kind → Experience, each program's commitment, warm-up and short-on-time guidance, plain names
+      (plan `docs/superpowers/plans/2026-12-19-catalogue-filters.md`). No equipment yet.
 2. Equipment, a stage of its own (Steven, 2026-12-19): kit in onboarding and settings (bars, plates, which bar per lift,
    and the kit programs need), weights his plates can make (correction 1), and the equipment filter.
 3. Garmin next to sessions: match each Garmin activity to its Train session by time and show time, heart rate,
