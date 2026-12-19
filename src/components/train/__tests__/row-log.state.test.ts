@@ -345,6 +345,11 @@ describe('running', () => {
         const f = initialRowFields(walk, savedWalk)
         expect(f).toMatchObject({ minutes: '31', meters: '3900' })
     })
+    it('labels a single run piece a run, a single row piece a piece', () => {
+        expect(finishedLabel(byDistance)).toBe('Finished the whole run')
+        expect(finishedLabel(byTime)).toBe('Finished the whole run')
+        expect(finishedLabel(test5k)).toBe('Finished the test')
+    })
     it('writes a finished run in words, per km', () => {
         const base = { avgPace: null, avgHr: null, rpe: null }
         expect(rowLogLines(walk, { ...base, finished: true, minutes: 28.5, meters: 3900 })).toEqual([
@@ -357,7 +362,7 @@ describe('running', () => {
             'Finished the test', 'Time 25:00.0', '5,000 m', 'Average 5:00 per km',
         ])
         expect(rowLogLines(byTime, { ...base, finished: true, minutes: 20, seconds: 1200, meters: null })).toEqual([
-            'Finished the whole piece', 'Time 20:00.0',
+            'Finished the whole run', 'Time 20:00.0',
         ])
     })
 })

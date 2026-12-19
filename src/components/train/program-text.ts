@@ -100,12 +100,16 @@ export function describeIntervals(reps: Rep[]): string[] {
     })
 }
 
+/** A run's distance: 4800 -> "4.8 km", 5000 -> "5 km"; under a kilometre, "400 m". */
+export const runDistance = (m: number) => (m >= 1000 ? `${num(Math.round(m / 100) / 10)} km` : metres(m))
+
 /**
  * One line per run of equal pieces: "4 × 4:00, 2:00 rest", "5,000 m", "30:00". As with intervals,
  * the rest after the last piece never happens and is not printed.
  */
-export function describePieces(pieces: Piece[]): string[] {
-    const size = (p: Piece) => (p.meters !== undefined ? metres(p.meters) : formatRest(p.seconds ?? 0))
+export function describePieces(pieces: Piece[], sport: 'row' | 'run' = 'row'): string[] {
+    const distance = sport === 'run' ? runDistance : metres
+    const size = (p: Piece) => (p.meters !== undefined ? distance(p.meters) : formatRest(p.seconds ?? 0))
     const groups: { piece: Piece; restSec: number; recoveryMeters: number; count: number }[] = []
     pieces.forEach((piece, i) => {
         const isLast = i === pieces.length - 1
@@ -118,7 +122,7 @@ export function describePieces(pieces: Piece[]): string[] {
     })
     return groups.map((g) => {
         const text = g.count > 1 ? `${g.count} \u00d7 ${size(g.piece)}` : size(g.piece)
-        if (g.recoveryMeters > 0) return `${text}, ${metres(g.recoveryMeters)} jog or walk to recover`
+        if (g.recoveryMeters > 0) return `${text}, ${distance(g.recoveryMeters)} jog or walk to recover`
         return g.restSec > 0 ? `${text}, ${formatRest(g.restSec)} rest` : text
     })
 }
@@ -235,13 +239,15 @@ function describeRamp(def: ProgramDefinition, slot: Extract<Slot, { kind: 'ramp'
 }
 
 export function describeSession(def: ProgramDefinition, session: SessionDef): SessionText {
+    const sport = def.domain === 'run' ? 'run' : 'row'
+    const distance = sport === 'run' ? runDistance : metres
     const blocks = session.slots.map((slot): TextBlock => {
         if (slot.kind === 'ramp') return describeRamp(def, slot)
         if (slot.kind === 'intervals') return { title: null, lines: describeIntervals(slot.reps) }
         if (slot.kind === 'distance') return { title: null, lines: describeDistance(slot) }
-        if (slot.kind === 'pieces') return { title: null, lines: [...describePieces(slot.pieces), ...(slot.note ? [slot.note] : [])] }
+        if (slot.kind === 'pieces') return { title: null, lines: [...describePieces(slot.pieces, sport), ...(slot.note ? [slot.note] : [])] }
         if (slot.kind === 'run-walk') return { title: null, lines: describeRunWalk(slot.blocks) }
-        return { title: null, lines: [metres(slot.meters), ...(slot.note ? [slot.note] : [])] }
+        return { title: null, lines: [distance(slot.meters), ...(slot.note ? [slot.note] : [])] }
     })
     return { key: session.key, name: session.name, hard: session.hard, blocks }
 }
@@ -278,19 +284,20 @@ export function describePrescribed(item: PrescribedItem): PrescribedText {
             return { title: 'Run and walk', lines: describeRunWalk(item.blocks), why: item.why }
         case 'pieces':
             return {
-                title: item.pieces.length > 1 ? 'Intervals' : 'Steady',
+                title: item.pieces.length > 1 ? 'Intervals' : item.sport === 'run' ? 'Run' : 'Steady',
                 lines: [
-                    ...describePieces(item.pieces),
+                    ...describePieces(item.pieces, item.sport === 'run' ? 'run' : 'row'),
                     ...(item.racePace != null ? [`Your 5K race pace: ${clock(item.racePace)} per km. Run these faster.`] : []),
                     ...(item.targetPace !== null ? [`Target: ${formatPace(item.targetPace)} per 500 m`] : []),
                     ...(item.note ? [item.note] : []),
                 ],
-                why: item.why,
+                // A run's reason is its note, which is already a line: say it once.
+                why: item.why === item.note ? '' : item.why,
             }
         case 'test':
             return {
                 title: item.label === 'race' ? 'Race' : 'Test',
-                lines: [metres(item.meters), ...(item.note ? [item.note] : [])],
+                lines: [(item.sport === 'run' ? runDistance : metres)(item.meters), ...(item.note ? [item.note] : [])],
                 why: item.why,
             }
     }
@@ -324,14 +331,14 @@ export function outlineSession(def: ProgramDefinition, session: SessionDef): Ses
         if (slot.kind === 'distance') return { title: 'Distance', lines: describeDistance(slot) }
         if (slot.kind === 'pieces') {
             return {
-                title: slot.pieces.length > 1 ? 'Intervals' : 'Steady',
-                lines: [...describePieces(slot.pieces), ...(slot.note ? [slot.note] : [])],
+                title: slot.pieces.length > 1 ? 'Intervals' : def.domain === 'run' ? 'Run' : 'Steady',
+                lines: [...describePieces(slot.pieces, def.domain === 'run' ? 'run' : 'row'), ...(slot.note ? [slot.note] : [])],
             }
         }
         if (slot.kind === 'run-walk') return { title: 'Run and walk', lines: describeRunWalk(slot.blocks) }
         return {
             title: slot.label === 'race' ? 'Race' : 'Test',
-            lines: [metres(slot.meters), ...(slot.note ? [slot.note] : [])],
+            lines: [(def.domain === 'run' ? runDistance : metres)(slot.meters), ...(slot.note ? [slot.note] : [])],
         }
     })
     const has = (kind: Slot['kind']) => session.slots.some((slot) => slot.kind === kind)

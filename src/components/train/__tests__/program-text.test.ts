@@ -415,3 +415,59 @@ describe('run and walk text', () => {
         expect(describePrescribed({ kind: 'easy', sport: 'walk', minutes: 15, why: 'w' }).title).toBe('Easy walk')
     })
 })
+
+describe('runs read as runs (Higdon)', () => {
+    const higdon = () => getProgram('higdon-intermediate-5k')!
+    const loading = { step: 2.5, min: 20 }
+    const rxFor = (key: string) => prescribe(higdon(), start(higdon(), { bests: {}, rowed: [] }), { sessionKey: key, variant: 'full', loading })
+    const find = (pred: (s: { slots: { kind: string; pieces?: { meters?: number }[]; note?: string }[] }) => boolean) =>
+        higdon().sessions.find((s) => pred(s as never))!
+    const runPiece = (km: number, note = 'Easy.') =>
+        ({ kind: 'pieces', sport: 'run', pieces: [{ meters: km, restSec: 0 }], targetPace: null, racePace: null, note, why: note }) as never
+
+    it('shows the note once on a run piece', () => {
+        const text = describePrescribed(runPiece(4800, 'Walk if you need to.'))
+        const all = [...text.lines, text.why].filter((l) => l === 'Walk if you need to.')
+        expect(all).toHaveLength(1)
+    })
+    it('shows the note once on every Higdon piece', () => {
+        for (const session of [...higdon().sessions, ...higdon().optional]) {
+            const rx = prescribe(higdon(), start(higdon(), { bests: {}, rowed: [] }), { sessionKey: session.key, variant: 'full', loading })
+            for (const item of rx.items) {
+                if (item.kind !== 'pieces' || !item.note) continue
+                const text = describePrescribed(item)
+                expect([...text.lines, text.why].filter((l) => l === item.note)).toHaveLength(1)
+            }
+        }
+    })
+    it('keeps a rower pace reason apart from the note', () => {
+        const row = { kind: 'pieces', sport: 'row', pieces: [{ meters: 5000, restSec: 0 }], targetPace: null, note: 'Even.', why: 'First time: row at a pace.' } as never
+        expect(describePrescribed(row)).toMatchObject({ lines: ['5,000 m', 'Even.'], why: 'First time: row at a pace.' })
+    })
+    it('shows run distances in km, rowers in metres', () => {
+        const d = (m: number) => describePieces([{ meters: m, restSec: 0 }], 'run')
+        expect([d(4800), d(8100), d(5000), d(11300), d(400), d(999)]).toEqual([['4.8 km'], ['8.1 km'], ['5 km'], ['11.3 km'], ['400 m'], ['999 m']])
+        expect(describePieces([{ meters: 5000, restSec: 0 }])).toEqual(['5,000 m'])
+        const reps = Array.from({ length: 5 }, (_, i) => ({ meters: 400, restSec: 0, ...(i < 4 ? { recoveryMeters: 400 } : {}) }))
+        expect(describePieces(reps, 'run')).toEqual(['5 \u00d7 400 m, 400 m jog or walk to recover'])
+        expect(describePrescribed(runPiece(4800)).lines[0]).toBe('4.8 km')
+    })
+    it('shows a run test in km and a rower test in metres', () => {
+        const test = { kind: 'test', sport: 'run', meters: 5000, label: 'test', lastPace: null, note: '', why: 'w' }
+        expect(describePrescribed(test as never).lines[0]).toBe('5 km')
+        expect(describePrescribed({ ...test, sport: 'row', meters: 2000 } as never).lines[0]).toBe('2,000 m')
+    })
+    it('titles a single run piece Run, several Intervals, a rower piece Steady', () => {
+        expect(describePrescribed(runPiece(4800)).title).toBe('Run')
+        const many = { ...(runPiece(400) as object), pieces: [{ meters: 400, restSec: 0 }, { meters: 400, restSec: 0 }] } as never
+        expect(describePrescribed(many).title).toBe('Intervals')
+    })
+    it('outlines and describes a Higdon session in km, once, as a Run', () => {
+        const session = find((s) => s.slots.some((x) => x.kind === 'pieces' && x.pieces?.length === 1 && x.pieces[0].meters === 4800))
+        const outline = outlineSession(higdon(), session as never)
+        expect(outline.items[0].title).toBe('Run')
+        expect(outline.items[0].lines[0]).toBe('4.8 km')
+        expect(describeSession(higdon(), session as never).blocks[0].lines[0]).toBe('4.8 km')
+        expect(rxFor(session.key as never).items[0]).toMatchObject({ kind: 'pieces' })
+    })
+})

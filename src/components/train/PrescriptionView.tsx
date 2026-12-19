@@ -26,7 +26,7 @@ export function PrescriptionView({ rx, brief = false, named = true, heading: Hea
                                 <li key={j} className="text-sm font-inter text-neutral-200">{line}</li>
                             ))}
                         </ul>
-                        <p className="text-xs font-inter text-neutral-400">{text.why}</p>
+                        {text.why && <p className="text-xs font-inter text-neutral-400">{text.why}</p>}
                     </section>
                 )
             })}

@@ -90,7 +90,10 @@ export function effectiveMetres(rx: Prescription, f: RowFields): number | null {
 /** The label of the "finished" switch. */
 export function finishedLabel(rx: Prescription): string {
     const kind = rowKind(rx)
-    if (kind === 'piece') return singlePiece(rx).isTest ? 'Finished the test' : 'Finished the whole piece'
+    if (kind === 'piece') {
+        const piece = singlePiece(rx)
+        return piece.isTest ? 'Finished the test' : piece.rows ? 'Finished the whole piece' : 'Finished the whole run'
+    }
     if (kind === 'timed') return rx.items.some(i => i.kind === 'run-walk') ? 'Finished the whole session' : 'Finished every piece'
     return 'Finished every rep'
 }
