@@ -10,7 +10,10 @@ case "$1" in
     mkdir -p "$HOME/Library/LaunchAgents" "$HOME/Library/Logs"
     cp "$SRC" "$DEST"
     launchctl bootout "$DOMAIN/$LABEL" 2>/dev/null
-    launchctl bootstrap "$DOMAIN" "$DEST"
+    if ! launchctl bootstrap "$DOMAIN" "$DEST"; then
+      echo "install failed"
+      exit 1
+    fi
     echo "installed $LABEL"
     ;;
   uninstall)

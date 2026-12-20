@@ -3,7 +3,7 @@
  * Prints one status line and never any key or data value.
  */
 import { createClient } from '@supabase/supabase-js'
-import { pullDays, runPull } from '../src/lib/garmin/pull'
+import { pullNow } from '../src/lib/garmin/pull'
 
 const REQUIRED = ['GARMIN_PERSONAL_API_KEY', 'GARMIN_USER_ID', 'NEXT_PUBLIC_SUPABASE_URL', 'SUPABASE_SERVICE_ROLE_KEY'] as const
 
@@ -22,22 +22,10 @@ async function main(): Promise<number> {
     { auth: { persistSession: false } },
   )
 
-  const now = new Date()
-  const last = await supabase
-    .from('garmin_pull_runs')
-    .select('finished_at')
-    .eq('user_id', userId)
-    .eq('status', 'ok')
-    .order('finished_at', { ascending: false })
-    .limit(1)
-    .maybeSingle()
-  const lastOk = last.data?.finished_at ? new Date(last.data.finished_at) : null
-  const days = pullDays(lastOk, now)
-
-  const r = await runPull({ supabase, fetchFn: fetch, key, userId, runner: 'mac', now, days })
+  const r = await pullNow({ supabase, fetchFn: fetch, key, userId, runner: 'mac', now: new Date() })
   const step = r.failedStep ? ` ${r.failedStep}` : ''
   console.log(
-    `garmin-pull ${new Date().toISOString()} ${r.status}${step} days=${r.daysWritten} activities=${r.activitiesWritten} matched=${r.matched}`,
+    `garmin-pull ${new Date().toISOString()} ${r.status}${step} days=${r.daysWritten} activities=${r.activitiesWritten} matched=${r.matched} skipped=${r.activitiesSkipped}`,
   )
   return r.status === 'ok' ? 0 : 2
 }
