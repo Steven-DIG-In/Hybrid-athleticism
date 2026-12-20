@@ -18,7 +18,7 @@ import type { Json } from '@/lib/types/database.types'
 import { programShortName } from '@/components/train/program-text'
 import { getProgram, liftNames } from '@/lib/train/catalogue'
 import { isRealDate } from '@/lib/train/dates'
-import { programStateSchema, type Prescription } from '@/lib/train/format'
+import { guidanceOf, programStateSchema, type Prescription } from '@/lib/train/format'
 import { roundToLoadable } from '@/lib/train/loading'
 import { nextSessionKey, optionalNow, prescribe } from '@/lib/train/runner'
 import { applyTimeOff, dropOffers, restartOffer } from '@/lib/train/time-off'
@@ -270,6 +270,7 @@ export async function getTrainSession(workoutId: string): Promise<ActionResult<T
         const session = await loadSession(ctx, workoutId)
         if (!session) return dbFail('session not found')
         const { row, rx, workout, enrolment } = session
+        const def = getProgram(enrolment.program_key, enrolment.program_version)
         const [correctable, cardio, feelings] = await Promise.all([
             isCorrectable(ctx, session),
             loadRowInput(ctx, session),
@@ -280,8 +281,8 @@ export async function getTrainSession(workoutId: string): Promise<ActionResult<T
             data: {
                 workout: { ...workout, exercise_sets: inPlanOrder(rx, workout.exercise_sets) },
                 rx,
-                programName:
-                    getProgram(enrolment.program_key, enrolment.program_version)?.name ?? enrolment.program_key,
+                programName: def?.name ?? enrolment.program_key,
+                guidance: def ? guidanceOf(def) : null,
                 enrolmentId: enrolment.id,
                 finished: row.finished_at !== null,
                 correctable,

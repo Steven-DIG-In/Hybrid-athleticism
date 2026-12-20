@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { revalidatePath } from 'next/cache'
 import { createFakeSupabase, type FakeRpcApi, type FakeSupabase } from '@/lib/__tests__/helpers/fake-supabase'
 import { getProgram } from '@/lib/train/catalogue'
-import type { ProgramDefinition, ProgramState } from '@/lib/train/format'
+import { guidanceOf, type ProgramDefinition, type ProgramState } from '@/lib/train/format'
 import { advance, prescribe, start } from '@/lib/train/runner'
 import { applyTimeOff } from '@/lib/train/time-off'
 import { sameJson } from '../train-sessions.helpers'
@@ -837,6 +837,15 @@ describe('getTrainSession', () => {
         expect(data.workout.exercise_sets.map(s => `${s.exercise_name} ${s.set_number}`)).toEqual(
             ['Back Squat', 'Bench Press', 'Barbell Row'].flatMap(n => [1, 2, 3, 4, 5].map(i => `${n} ${i}`)),
         )
+        expect(data.guidance).toEqual(guidanceOf(getProgram('madcow-5x5', 1)!))
+        expect(data.guidance!.beforeAndAfter[0]).toEqual({ text: 'The first three sets of each lift are like warm-ups.', from: 'source' })
+    })
+
+    it('gives a session the guidance of its own program version', async () => {
+        setup()
+        const id = await beginRow()
+        const data = ok(await getTrainSession(id))
+        expect(data.guidance).toEqual(guidanceOf(getProgram('pete-plan', find('program_enrolments', 'e2').program_version)!))
     })
 
     it('a finished session shows its reasons and can be corrected', async () => {

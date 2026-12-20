@@ -8,6 +8,7 @@ import { callAction } from "@/components/workout/blank-session.state"
 import { NO_FEELING, SESSION_PART } from "@/lib/actions/train-feelings.helpers"
 import { getTrainSession } from "@/lib/actions/train-sessions.actions"
 import { isLifting, type TrainSessionView } from "@/lib/actions/train-sessions.helpers"
+import { BeforeAndAfter } from "./ProgramGuidance"
 import { DiscardSession } from "./DiscardSession"
 import { FinishedSession } from "./FinishedSession"
 import { LiftingLogger } from "./LiftingLogger"
@@ -53,6 +54,7 @@ function OpenSession({ view, read, onEnded, feel }: {
     }
     return (
         <>
+            {view.guidance && <BeforeAndAfter guidance={view.guidance} />}
             <DiscardSession workoutId={view.workout.id} recheck={recheck} />
             {isLifting(view.rx)
                 ? <LiftingLogger view={view} finishing={finishing} recheck={recheck} feel={feel} />

@@ -6,6 +6,7 @@
 
 import type {
     Domain,
+    Guidance,
     PrescribedItem,
     Prescription,
     ProgramDefinition,
@@ -105,6 +106,8 @@ export type TrainSessionView = {
     workout: WorkoutWithSets
     rx: Prescription
     programName: string
+    /** The warm-up and cool-down reminder of the enrolment's own program version. Null when that version is unknown. */
+    guidance: Guidance | null
     enrolmentId: string
     finished: boolean
     correctable: boolean
