@@ -15,7 +15,8 @@ export const DAYS_HASH = '#days'
 
 type Home = Pick<TrainHome, 'programs' | 'plan' | 'finished' | 'daysKnown'>
 
-type StripItem = { domain: Domain; text: string; done: boolean }
+/** `notFinished`: logged with "Finished? No", and nothing completed of this kind that day. */
+type StripItem = { domain: Domain; text: string; done: boolean; notFinished?: true }
 export type StripDay = { label: string; isToday: boolean; items: StripItem[] }
 
 /**
@@ -28,9 +29,12 @@ export function weekStrip(home: Home, today: string): StripDay[] {
         const date = addDays(monday, i)
         const items = DOMAINS.flatMap(domain => {
             const isHere = (s: { date: string; domain: Domain }) => s.date === date && s.domain === domain
-            // A session logged as not finished is not done: it stays next, and the plan still shows it.
-            const done = home.finished.some(s => isHere(s) && s.completed)
-            return done || home.plan.some(isHere) ? [{ domain, text: DOMAIN_SHORT[domain], done }] : []
+            const here = home.finished.filter(isHere)
+            const done = here.some(s => s.completed)
+            // Logged as not finished is not done: it shows as not finished, and the plan still shows what is next.
+            const notFinished = !done && here.length > 0
+            if (!done && !notFinished && !home.plan.some(isHere)) return []
+            return [{ domain, text: DOMAIN_SHORT[domain], done, ...(notFinished ? { notFinished: true as const } : {}) }]
         })
         return { label: shortDay(i + 1), isToday: date === today, items }
     })
@@ -39,7 +43,7 @@ export function weekStrip(home: Home, today: string): StripDay[] {
 /** "Wednesday, today: lifting planned". */
 export function spokenDay({ label, isToday, items }: StripDay): string {
     const name = WEEKDAYS.find(d => d.startsWith(label))
-    const what = items.map(item => `${DOMAIN_ACTIVITY[item.domain]} ${item.done ? 'done' : 'planned'}`)
+    const what = items.map(item => `${DOMAIN_ACTIVITY[item.domain]} ${item.done ? 'done' : item.notFinished ? 'not finished' : 'planned'}`)
     return `${name}${isToday ? ', today' : ''}: ${what.join(', ') || 'nothing planned'}`
 }
 

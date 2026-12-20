@@ -46,7 +46,7 @@ function home({ today, programs = [lift, row], days = { strength: [1, 3, 5], row
 
 describe('weekStrip', () => {
     const strip = (s: Setup) => weekStrip(home(s), s.today)
-    const texts = (s: Setup) => strip(s).map(d => d.items.map(i => i.text + (i.done ? ' done' : '')).join(', '))
+    const texts = (s: Setup) => strip(s).map(d => d.items.map(i => i.text + (i.done ? ' done' : i.notFinished ? ' not finished' : '')).join(', '))
 
     it('what was done, what is planned, and today', () => {
         expect(strip({ today: WED, done: [[MON, 'strength'], [TUE, 'rower']] })).toEqual([
@@ -72,13 +72,15 @@ describe('weekStrip', () => {
     it('something done on a day it was not planned for shows with its tick', () => {
         expect(texts({ today: SUN, done: [[SUN, 'rower']] })[6]).toBe('Row done')
     })
-    it('a session logged as not finished has no tick; the planned one stays planned', () => {
+    it('a session logged as not finished shows its day, with no tick and not as done', () => {
         const s = { today: WED, programs: [lift], days: { strength: [3, 5] }, undone: [[WED, 'strength']] } as Setup
-        expect(texts(s)).toEqual(['', '', '', '', 'Lift', '', ''])
-        expect(texts({ ...s, days: { strength: [1, 3, 5] }, undone: [[MON, 'strength']] })[0]).toBe('')
+        expect(texts(s)).toEqual(['', '', 'Lift not finished', '', 'Lift', '', ''])
+        expect(strip(s)[2].items).toEqual([{ domain: 'strength', text: 'Lift', done: false, notFinished: true }])
+        expect(texts({ ...s, days: { strength: [1, 3, 5] }, undone: [[MON, 'strength']] })[0]).toBe('Lift not finished')
     })
     it('a not finished session does not hide a finished one on the same day', () => {
-        expect(texts({ today: WED, undone: [[MON, 'strength']], done: [[MON, 'strength']] })[0]).toBe('Lift done')
+        const both = strip({ today: WED, undone: [[MON, 'strength']], done: [[MON, 'strength']] })[0].items
+        expect(both).toEqual([{ domain: 'strength', text: 'Lift', done: true }])
     })
     it('two sessions of one kind on one day are one tick', () => {
         expect(texts({ today: WED, done: [[MON, 'strength'], [MON, 'strength']] })[0]).toBe('Lift done')
@@ -112,7 +114,7 @@ describe('spokenDay, not finished', () => {
     it('never says done for a session logged as not finished', () => {
         const setup: Setup = { today: THU, programs: [lift, run], days: { strength: [1, 3, 5], run: [4] }, undone: [[THU, 'run']], done: [[THU, 'strength']] }
         const day = weekStrip(home(setup), THU)[3]
-        expect(spokenDay(day)).toBe('Thursday, today: lifting done')
+        expect(spokenDay(day)).toBe('Thursday, today: lifting done, running not finished')
         expect(spokenDay({ ...day, items: [{ domain: 'run', text: 'Run', done: false }] })).toBe('Thursday, today: running planned')
     })
 })
