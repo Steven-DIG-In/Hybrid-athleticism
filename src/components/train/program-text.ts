@@ -1,11 +1,15 @@
 import {
     type Domain,
+    type Guidance,
     type Level,
     type Licence,
     type Piece,
     type PrescribedItem,
     type ProgramDefinition,
     type RampSet,
+    type Span,
+    type Tip,
+    type TipSource,
   type RunWalkBlock,
     type SessionDef,
     type Slot,
@@ -56,6 +60,56 @@ export function daysLabel(p: { coreDaysPerWeek: number; maxDaysPerWeek: number }
 }
 
 export const minutesLabel = (minutes: number) => `About ${minutes} minutes`
+
+/** "5 to 10", "5", "up to 15": a range of numbers as it is said aloud. */
+export function spanText([lo, hi]: Span): string {
+    if (lo === hi) return num(lo)
+    return lo === 0 ? `up to ${num(hi)}` : `${num(lo)} to ${num(hi)}`
+}
+
+const unit = (s: Span, word: string) => `${spanText(s)} ${word}${s[1] === 1 ? '' : 's'}`
+export const minutesText = (s: Span): string => unit(s, 'minute')
+
+/** True when any of the times shown is ours rather than the source's. */
+export const timeIsEstimate = (def: Pick<ProgramDefinition, 'estimated'>): boolean =>
+    def.estimated.some((f) => f === 'warmUp' || f === 'work' || f === 'coolDown')
+
+export type CommitmentLine = { text: string; estimate: boolean }
+
+/** What a program asks of him, in four lines: days, session, week, length. */
+export function commitment(def: ProgramDefinition): CommitmentLine[] {
+    const time = timeIsEstimate(def)
+    return [
+        { text: daysLabel(def), estimate: def.estimated.includes('days') },
+        { text: `${spanText(def.time.session)} minutes a session, with warm-up and cool-down`, estimate: time },
+        { text: `About ${unit(def.time.weekHours, 'hour')} a week`, estimate: time },
+        {
+            text: def.weeks !== undefined ? `Runs for ${def.weeks} weeks` : 'No set end',
+            estimate: def.estimated.includes('length'),
+        },
+    ]
+}
+
+export function warmUpLine(def: Guidance): CommitmentLine {
+    const { warmUp, coolDown } = def.time
+    return {
+        text: `Warm up for ${minutesText(warmUp)}, and cool down for ${minutesText(coolDown)}.`,
+        estimate: def.estimated.some((f) => f === 'warmUp' || f === 'coolDown'),
+    }
+}
+
+export const ESTIMATE_NOTE = '(our estimate)'
+
+export const TIP_FROM: Record<TipSource, string> = { source: 'From the source', ours: 'Our advice', app: 'In the app' }
+
+export const FOLLOW_AS_WRITTEN = 'These programs work best followed as written.'
+
+export const WAITS_TIP: Tip = {
+    text: 'No time today? The session waits for your next training day. Nothing is marked missed.',
+    from: 'app',
+}
+
+export const shortOnTimeTips = (def: ProgramDefinition): Tip[] => [...def.shortOnTime, WAITS_TIP]
 
 /** A dropped connection arrives as "No connection"; a screen shows a sentence. */
 export function loadErrorSentence(error: string): string {

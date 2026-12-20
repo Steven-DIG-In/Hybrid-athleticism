@@ -28,6 +28,14 @@ import {
     safeReturnTo,
     summarisePrescribed,
     verdictLabel,
+    ESTIMATE_NOTE,
+    FOLLOW_AS_WRITTEN,
+    TIP_FROM,
+    commitment,
+    minutesText,
+    shortOnTimeTips,
+    spanText,
+    warmUpLine,
 } from '../program-text'
 
 const madcow = () => getProgram('madcow-5x5')!
@@ -469,5 +477,67 @@ describe('runs read as runs (Higdon)', () => {
         expect(outline.items[0].lines[0]).toBe('4.8 km')
         expect(describeSession(higdon(), session as never).blocks[0].lines[0]).toBe('4.8 km')
         expect(rxFor(session.key as never).items[0]).toMatchObject({ kind: 'pieces' })
+    })
+})
+
+const line = (text: string, estimate = false) => ({ text, estimate })
+
+describe('commitment', () => {
+    it('writes spans and minutes', () => {
+        expect(spanText([5, 10])).toBe('5 to 10')
+        expect(spanText([5, 5])).toBe('5')
+        expect(spanText([0, 15])).toBe('up to 15')
+        expect(spanText([2.5, 4])).toBe('2.5 to 4')
+        expect(minutesText([1, 1])).toBe('1 minute')
+        expect(minutesText([0, 15])).toBe('up to 15 minutes')
+    })
+    it('writes the commitment of every program, marking our estimates', () => {
+        const withWarmUp = (s: string) => `${s} minutes a session, with warm-up and cool-down`
+        expect(commitment(getProgram('madcow-5x5')!)).toEqual([
+            line('3 days a week'), line(withWarmUp('55 to 80'), true), line('About 2.5 to 4 hours a week', true), line('No set end'),
+        ])
+        expect(commitment(getProgram('pete-plan')!)).toEqual([
+            line('6 days a week'), line(withWarmUp('30 to 80'), true), line('About 4 to 7 hours a week', true), line('No set end'),
+        ])
+        expect(commitment(getProgram('pete-plan', 1)!)).toEqual([
+            line('2 to 6 days a week', true), line(withWarmUp('30 to 80'), true), line('About 1.5 to 7.5 hours a week', true), line('No set end'),
+        ])
+        expect(commitment(getProgram('concept2-2k-12-week')!)).toEqual([
+            line('3 to 4 days a week'), line(withWarmUp('17 to 65'), true), line('About 1 to 3.5 hours a week', true), line('Runs for 12 weeks'),
+        ])
+        expect(commitment(getProgram('nhs-couch-to-5k')!)).toEqual([
+            line('3 days a week'), line(withWarmUp('25 to 40')), line('About 1 to 2 hours a week'), line('Runs for 9 weeks'),
+        ])
+        expect(commitment(getProgram('higdon-intermediate-5k')!)).toEqual([
+            line('5 days a week'), line(withWarmUp('25 to 85'), true), line('About 2 to 5 hours a week', true), line('Runs for 8 weeks'),
+        ])
+    })
+    it('marks a length the source does not give, and says hour for one', () => {
+        const madcow = getProgram('madcow-5x5')!
+        const def = { ...madcow, weeks: 6, estimated: ['length' as const], time: { ...madcow.time, weekHours: [0.5, 1] as [number, number] } }
+        expect(commitment(def)[2]).toEqual(line('About 0.5 to 1 hour a week'))
+        expect(commitment(def)[3]).toEqual(line('Runs for 6 weeks', true))
+    })
+})
+
+describe('warm-up and short on time', () => {
+    it('writes the warm-up line of every program', () => {
+        expect(warmUpLine(getProgram('madcow-5x5')!)).toEqual(line('Warm up for 5 to 10 minutes, and cool down for 5 to 10 minutes.', true))
+        expect(warmUpLine(getProgram('pete-plan')!)).toEqual(line('Warm up for up to 15 minutes, and cool down for 5 minutes.', true))
+        expect(warmUpLine(getProgram('concept2-2k-12-week')!)).toEqual(line('Warm up for 5 to 10 minutes, and cool down for 5 minutes.', true))
+        expect(warmUpLine(getProgram('nhs-couch-to-5k')!)).toEqual(line('Warm up for 5 minutes, and cool down for 5 minutes.'))
+        expect(warmUpLine(getProgram('higdon-intermediate-5k')!)).toEqual(line('Warm up for up to 25 minutes, and cool down for 5 to 10 minutes.', true))
+    })
+    it('labels whose advice each tip is', () => {
+        expect(TIP_FROM).toEqual({ source: 'From the source', ours: 'Our advice', app: 'In the app' })
+        expect(ESTIMATE_NOTE).toBe('(our estimate)')
+        expect(FOLLOW_AS_WRITTEN).toBe('These programs work best followed as written.')
+    })
+    it('ends every short-on-time list with the app tip that a session waits', () => {
+        for (const def of CATALOGUE) {
+            const tips = shortOnTimeTips(def)
+            expect(tips.slice(0, -1)).toEqual(def.shortOnTime)
+            expect(tips.at(-1)).toEqual({ text: 'No time today? The session waits for your next training day. Nothing is marked missed.', from: 'app' })
+        }
     })
 })
