@@ -108,6 +108,7 @@ calisthenics (working notes in `.superpowers/sdd/2026-12-19-catalogue-expansion/
       straight to it (plan `docs/superpowers/plans/2026-12-19-pete-plan-v2.md`).
    b. Program facts, commitment on each card, warm-up and short-on-time guidance, plain names. No filters
       (Tasks 1 and the card and page parts of 4 in `docs/superpowers/plans/2026-12-19-catalogue-filters.md`).
+      Shipped 2026-12-20 without plain names, which wait with the filters (Steven, 2026-12-20).
 2. Garmin next to sessions: match each Garmin activity to its Train session by time and show time, heart rate,
    calories and training load with it. Logged sets stay the truth. See `docs/superpowers/future-releases.md`.
 3. Expand the catalogue across the domains Steven named: strength (barbell), rower, kettlebell and bodyweight,

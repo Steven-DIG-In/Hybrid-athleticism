@@ -1,5 +1,7 @@
 # Catalogue filters, commitment and names (step 1) Implementation Plan
 
+> **Superseded in part (2026-12-20):** 1b (Task 1 and the card and page parts of Task 4) is superseded by `2026-12-20-program-facts-and-guidance.md`. The filter work waits for step 5 and must be re-planned against the real catalogue.
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** Three filters at the top of the Train catalogue in priority order, Goal → Kind → Experience, each offering only what the catalogue has; non-matching programs in a folded "Not a match (n)" list with reasons; each card showing the program's commitment (days, minutes a session with warm-up and cool-down, hours a week, length); each program page showing warm-up and cool-down, "Short on time" and a quiet source credit; plain program names.
