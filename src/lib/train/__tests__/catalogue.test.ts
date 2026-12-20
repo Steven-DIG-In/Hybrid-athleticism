@@ -398,6 +398,10 @@ describe('facts and guidance', () => {
     expect(m.rx.items[0]).toMatchObject({ kind: 'lift', lift: 'squat' })
     const after = advance(m.def, m.state, m.rx, { kind: 'lifting', tops: { squat: null } }, '2026-12-21')
     expect(after.state.cursor).toBe(1)
+    // The lifts Rough day left out keep their weights, state and all.
+    for (const lift of Object.keys(m.state.lifts).filter((l) => l !== 'squat')) {
+      expect(after.state.lifts[lift]).toEqual(m.state.lifts[lift])
+    }
 
     for (const key of ['pete-plan', 'concept2-2k-12-week']) {
       expect(rough(key, key === 'pete-plan' ? 2 : undefined).rx.items).toEqual([

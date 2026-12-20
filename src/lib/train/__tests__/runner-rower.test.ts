@@ -429,6 +429,16 @@ describe('rower runner: Pete Plan version 2', () => {
     expect(Object.keys(st.paces).sort()).toEqual([...INTERVAL_KEYS].sort())
     expect(st.paces).toEqual(avgs)
   })
+  it('a steady row ended short still counts as done, and moves the queue on', () => {
+    const def = pete2()
+    const st: ProgramState = { ...start(def, { bests: {}, rowed: ROWED }), cursor: 1 }
+    const p = prescribe(def, st, { variant: 'full', loading: LOADING })
+    expect(p.sessionKey).toBe('w1-steady-a')
+    const out = advance(def, st, p, { kind: 'untimed' }, '2026-12-17')
+    expect(out.state.cursor).toBe(2)
+    expect(out.state.paces).toEqual(st.paces)
+    expect(out.reasons).toEqual(['Done. That moves you on to the next session.'])
+  })
   it('prescribes steady with the no-faster-than limit from the endurance pace', () => {
     const def = pete2()
     const st: ProgramState = { ...start(def, { bests: {}, rowed: ROWED }), cursor: 1, paces: { 'w1-endurance': 124, 'w2-endurance': 126, 'w3-endurance': 127 } }
