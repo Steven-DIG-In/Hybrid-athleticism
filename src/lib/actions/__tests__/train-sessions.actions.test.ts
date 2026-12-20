@@ -855,6 +855,7 @@ describe('getTrainSession', () => {
         expect(data).toMatchObject({ finished: true, correctable: true })
         expect(data.reasons).toEqual(session(id).reasons)
         expect(data.reasons.length).toBeGreaterThan(0)
+        expect(data.guidance).toBeNull()
     })
 
     it('compares the state ignoring key order, as the database does', async () => {

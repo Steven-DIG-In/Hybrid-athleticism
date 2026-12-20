@@ -282,7 +282,7 @@ export async function getTrainSession(workoutId: string): Promise<ActionResult<T
                 workout: { ...workout, exercise_sets: inPlanOrder(rx, workout.exercise_sets) },
                 rx,
                 programName: def?.name ?? enrolment.program_key,
-                guidance: def ? guidanceOf(def) : null,
+                guidance: def && row.finished_at === null ? guidanceOf(def) : null,
                 enrolmentId: enrolment.id,
                 finished: row.finished_at !== null,
                 correctable,
