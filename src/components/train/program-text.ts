@@ -11,9 +11,12 @@ import {
     type Slot,
 } from '@/lib/train/format'
 import type { Recommendation } from '@/lib/train/coaches'
-import { clock, metres, num } from '@/lib/train/numbers'
+import { clock, metres, num, runDistance } from '@/lib/train/numbers'
 import { formatPace } from '@/lib/train/runner-rower'
 import { NO_CONNECTION } from '@/components/workout/blank-session.state'
+
+/** Moved to numbers.ts; kept here for the screens that already import it from this file. */
+export { runDistance }
 
 /**
  * The words on the Train screens, written from a program's own definition so that any future
@@ -71,6 +74,14 @@ export function safeReturnTo(raw: string | string[] | undefined): string {
     return raw.startsWith('/train/') && !raw.startsWith('//') ? raw : '/train'
 }
 
+/** The lines, then the program's note when it has one. */
+const withNote = (lines: string[], note: string): string[] => (note ? [...lines, note] : lines)
+const piecesTitle = (pieces: Piece[], sport: 'row' | 'run') => (pieces.length > 1 ? 'Intervals' : sport === 'run' ? 'Run' : 'Steady')
+const testTitle = (label: 'test' | 'race') => (label === 'race' ? 'Race' : 'Test')
+const testLines = (sport: 'row' | 'run', slot: { meters: number; note: string }) =>
+    withNote([(sport === 'run' ? runDistance : metres)(slot.meters)], slot.note)
+const EASY_TITLE: Record<'run' | 'walk', string> = { run: 'Easy run', walk: 'Easy walk' }
+
 const km = (m: number) => num(m / 1000)
 
 /** 210 -> "3:30". */
@@ -85,23 +96,7 @@ type Rep = { meters: number; restSec: number }
  * One line per run of equal pieces: "8 × 500 m, 3:30 rest". The rest after the last piece never
  * happens, so it is ignored when matching and never printed. Unequal pieces (a pyramid) stay in order.
  */
-export function describeIntervals(reps: Rep[]): string[] {
-    const groups: { meters: number; restSec: number; count: number }[] = []
-    reps.forEach((rep, i) => {
-        const isLast = i === reps.length - 1
-        const prev = groups[groups.length - 1]
-        const sameAsPrev = prev && prev.meters === rep.meters && (isLast || prev.restSec === rep.restSec)
-        if (sameAsPrev) prev.count += 1
-        else groups.push({ meters: rep.meters, restSec: isLast ? 0 : rep.restSec, count: 1 })
-    })
-    return groups.map((g) => {
-        const piece = g.count > 1 ? `${g.count} \u00d7 ${metres(g.meters)}` : metres(g.meters)
-        return g.restSec > 0 ? `${piece}, ${formatRest(g.restSec)} rest` : piece
-    })
-}
-
-/** A run's distance: 4800 -> "4.8 km", 5000 -> "5 km"; under a kilometre, "400 m". */
-export const runDistance = (m: number) => (m >= 1000 ? `${num(Math.round(m / 100) / 10)} km` : metres(m))
+export const describeIntervals = (reps: Rep[]): string[] => describePieces(reps)
 
 /**
  * One line per run of equal pieces: "4 × 4:00, 2:00 rest", "5,000 m", "30:00". As with intervals,
@@ -200,7 +195,7 @@ function distanceLines(d: DistanceLike): string[] {
 }
 
 export function describeDistance(slot: DistanceLike & { note: string }): string[] {
-    return [...distanceLines(slot), ...(slot.note ? [slot.note] : [])]
+    return withNote(distanceLines(slot), slot.note)
 }
 
 const pct = (fraction: number) => `${num(fraction * 100)}%`
@@ -240,14 +235,13 @@ function describeRamp(def: ProgramDefinition, slot: Extract<Slot, { kind: 'ramp'
 
 export function describeSession(def: ProgramDefinition, session: SessionDef): SessionText {
     const sport = def.domain === 'run' ? 'run' : 'row'
-    const distance = sport === 'run' ? runDistance : metres
     const blocks = session.slots.map((slot): TextBlock => {
         if (slot.kind === 'ramp') return describeRamp(def, slot)
         if (slot.kind === 'intervals') return { title: null, lines: describeIntervals(slot.reps) }
         if (slot.kind === 'distance') return { title: null, lines: describeDistance(slot) }
-        if (slot.kind === 'pieces') return { title: null, lines: [...describePieces(slot.pieces, sport), ...(slot.note ? [slot.note] : [])] }
+        if (slot.kind === 'pieces') return { title: null, lines: withNote(describePieces(slot.pieces, sport), slot.note) }
         if (slot.kind === 'run-walk') return { title: null, lines: describeRunWalk(slot.blocks) }
-        return { title: null, lines: [distance(slot.meters), ...(slot.note ? [slot.note] : [])] }
+        return { title: null, lines: testLines(sport, slot) }
     })
     return { key: session.key, name: session.name, hard: session.hard, blocks }
 }
@@ -279,25 +273,27 @@ export function describePrescribed(item: PrescribedItem): PrescribedText {
                 why: item.why,
             }
         case 'easy':
-            return { title: item.sport === 'walk' ? 'Easy walk' : item.sport === 'run' ? 'Easy run' : 'Easy row', lines: [`${item.minutes} minutes, easy`], why: item.why }
+            return { title: item.sport ? EASY_TITLE[item.sport] : 'Easy row', lines: [`${item.minutes} minutes, easy`], why: item.why }
         case 'run-walk':
             return { title: 'Run and walk', lines: describeRunWalk(item.blocks), why: item.why }
         case 'pieces':
             return {
-                title: item.pieces.length > 1 ? 'Intervals' : item.sport === 'run' ? 'Run' : 'Steady',
-                lines: [
-                    ...describePieces(item.pieces, item.sport === 'run' ? 'run' : 'row'),
-                    ...(item.racePace != null ? [`Your 5K race pace: ${clock(item.racePace)} per km. Run these faster.`] : []),
-                    ...(item.targetPace !== null ? [`Target: ${formatPace(item.targetPace)} per 500 m`] : []),
-                    ...(item.note ? [item.note] : []),
-                ],
+                title: piecesTitle(item.pieces, item.sport),
+                lines: withNote(
+                    [
+                        ...describePieces(item.pieces, item.sport),
+                        ...(item.racePace != null ? [`Your 5K race pace: ${clock(item.racePace)} per km. Run these faster.`] : []),
+                        ...(item.targetPace !== null ? [`Target: ${formatPace(item.targetPace)} per 500 m`] : []),
+                    ],
+                    item.note
+                ),
                 // A run's reason is its note, which is already a line: say it once.
                 why: item.why === item.note ? '' : item.why,
             }
         case 'test':
             return {
-                title: item.label === 'race' ? 'Race' : 'Test',
-                lines: [(item.sport === 'run' ? runDistance : metres)(item.meters), ...(item.note ? [item.note] : [])],
+                title: testTitle(item.label),
+                lines: testLines(item.sport, item),
                 why: item.why,
             }
     }
@@ -325,21 +321,16 @@ function setsInOrder(sets: { reps: number }[]): string {
 
 /** What is in a session further on, whose weights or pace are not known yet. */
 export function outlineSession(def: ProgramDefinition, session: SessionDef): SessionOutline {
+    const sport = def.domain === 'run' ? 'run' : 'row'
     const items = session.slots.map((slot) => {
         if (slot.kind === 'ramp') return { title: def.lifts[slot.lift].name, lines: [setsInOrder(slot.sets)] }
         if (slot.kind === 'intervals') return { title: 'Intervals', lines: describeIntervals(slot.reps) }
         if (slot.kind === 'distance') return { title: 'Distance', lines: describeDistance(slot) }
         if (slot.kind === 'pieces') {
-            return {
-                title: slot.pieces.length > 1 ? 'Intervals' : def.domain === 'run' ? 'Run' : 'Steady',
-                lines: [...describePieces(slot.pieces, def.domain === 'run' ? 'run' : 'row'), ...(slot.note ? [slot.note] : [])],
-            }
+            return { title: piecesTitle(slot.pieces, sport), lines: withNote(describePieces(slot.pieces, sport), slot.note) }
         }
         if (slot.kind === 'run-walk') return { title: 'Run and walk', lines: describeRunWalk(slot.blocks) }
-        return {
-            title: slot.label === 'race' ? 'Race' : 'Test',
-            lines: [(def.domain === 'run' ? runDistance : metres)(slot.meters), ...(slot.note ? [slot.note] : [])],
-        }
+        return { title: testTitle(slot.label), lines: testLines(sport, slot) }
     })
     const has = (kind: Slot['kind']) => session.slots.some((slot) => slot.kind === kind)
     const note = has('ramp')

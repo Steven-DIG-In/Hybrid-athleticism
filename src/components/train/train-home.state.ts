@@ -2,11 +2,11 @@ import type { EnrolmentPage, TrainHome, TrainHomeProgram } from '@/lib/actions/t
 import { daysBetween } from '@/lib/train/dates'
 import type { Domain, Prescription, ProgramDefinition, ProgramState } from '@/lib/train/format'
 import { roundToLoadable } from '@/lib/train/loading'
-import { clock, metres, num } from '@/lib/train/numbers'
-import { currentWeek, nextSessionKey, usesCardioSlots } from '@/lib/train/runner'
+import { clock, metres, num, runDistance } from '@/lib/train/numbers'
+import { canRepeatWeek, currentWeek, nextSessionKey, usesCardioSlots } from '@/lib/train/runner'
 import { formatPace } from '@/lib/train/runner-rower'
 import { applyTimeOff } from '@/lib/train/time-off'
-import { runDistance, shapeLabel } from './program-text'
+import { shapeLabel } from './program-text'
 import { shortDate } from './start-form.state'
 
 /** The words and numbers of the home screen and the program page. */
@@ -142,7 +142,7 @@ export const stopQuestion = (name: string) =>
 /** The week he could go back to, or null: only for a program that allows it, still live, started, not finished. */
 export function repeatWeekOffer(page: Pick<EnrolmentPage, 'def' | 'state' | 'status'>): { week: number } | null {
     const { def, state, status } = page
-    if (!def.repeatWeek || !isLive(status) || state.cursor <= 0 || state.finished) return null
+    if (!isLive(status) || !canRepeatWeek(def, state)) return null
     return { week: currentWeek(def, state) }
 }
 

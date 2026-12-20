@@ -25,25 +25,33 @@ export const usesCardioSlots = (def: ProgramDefinition) => [...def.sessions, ...
 export const needsRows = (def: ProgramDefinition): boolean => def.startRows ?? def.domain === 'rower'
 
 /** Week of the most recently finished core session; week 1 before any. */
-export function currentWeek(def: ProgramDefinition, state: ProgramState): number {
+export function currentWeek(def: ProgramDefinition, state: Pick<ProgramState, 'cursor'>): number {
   if (state.cursor <= 0) return 1
   return def.sessions[Math.min(state.cursor, def.sessions.length) - 1].week ?? 1
 }
 
+/** Whether the program lets a week be repeated and there is a week worked on to repeat. */
+export const canRepeatWeek = (def: ProgramDefinition, state: ProgramState): boolean =>
+  !!def.repeatWeek && state.cursor > 0 && !state.finished
+
 /** Back to the first core session of the week just worked on. Changes nothing else. */
 export function repeatWeek(def: ProgramDefinition, state: ProgramState): ProgramState {
   if (!def.repeatWeek) throw new Error('this program has no week to repeat')
-  if (state.cursor <= 0 || state.finished) throw new Error('nothing to repeat')
+  if (!canRepeatWeek(def, state)) throw new Error('nothing to repeat')
   const week = currentWeek(def, state)
   return { ...state, cursor: def.sessions.findIndex((s) => (s.week ?? 1) === week) }
 }
+
+/** The optional sessions that belong to a week of the program. */
+export const optionalForWeek = (def: ProgramDefinition, week: number): SessionDef[] =>
+  def.optional.filter((s) => s.week === week)
 
 /** The optional sessions open now: all, or this week's when the program has weeks. None once finished. */
 export function optionalNow(def: ProgramDefinition, state: ProgramState): SessionDef[] {
   if (def.weeks === undefined) return def.optional
   if (state.finished) return []
   const week = currentWeek(def, state)
-  return def.optional.filter((s) => s.week === week)
+  return optionalForWeek(def, week)
 }
 
 const isRower = (session: SessionDef) => session.slots[0].kind !== 'ramp'

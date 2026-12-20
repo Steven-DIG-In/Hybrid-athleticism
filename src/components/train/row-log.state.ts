@@ -8,9 +8,8 @@ import {
     type RowInput,
 } from '@/lib/actions/train-sessions.helpers'
 import type { Prescription } from '@/lib/train/format'
-import { clock, metres, num, round2 } from '@/lib/train/numbers'
+import { clock, metres, num, round2, runDistance } from '@/lib/train/numbers'
 import { formatPace } from '@/lib/train/runner-rower'
-import { runDistance } from './program-text'
 import { METRES_ERROR, parseDecimal, parseMeters, parseTime } from './start-form.state'
 
 /** State of the row form, for logging and for correcting. Everything typed is text until `buildRowInput`. */
@@ -104,18 +103,12 @@ const notFinished = (rx: Prescription) => finishedLabel(rx).replace(/^Finished/,
 /** 450 -> "7:30.0"; from an hour on "1:02:30.0". */
 function tenthsText(seconds: number): string {
     const tenths = Math.round(seconds * 10)
-    const whole = Math.floor(tenths / 10)
-    const pad = (n: number) => String(n).padStart(2, '0')
-    const [h, m, s] = [Math.floor(whole / 3600), Math.floor((whole % 3600) / 60), whole % 60]
-    return `${h > 0 ? `${h}:${pad(m)}` : m}:${pad(s)}.${tenths % 10}`
+    return `${clock(Math.floor(tenths / 10))}.${tenths % 10}`
 }
 
 /** 41.28 minutes -> "41:17"; from an hour on "1:02:30". */
 function timeText(minutes: number): string {
-    const total = Math.round(minutes * 60)
-    const pad = (n: number) => String(n).padStart(2, '0')
-    const [h, m, s] = [Math.floor(total / 3600), Math.floor((total % 3600) / 60), total % 60]
-    return h > 0 ? `${h}:${pad(m)}:${pad(s)}` : `${m}:${pad(s)}`
+    return clock(minutes * 60)
 }
 
 /** "m:ss", "h:mm:ss" or plain minutes, to the two decimals the server keeps. */
@@ -130,11 +123,12 @@ function parseMinutes(raw: string): number | null {
 
 /** An empty form, or a saved row as it was typed. */
 export function initialRowFields(rx: Prescription, saved: RowInput | null): RowFields {
+    const kind = rowKind(rx)
     if (!saved) {
         const piece = singlePiece(rx)
-        const set = rowKind(rx) === 'piece' ? piece.seconds : null
+        const set = kind === 'piece' ? piece.seconds : null
         // A run by distance starts at the distance set; he changes it if he ran another.
-        const meters = rowKind(rx) === 'piece' && !piece.rows && !piece.isTest && piece.meters !== null ? num(piece.meters) : ''
+        const meters = kind === 'piece' && !piece.rows && !piece.isTest && piece.meters !== null ? num(piece.meters) : ''
         return { finished: true, pace: '', minutes: null, meters, time: set === null ? '' : clock(set), hr: '', effort: '' }
     }
     const pace = saved.avgPace === null ? '' : formatPace(saved.avgPace)
@@ -145,13 +139,13 @@ export function initialRowFields(rx: Prescription, saved: RowInput | null): RowF
         minutes: null,
         meters: text(saved.meters),
         time:
-            rowKind(rx) === 'distance'
+            kind === 'distance'
                 ? timeText(saved.minutes)
-                : rowKind(rx) === 'piece' ? tenthsText(saved.seconds ?? saved.minutes * 60) : '',
+                : kind === 'piece' ? tenthsText(saved.seconds ?? saved.minutes * 60) : '',
         hr: text(saved.avgHr),
         effort: text(saved.rpe),
     }
-    if (rowKind(rx) === 'piece') return fields
+    if (kind === 'piece') return fields
     // Minutes that match what the app would fill in were not his, so they keep following the pace.
     return shownMinutes(rx, fields) === num(saved.minutes) ? fields : { ...fields, minutes: num(saved.minutes) }
 }
@@ -260,7 +254,7 @@ export function buildRowInput(rx: Prescription, f: RowFields): { input: RowInput
         else number('time', minutes, ROW_CHECKS.minutes)
         const pace = workedOutPace(rx, f)
         if (!errors.meters && !errors.time && pace !== null && parsePace(formatPace(pace)) === 'invalid') {
-            errors.time = 'Check the distance and the time: that pace is not realistic.'
+            errors.time = PACE_WRONG
         }
     } else {
         minutes = number('minutes', parseMinutes(shownMinutes(rx, f)), ROW_CHECKS.minutes)

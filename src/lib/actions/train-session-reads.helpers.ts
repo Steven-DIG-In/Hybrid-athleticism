@@ -126,9 +126,13 @@ export const asReasons = (value: unknown): string[] => (Array.isArray(value) ? v
 export const finishedProgram = (stateAfter: unknown): boolean =>
     typeof stateAfter === 'object' && stateAfter !== null && (stateAfter as { finished?: unknown }).finished === true
 
+/** A finished program, when this is the session that finished it. */
+export const endsProgram = (status: string, stateAfter: unknown): boolean =>
+    status === 'finished' && finishedProgram(stateAfter)
+
 /** An active program, or a finished one when this is the session that finished it. */
 const correctableStatus = (status: string, stateAfter: unknown): boolean =>
-    status === 'active' || (status === 'finished' && finishedProgram(stateAfter))
+    status === 'active' || endsProgram(status, stateAfter)
 
 /** The same conditions train_save_result enforces on a correction. */
 export async function isCorrectable(ctx: Ctx, { row, enrolment }: LoadedSession): Promise<boolean> {

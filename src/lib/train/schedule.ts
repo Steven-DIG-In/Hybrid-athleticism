@@ -1,6 +1,6 @@
 import { addDays, isoWeekday } from './dates'
 import type { ProgramDefinition, ProgramState } from './format'
-import { findSession } from './runner'
+import { currentWeek, findSession, optionalForWeek } from './runner'
 
 /**
  * Which session of a program falls on which date. Worked out each time and never stored, so a
@@ -75,22 +75,14 @@ export function planSessions(args: PlanArgs): PlannedSession[] {
     if (landed?.date !== to || landed.sessionKey !== s.sessionKey || place(again, s.from) !== at) return false
     return next === undefined || again.filter((x) => !x.extra)[at + 1]?.date === next.date
   }
-  return planned.map((s) => {
-    let { earliest, latest } = s
-    for (let d = addDays(s.date, 1); d <= latest; d = addDays(d, 1)) {
-      if (!honoured(s, d)) {
-        latest = addDays(d, -1)
-        break
-      }
+  // The first date from `s.date` stepping by `step` that is not honoured ends the range just before it.
+  const edge = (s: PlannedSession, step: 1 | -1, limit: string) => {
+    for (let d = addDays(s.date, step); step > 0 ? d <= limit : d >= limit; d = addDays(d, step)) {
+      if (!honoured(s, d)) return addDays(d, -step)
     }
-    for (let d = addDays(s.date, -1); d >= earliest; d = addDays(d, -1)) {
-      if (!honoured(s, d)) {
-        earliest = addDays(d, 1)
-        break
-      }
-    }
-    return { ...s, earliest, latest }
-  })
+    return limit
+  }
+  return planned.map((s) => ({ ...s, earliest: edge(s, -1, s.earliest), latest: edge(s, 1, s.latest) }))
 }
 
 function planOnce({ def, state, days, moves, finishedOn, today, until }: PlanArgs): PlannedSession[] {
@@ -123,8 +115,6 @@ function planOnce({ def, state, days, moves, finishedOn, today, until }: PlanArg
   // session, and no extra day without an optional session for its week.
   const length = def.sessions.length
   const ended = def.weeks !== undefined
-  // The week of place p is the week of the session before it, as `currentWeek` in the runner has it.
-  const weekAt = (p: number) => (p <= 0 ? 1 : def.sessions[Math.min(p, length) - 1].week ?? 1)
   let queued = 0
   // The date of the queued session before, or of the last one done: a session that wants rest days
   // takes no slot within them. A slot skipped for this is dropped and the session waits for the next.
@@ -156,8 +146,7 @@ function planOnce({ def, state, days, moves, finishedOn, today, until }: PlanArg
     if (def.extraByWeek) {
       const p = state.cursor + queued
       if (p >= length) continue
-      const week = weekAt(p)
-      key = def.optional.find((o) => o.week === week)?.key
+      key = optionalForWeek(def, currentWeek(def, { cursor: p }))[0]?.key
     }
     if (key === undefined) continue
     assigned.push({ from, date, sessionKey: key, extra: true, isNext: false })

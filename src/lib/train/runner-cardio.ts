@@ -13,6 +13,13 @@ import { clock, metres, num, round1 } from './numbers'
 import { formatPace, paceReason } from './runner-rower'
 
 type Slot = SessionDef['slots'][number]
+
+/** An item of a session set by pieces, a test or a run-walk. Pete Plan's items are not these. */
+export type CardioItem = Extract<PrescribedItem, { kind: 'pieces' | 'test' | 'run-walk' }>
+export const isCardioItem = (item: PrescribedItem): item is CardioItem =>
+  item.kind === 'pieces' || item.kind === 'test' || item.kind === 'run-walk'
+/** The item of a session set by pieces, a test or a run-walk, if it has one. */
+export const cardioItem = (rx: Prescription): CardioItem | undefined => rx.items.find(isCardioItem)
 type Memory = NonNullable<ProgramState['shapes']>[string]
 
 /** The pace memory a workout shares: one key for every single piece, else size and rest of the first piece. */
@@ -99,34 +106,17 @@ function testItem(
 ): PrescribedItem {
   const last = state.lastTest
   const sport = sportOf(def)
-  if (sport === 'run') {
-    const pace = last ? pacePerKm(last) : null
-    return {
-      kind: 'test',
-      sport,
-      meters: slot.meters,
-      label: slot.label,
-      lastPace: pace,
-      note: slot.note,
-      why:
-        last && pace !== null
-          ? `Last time: ${clock(last.seconds)}, ${clock(pace)} per km.`
-          : 'Run at a pace you can hold to the end. Your time is kept to compare next time.',
-    }
-  }
-  const pace = last ? paceOf(last) : null
-  return {
-    kind: 'test',
-    sport,
-    meters: slot.meters,
-    label: slot.label,
-    lastPace: pace,
-    note: slot.note,
-    why:
-      last && pace !== null
-        ? `Last time: ${formatPace(last.seconds)}, ${formatPace(pace)} per 500 m.`
-        : 'Your time sets the pace for the interval sessions that follow.',
-  }
+  const runs = sport === 'run'
+  const pace = last ? (runs ? pacePerKm(last) : paceOf(last)) : null
+  const why =
+    last && pace !== null
+      ? runs
+        ? `Last time: ${clock(last.seconds)}, ${clock(pace)} per km.`
+        : `Last time: ${formatPace(last.seconds)}, ${formatPace(pace)} per 500 m.`
+      : runs
+        ? 'Run at a pace you can hold to the end. Your time is kept to compare next time.'
+        : 'Your time sets the pace for the interval sessions that follow.'
+  return { kind: 'test', sport, meters: slot.meters, label: slot.label, lastPace: pace, note: slot.note, why }
 }
 
 export function prescribeCardio(
@@ -178,8 +168,8 @@ export function advanceCardio(
   }
   if (result.kind !== 'cardio') throw new Error('a cardio session needs a cardio result')
 
-  const item = rx.items.find((i) => i.kind === 'pieces' || i.kind === 'test' || i.kind === 'run-walk')
-  if (!item || (item.kind !== 'pieces' && item.kind !== 'test' && item.kind !== 'run-walk')) {
+  const item = cardioItem(rx)
+  if (!item) {
     throw new Error('a cardio session needs a pieces, test or run-walk item')
   }
   const target = item.kind === 'pieces' ? item.targetPace : null

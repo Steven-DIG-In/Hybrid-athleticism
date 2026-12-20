@@ -24,7 +24,7 @@ import {
     type StartInputs,
 } from '@/lib/train/format'
 import type { Loading } from '@/lib/train/loading'
-import { needsRows, repeatWeek, start } from '@/lib/train/runner'
+import { canRepeatWeek, needsRows, repeatWeek, start } from '@/lib/train/runner'
 import { applyDrop, applyTimeOff, dropOffers, restartInputs } from '@/lib/train/time-off'
 import { closeMesocycle } from './block-retrospective.actions'
 import {
@@ -469,7 +469,7 @@ export async function repeatTrainWeek(id: string): Promise<ActionResult<null>> {
         const def = getProgram(row.program_key, row.program_version)
         if (!def) return fail(PROGRAM_NOT_FOUND)
         const state = programStateSchema.parse(row.state)
-        if (!def.repeatWeek || state.cursor <= 0 || state.finished) return fail('There is no week to repeat yet.')
+        if (!canRepeatWeek(def, state)) return fail('There is no week to repeat yet.')
 
         const saved = await writeEnrolment(ctx, row, { state: repeatWeek(def, state) })
         if (!saved.ok) return saved.message === 'enrolment changed' ? fail(CHANGED) : dbFail(saved.message)

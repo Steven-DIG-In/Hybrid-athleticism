@@ -8,6 +8,8 @@ export const round6 = (n: number) => Math.round(n * 1e6) / 1e6
 export const num = (n: number) => String(Number(n.toFixed(2)))
 /** 10000 -> "10,000 m". */
 export const metres = (m: number) => `${m.toLocaleString('en-US')} m`
+/** A run's distance: 4800 -> "4.8 km", 5000 -> "5 km"; under a kilometre, "400 m". */
+export const runDistance = (m: number) => (m >= 1000 ? `${num(Math.round(m / 100) / 10)} km` : metres(m))
 /** 336 -> "5:36", 3750 -> "1:02:30". Whole seconds. */
 export function clock(sec: number): string {
   const total = Math.round(sec)
