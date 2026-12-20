@@ -1,0 +1,80 @@
+[
+ {
+  "activityId": 1000,
+  "activityName": "Strength",
+  "activityType": {
+   "typeId": 13,
+   "typeKey": "strength_training",
+   "parentTypeId": 29
+  },
+  "startTimeLocal": "2026-12-19 09:28:52",
+  "startTimeGMT": "2026-12-19 09:28:52",
+  "duration": 2700.0,
+  "distance": 0.0,
+  "averageHR": 110.0,
+  "maxHR": 150.0,
+  "calories": 300.0,
+  "activityTrainingLoad": 20.5,
+  "aerobicTrainingEffect": 2.1,
+  "anaerobicTrainingEffect": 0.4,
+  "activeSets": 15,
+  "totalSets": 15,
+  "hrTimeInZone_1": 500.0,
+  "hrTimeInZone_2": 500.0,
+  "hrTimeInZone_3": 500.0,
+  "hrTimeInZone_4": 500.0,
+  "hrTimeInZone_5": 500.0
+ },
+ {
+  "activityId": 1001,
+  "activityName": "Strength",
+  "activityType": {
+   "typeId": 13,
+   "typeKey": "strength_training",
+   "parentTypeId": 29
+  },
+  "startTimeLocal": "2026-12-17 19:38:00",
+  "startTimeGMT": "2026-12-17 19:38:00",
+  "duration": 2820.0,
+  "distance": 0.0,
+  "averageHR": 111.0,
+  "maxHR": 151.0,
+  "calories": 310.0,
+  "activityTrainingLoad": 21.5,
+  "aerobicTrainingEffect": 2.1,
+  "anaerobicTrainingEffect": 0.4,
+  "activeSets": 16,
+  "totalSets": 16,
+  "hrTimeInZone_1": 500.0,
+  "hrTimeInZone_2": 500.0,
+  "hrTimeInZone_3": 500.0,
+  "hrTimeInZone_4": 500.0,
+  "hrTimeInZone_5": 500.0
+ },
+ {
+  "activityId": 1002,
+  "activityName": "Strength",
+  "activityType": {
+   "typeId": 13,
+   "typeKey": "strength_training",
+   "parentTypeId": 29
+  },
+  "startTimeLocal": "2026-12-16 16:50:56",
+  "startTimeGMT": "2026-12-16 16:50:56",
+  "duration": 2940.0,
+  "distance": 0.0,
+  "averageHR": 112.0,
+  "maxHR": 152.0,
+  "calories": 320.0,
+  "activityTrainingLoad": 22.5,
+  "aerobicTrainingEffect": 2.1,
+  "anaerobicTrainingEffect": 0.4,
+  "activeSets": 17,
+  "totalSets": 17,
+  "hrTimeInZone_1": 500.0,
+  "hrTimeInZone_2": 500.0,
+  "hrTimeInZone_3": 500.0,
+  "hrTimeInZone_4": 500.0,
+  "hrTimeInZone_5": 500.0
+ }
+]

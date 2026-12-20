@@ -1,0 +1,47 @@
+{
+ "hrvSummaries": [
+  {
+   "calendarDate": "2026-12-13",
+   "weeklyAvg": 50,
+   "lastNightAvg": 48,
+   "lastNight5MinHigh": 70,
+   "baseline": {
+    "lowUpper": 45,
+    "balancedLow": 52,
+    "balancedUpper": 80,
+    "markerValue": 0.2
+   },
+   "status": "UNBALANCED",
+   "feedbackPhrase": "HRV_UNBALANCED_12"
+  },
+  {
+   "calendarDate": "2026-12-17",
+   "weeklyAvg": 51,
+   "lastNightAvg": 52,
+   "lastNight5MinHigh": 70,
+   "baseline": {
+    "lowUpper": 45,
+    "balancedLow": 52,
+    "balancedUpper": 80,
+    "markerValue": 0.2
+   },
+   "status": "LOW",
+   "feedbackPhrase": "HRV_LOW_5"
+  },
+  {
+   "calendarDate": "2026-12-18",
+   "weeklyAvg": 52,
+   "lastNightAvg": 56,
+   "lastNight5MinHigh": 70,
+   "baseline": {
+    "lowUpper": 45,
+    "balancedLow": 52,
+    "balancedUpper": 80,
+    "markerValue": 0.2
+   },
+   "status": "LOW",
+   "feedbackPhrase": "HRV_LOW_7"
+  }
+ ],
+ "userProfilePk": 12345
+}

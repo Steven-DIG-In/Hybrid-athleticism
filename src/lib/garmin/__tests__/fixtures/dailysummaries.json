@@ -1,0 +1,50 @@
+{
+ "data": [
+  {
+   "calendarDate": "2026-12-18",
+   "heartRate": {
+    "minValue": 60,
+    "maxValue": 150,
+    "restingValue": 52
+   },
+   "bodyBattery": {
+    "minValue": 20,
+    "maxValue": 70,
+    "latestValue": 45
+   },
+   "movement": {
+    "steps": {
+     "goal": 10000,
+     "value": 5000
+    }
+   },
+   "calories": {
+    "burnedActive": 400,
+    "burnedTotal": 2400
+   }
+  },
+  {
+   "calendarDate": "2026-12-19",
+   "heartRate": {
+    "minValue": 61,
+    "maxValue": 151,
+    "restingValue": 53
+   },
+   "bodyBattery": {
+    "minValue": 21,
+    "maxValue": 71,
+    "latestValue": 46
+   },
+   "movement": {
+    "steps": {
+     "goal": 10000,
+     "value": 5100
+    }
+   },
+   "calories": {
+    "burnedActive": 410,
+    "burnedTotal": 2410
+   }
+  }
+ ]
+}

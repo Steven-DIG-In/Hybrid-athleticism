@@ -143,6 +143,13 @@ has never been pulled, the section is not shown.
 - **Matches:** worked out only against finished sessions. An activity with no match is tried again on later runs
   for as long as it is in the 7-day window. Once set, a match is never changed, and there is no manual re-match.
 
+- **Planning details (2026-12-20, with Steven's 09:30 note):** the Mac job also runs every day at 09:30, his safe
+  bet for the Mac being on; launchd runs a missed time as soon as the Mac wakes. Session times for matching come
+  from `program_sessions.created_at` (Start) and `finished_at` (Finish), the Train table, rather than `workouts`. The
+  resting-HR 7-day average is worked out from the stored days, not a column. VO2 max is not pulled yet: the key
+  returned none this week, so its shape is unknown; the page keeps its (empty) VO2 list. `garmin-trends.ts` stops
+  turning a missing night into 0, since the AI's off-programme ranking reads it.
+
 ## Left to the builder
 
 - Exact column names and types, the tile and list layouts within the existing dashboard style, the launchd label,

@@ -1,0 +1,54 @@
+[
+ {
+  "calendarDate": "2026-12-17",
+  "sleepTimeSeconds": 25200,
+  "deepSleepSeconds": 4800,
+  "lightSleepSeconds": 13200,
+  "remSleepSeconds": 5400,
+  "awakeSleepSeconds": 1800,
+  "sleepScores": {
+   "overall": {
+    "value": 70,
+    "qualifierKey": "FAIR"
+   }
+  },
+  "sleepNeed": {
+   "calendarDate": "2026-12-17",
+   "baseline": 480,
+   "actual": 480
+  }
+ },
+ {
+  "calendarDate": "2026-12-18",
+  "sleepTimeSeconds": 25800,
+  "deepSleepSeconds": 4800,
+  "lightSleepSeconds": 13200,
+  "remSleepSeconds": 6000,
+  "awakeSleepSeconds": 1800,
+  "sleepScores": {
+   "overall": {
+    "value": 71,
+    "qualifierKey": "FAIR"
+   }
+  },
+  "sleepNeed": {
+   "calendarDate": "2026-12-18",
+   "baseline": 480,
+   "actual": 490
+  }
+ },
+ {
+  "calendarDate": null,
+  "sleepTimeSeconds": null,
+  "deepSleepSeconds": null,
+  "lightSleepSeconds": null,
+  "remSleepSeconds": null,
+  "awakeSleepSeconds": null,
+  "sleepScores": null,
+  "sleepNeed": {
+   "calendarDate": "2026-12-14",
+   "baseline": 470,
+   "actual": 540
+  }
+ }
+]
