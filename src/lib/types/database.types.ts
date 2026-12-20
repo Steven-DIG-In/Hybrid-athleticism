@@ -1198,79 +1198,85 @@ export type Database = {
       }
       garmin_activities: {
         Row: {
-          activity_name: string | null
-          activity_type: string | null
-          actual_session_id: string | null
+          active_sets: number | null
+          aerobic_effect: number | null
+          anaerobic_effect: number | null
           avg_hr: number | null
-          avg_pace_min_km: number | null
           calories: number | null
-          distance_meters: number | null
-          duration_seconds: number | null
-          elevation_gain_m: number | null
-          elevation_loss_m: number | null
-          garmin_activity_id: string
+          distance_m: number | null
+          duration_s: number
+          garmin_id: number
+          hr_zones_s: number[] | null
           id: string
-          is_processed: boolean | null
           max_hr: number | null
-          raw_data: Json | null
-          start_time: string | null
-          synced_at: string | null
+          name: string | null
+          pulled_at: string
+          raw: Json
+          start_gmt: string
+          start_local: string
+          training_load: number | null
+          type_key: string
           user_id: string
+          workout_id: string | null
         }
         ComputedFields: never
         Insert: {
-          activity_name?: string | null
-          activity_type?: string | null
-          actual_session_id?: string | null
+          active_sets?: number | null
+          aerobic_effect?: number | null
+          anaerobic_effect?: number | null
           avg_hr?: number | null
-          avg_pace_min_km?: number | null
           calories?: number | null
-          distance_meters?: number | null
-          duration_seconds?: number | null
-          elevation_gain_m?: number | null
-          elevation_loss_m?: number | null
-          garmin_activity_id: string
+          distance_m?: number | null
+          duration_s: number
+          garmin_id: number
+          hr_zones_s?: number[] | null
           id?: string
-          is_processed?: boolean | null
           max_hr?: number | null
-          raw_data?: Json | null
-          start_time?: string | null
-          synced_at?: string | null
+          name?: string | null
+          pulled_at: string
+          raw: Json
+          start_gmt: string
+          start_local: string
+          training_load?: number | null
+          type_key: string
           user_id: string
+          workout_id?: string | null
         }
         Update: {
-          activity_name?: string | null
-          activity_type?: string | null
-          actual_session_id?: string | null
+          active_sets?: number | null
+          aerobic_effect?: number | null
+          anaerobic_effect?: number | null
           avg_hr?: number | null
-          avg_pace_min_km?: number | null
           calories?: number | null
-          distance_meters?: number | null
-          duration_seconds?: number | null
-          elevation_gain_m?: number | null
-          elevation_loss_m?: number | null
-          garmin_activity_id?: string
+          distance_m?: number | null
+          duration_s?: number
+          garmin_id?: number
+          hr_zones_s?: number[] | null
           id?: string
-          is_processed?: boolean | null
           max_hr?: number | null
-          raw_data?: Json | null
-          start_time?: string | null
-          synced_at?: string | null
+          name?: string | null
+          pulled_at?: string
+          raw?: Json
+          start_gmt?: string
+          start_local?: string
+          training_load?: number | null
+          type_key?: string
           user_id?: string
+          workout_id?: string | null
         }
         Relationships: [
-          {
-            foreignKeyName: "garmin_activities_actual_session_id_fkey"
-            columns: ["actual_session_id"]
-            isOneToOne: false
-            referencedRelation: "actual_sessions"
-            referencedColumns: ["id"]
-          },
           {
             foreignKeyName: "garmin_activities_user_id_fkey"
             columns: ["user_id"]
             isOneToOne: false
             referencedRelation: "users"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "garmin_activities_workout_id_fkey"
+            columns: ["workout_id"]
+            isOneToOne: true
+            referencedRelation: "workouts"
             referencedColumns: ["id"]
           },
         ]
@@ -1312,6 +1318,12 @@ export type Database = {
       garmin_daily: {
         Row: {
           active_kcal: number | null
+          body_battery_latest: number | null
+          hrv_baseline_high: number | null
+          hrv_baseline_low: number | null
+          hrv_weekly_avg: number | null
+          pulled_at: string | null
+          sleep_need_min: number | null
           body_battery_end: number | null
           body_battery_max: number | null
           body_battery_min: number | null
@@ -1333,6 +1345,12 @@ export type Database = {
         ComputedFields: never
         Insert: {
           active_kcal?: number | null
+          body_battery_latest?: number | null
+          hrv_baseline_high?: number | null
+          hrv_baseline_low?: number | null
+          hrv_weekly_avg?: number | null
+          pulled_at?: string | null
+          sleep_need_min?: number | null
           body_battery_end?: number | null
           body_battery_max?: number | null
           body_battery_min?: number | null
@@ -1353,6 +1371,12 @@ export type Database = {
         }
         Update: {
           active_kcal?: number | null
+          body_battery_latest?: number | null
+          hrv_baseline_high?: number | null
+          hrv_baseline_low?: number | null
+          hrv_weekly_avg?: number | null
+          pulled_at?: string | null
+          sleep_need_min?: number | null
           body_battery_end?: number | null
           body_battery_max?: number | null
           body_battery_min?: number | null
@@ -1372,6 +1396,57 @@ export type Database = {
           user_id?: string
         }
         Relationships: []
+      }
+      garmin_pull_runs: {
+        Row: {
+          activities_written: number
+          days_written: number
+          failed_step: string | null
+          finished_at: string | null
+          http_status: number | null
+          id: string
+          matched: number
+          runner: string
+          started_at: string
+          status: string | null
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          activities_written?: number
+          days_written?: number
+          failed_step?: string | null
+          finished_at?: string | null
+          http_status?: number | null
+          id?: string
+          matched?: number
+          runner: string
+          started_at?: string
+          status?: string | null
+          user_id: string
+        }
+        Update: {
+          activities_written?: number
+          days_written?: number
+          failed_step?: string | null
+          finished_at?: string | null
+          http_status?: number | null
+          id?: string
+          matched?: number
+          runner?: string
+          started_at?: string
+          status?: string | null
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "garmin_pull_runs_user_id_fkey"
+            columns: ["user_id"]
+            isOneToOne: false
+            referencedRelation: "users"
+            referencedColumns: ["id"]
+          },
+        ]
       }
       garmin_tokens: {
         Row: {
