@@ -442,11 +442,63 @@ describe('lifting runner: his plates', () => {
     expect(weights(rxOf(def, st, 'c', PLATES), 'squat')[4]).toBe(82.5)
   })
 
-  it('an old stored prescription with step loading advances as before', () => {
+  it('an old stored prescription (loading as JSON from the database) advances as before', () => {
     const st = stateWith(def, { squat: ls(77.5, 80, { misses: 1 }) })
-    const rx = rxOf(def, st, 'a', { step: 2.5, min: 20 })
-    const out = advance(def, st, rx, { kind: 'lifting', tops: { squat: { reps: 5, weight: 80 } } }, '2026-12-20')
+    const stored = JSON.parse(
+      JSON.stringify({
+        sessionKey: 'a',
+        name: 'Day A',
+        cycle: 1,
+        variant: 'full',
+        hard: false,
+        optional: false,
+        loading: { step: 2.5, min: 20 },
+        items: [
+          {
+            kind: 'lift',
+            lift: 'squat',
+            exerciseName: 'Back Squat',
+            why: 'x',
+            sets: [{ reps: 5, weight: 80, progresses: true }],
+          },
+        ],
+      })
+    ) as ReturnType<typeof prescribe>
+    const out = advance(def, st, stored, { kind: 'lifting', tops: { squat: { reps: 5, weight: 80 } } }, '2026-12-20')
     expect(out.state.lifts.squat).toMatchObject({ current: 80, next: 82.5 })
     expect(out.reasons[0]).toContain('Next time 82.5 kg')
+  })
+
+  // 77.5 is loadable on a 15 kg bar but not on a 20 kg one (it rounds to 80), so a
+  // lift that loses its own key falls back to the default bar and shows the wrong weight.
+  describe('each lift on its own bar', () => {
+    const BARS: Loading = { kind: 'plates', plates: [{ kg: 1.25, perSide: 2 }, { kg: 5, perSide: 1 }, { kg: 10, perSide: 1 }, { kg: 15, perSide: 2 }, { kg: 20, perSide: 1 }], bars: { press: 15 }, defaultBar: 20 }
+    const d = structuredClone(madcow())
+    d.lifts.press.step = 2.5
+    d.lifts.deadlift.step = 2.5
+
+    it('a set weight: press 77.5, deadlift 80 from the same state', () => {
+      const st = stateWith(d, { press: ls(77.5, 77.5), deadlift: ls(77.5, 77.5) })
+      const rx = rxOf(d, st, 'b', BARS)
+      expect(weights(rx, 'press').at(-1)).toBe(77.5)
+      expect(weights(rx, 'deadlift').at(-1)).toBe(80)
+    })
+
+    it('why: the rise is counted on that lift\'s bar', () => {
+      const made = { last: { outcome: 'made' as const, reps: 5 } }
+      const st = stateWith(d, { press: ls(75, 77.5, made), deadlift: ls(75, 77.5, made) })
+      const rx = rxOf(d, st, 'b', BARS)
+      expect(lift(rx, 'press').why).toBe('Up 2.5 kg: you got all 5 last time.')
+      expect(lift(rx, 'deadlift').why).toBe('Up 5 kg: you got all 5 last time.')
+    })
+
+    it('advance: the next-time weight is shown on that lift\'s bar', () => {
+      const st = stateWith(d, { press: ls(75, 75), deadlift: ls(75, 75) })
+      const rx = rxOf(d, st, 'b', BARS)
+      const top = (w: number) => ({ reps: 5, weight: w })
+      const out = advance(d, st, rx, { kind: 'lifting', tops: { press: top(75), deadlift: top(75) } }, '2026-12-20')
+      expect(out.reasons.find((r) => r.startsWith('Overhead Press'))).toContain('Next time 77.5 kg')
+      expect(out.reasons.find((r) => r.startsWith('Deadlift'))).toContain('Next time 80 kg')
+    })
   })
 })

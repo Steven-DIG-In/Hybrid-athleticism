@@ -14,6 +14,11 @@ import type { ActionResult } from '@/lib/types/training.types'
 
 const { current } = vi.hoisted(() => ({ current: { client: null as unknown } }))
 vi.mock('next/cache', () => ({ revalidatePath: vi.fn() }))
+const { loadingOverride } = vi.hoisted(() => ({ loadingOverride: { value: null as unknown } }))
+vi.mock('../train-programs.helpers', async importOriginal => {
+    const actual = await importOriginal<typeof import('../train-programs.helpers')>()
+    return { ...actual, loadingFrom: (s: Parameters<typeof actual.loadingFrom>[0]) => (loadingOverride.value as any) ?? actual.loadingFrom(s) }
+})
 vi.mock('@/lib/supabase/server', () => ({ createClient: vi.fn(async () => current.client) }))
 
 import {
@@ -1306,6 +1311,20 @@ describe('getTrainHome', () => {
         const [p] = ok(await getTrainHome(MON)).programs
         expect(p.restart).toEqual({ days: 24 })
         expect(p.drops).toEqual([{ lift: 'bench', name: 'Bench Press', from: 75, to: 60, misses: 3 }])
+    })
+
+    it('rounds a drop offer on that lift\'s own bar', async () => {
+        loadingOverride.value = { kind: 'plates', plates: [{ kg: 1.25, perSide: 2 }, { kg: 5, perSide: 1 }, { kg: 10, perSide: 1 }, { kg: 15, perSide: 2 }, { kg: 20, perSide: 1 }], bars: { press: 15 }, defaultBar: 20 }
+        try {
+            const state = madcowState()
+            for (const k of ['squat', 'press']) state.lifts[k] = { current: 77.5, next: 77.5, misses: 3, last: { outcome: 'missed', reps: 3 } }
+            setup({ program_enrolments: [enrolment({ state })] })
+            const drops = ok(await getTrainHome(MON)).programs[0].drops
+            expect(drops.find(d => d.lift === 'squat')?.from).toBe(80)
+            expect(drops.find(d => d.lift === 'press')?.from).toBe(77.5)
+        } finally {
+            loadingOverride.value = null
+        }
     })
 
     it.each([20, 21.25])('leaves out a drop from %s kg that the bar cannot show', async next => {

@@ -53,6 +53,14 @@ describe('bestFiveRep', () => {
         expect(light.weight).toBe(20)
     })
 
+    it('uses the bar of the lift it is asked about: press 77.5, squat 75', () => {
+        const bars = { kind: 'plates' as const, plates: [{ kg: 1.25, perSide: 2 }, { kg: 5, perSide: 1 }, { kg: 10, perSide: 1 }, { kg: 15, perSide: 2 }, { kg: 20, perSide: 1 }], bars: { press: 15 }, defaultBar: 20 }
+        const press5 = bestFiveRep([set('Overhead Press (Barbell)', 5, 78.9, '2026-12-01T10:00:00Z')], press, TODAY, bars, 'press')
+        const squat5 = bestFiveRep([set('Back Squat', 5, 78.9, '2026-12-01T10:00:00Z')], squat, TODAY, bars, 'squat')
+        expect(press5.weight).toBe(77.5)
+        expect(squat5.weight).toBe(75)
+    })
+
     it('with step loading gives what the plain step gives', () => {
         const r = bestFiveRep([set('Back Squat', 8, 90, '2026-12-01T10:00:00Z')], squat, TODAY, { step: 5, min: 20 }, 'squat')
         expect(r.weight).toBe(95)
