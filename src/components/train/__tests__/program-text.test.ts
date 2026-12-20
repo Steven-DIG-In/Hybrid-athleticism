@@ -510,6 +510,15 @@ describe('commitment', () => {
             line('5 days a week'), line(withWarmUp('25 to 85'), true), line('About 2 to 5 hours a week', true), line('Runs for 8 weeks'),
         ])
     })
+    it('marks the hours a week as our estimate when the days are, even if the times are the source\'s', () => {
+        const madcow = getProgram('madcow-5x5')!
+        const def = { ...madcow, estimated: ['days' as const] }
+        const lines = commitment(def)
+        expect(lines[0].estimate).toBe(true)
+        expect(lines[1].estimate).toBe(false)
+        expect(lines[2].estimate).toBe(true)
+        expect(lines[3].estimate).toBe(false)
+    })
     it('marks a length the source does not give, and says hour for one', () => {
         const madcow = getProgram('madcow-5x5')!
         const def = { ...madcow, weeks: 6, estimated: ['length' as const], time: { ...madcow.time, weekHours: [0.5, 1] as [number, number] } }

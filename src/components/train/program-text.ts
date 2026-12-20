@@ -1,5 +1,6 @@
 import {
     type Domain,
+    type Fact,
     type Guidance,
     type Level,
     type Licence,
@@ -68,9 +69,13 @@ export function spanText([lo, hi]: Span): string {
 const unit = (s: Span, word: string) => `${spanText(s)} ${word}${s[1] === 1 ? '' : 's'}`
 export const minutesText = (s: Span): string => unit(s, 'minute')
 
+/** True when any of the named facts is ours rather than the source's. */
+const anyEstimated = (def: Pick<ProgramDefinition, 'estimated'>, facts: Fact[]): boolean =>
+    def.estimated.some((f) => facts.includes(f))
+
 /** True when any of the times shown is ours rather than the source's. */
 export const timeIsEstimate = (def: Pick<ProgramDefinition, 'estimated'>): boolean =>
-    def.estimated.some((f) => f === 'warmUp' || f === 'work' || f === 'coolDown')
+    anyEstimated(def, ['warmUp', 'work', 'coolDown'])
 
 export type CommitmentLine = { text: string; estimate: boolean }
 
@@ -80,7 +85,8 @@ export function commitment(def: ProgramDefinition): CommitmentLine[] {
     return [
         { text: daysLabel(def), estimate: def.estimated.includes('days') },
         { text: `${spanText(def.time.session)} minutes a session, with warm-up and cool-down`, estimate: time },
-        { text: `About ${unit(def.time.weekHours, 'hour')} a week`, estimate: time },
+        // Hours a week are days times a session, so they are ours when either is.
+        { text: `About ${unit(def.time.weekHours, 'hour')} a week`, estimate: anyEstimated(def, ['days', 'warmUp', 'work', 'coolDown']) },
         {
             text: def.weeks !== undefined ? `Runs for ${def.weeks} weeks` : 'No set end',
             estimate: def.estimated.includes('length'),
@@ -88,11 +94,11 @@ export function commitment(def: ProgramDefinition): CommitmentLine[] {
     ]
 }
 
-export function warmUpLine(def: Guidance): CommitmentLine {
-    const { warmUp, coolDown } = def.time
+export function warmUpLine(guidance: Guidance): CommitmentLine {
+    const { warmUp, coolDown } = guidance.time
     return {
         text: `Warm up for ${minutesText(warmUp)}, and cool down for ${minutesText(coolDown)}.`,
-        estimate: def.estimated.some((f) => f === 'warmUp' || f === 'coolDown'),
+        estimate: anyEstimated(guidance, ['warmUp', 'coolDown']),
     }
 }
 
