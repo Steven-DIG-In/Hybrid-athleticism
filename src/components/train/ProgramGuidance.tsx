@@ -1,3 +1,4 @@
+import { ChevronDown } from "lucide-react"
 import type { Guidance, ProgramDefinition, Tip } from "@/lib/train/format"
 import { guidanceOf } from "@/lib/train/format"
 import { ESTIMATE_NOTE, FOLLOW_AS_WRITTEN, shortOnTimeTips, TIP_FROM, warmUpLine } from "./program-text"
@@ -53,9 +54,10 @@ export function ProgramGuidance({ def, folded = false }: { def: ProgramDefinitio
     )
     if (!folded) return body
     return (
-        <details className="border border-[#222222] bg-[#0a0a0a]">
-            <summary className="flex items-center min-h-11 px-4 text-sm font-space-grotesk font-semibold cursor-pointer hover:bg-white/5">
+        <details className="group border border-[#222222] bg-[#0a0a0a]">
+            <summary className="flex items-center justify-between gap-3 min-h-11 px-4 text-sm font-space-grotesk font-semibold cursor-pointer hover:bg-white/5">
                 Warm-up, cool-down and short on time
+                <ChevronDown aria-hidden className="size-4 shrink-0 text-neutral-400 transition-transform group-open:rotate-180" />
             </summary>
             <div className="p-4 border-t border-[#222222]">{body}</div>
         </details>
