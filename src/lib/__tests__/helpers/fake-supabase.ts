@@ -209,6 +209,7 @@ export function createFakeSupabase(options: FakeSupabaseOptions = {}) {
                 return chain
             },
             gte(col: string, v: any) { where(col, x => x != null && x >= v); return chain },
+            lt(col: string, v: any) { where(col, x => x != null && x < v); return chain },
             lte(col: string, v: any) { where(col, x => x != null && x <= v); return chain },
             ilike(col: string, pattern: string) {
                 const literal = pattern.replace(/\\([%_\\])/g, '$1').toLowerCase()

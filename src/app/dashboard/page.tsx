@@ -5,6 +5,7 @@ import { BlankSessionEntry } from "@/components/dashboard/BlankSessionEntry"
 import { BlockDashboard } from "@/components/dashboard/BlockDashboard"
 import { EntryLink } from "@/components/dashboard/EntryLink"
 import { StartCards } from "@/components/dashboard/StartCards"
+import { GarminToday } from "@/components/garmin/GarminToday"
 import { ProgramsDashboard } from "@/components/train/ProgramsDashboard"
 
 // Lazy next-week generation (generateNextWeekPool / regenerateCurrentWeekPool)
@@ -43,6 +44,7 @@ export default async function DashboardPage({
         return (
             <>
                 <h1 className="sr-only">Dashboard</h1>
+                <GarminToday />
                 {programs || (
                     <>
                         <StartCards />
@@ -55,6 +57,7 @@ export default async function DashboardPage({
 
     return (
         <>
+            <GarminToday />
             {programs}
             {programs && (
                 <h2 className="border-t border-[#222222] pt-6 text-lg font-space-grotesk font-bold">AI Programming</h2>
