@@ -3,7 +3,8 @@ import { Card } from "@/components/ui/card"
 import { Badge } from "@/components/ui/badge"
 import type { ProgramDefinition } from "@/lib/train/format"
 import type { Recommendation } from "@/lib/train/coaches"
-import { commitment, ESTIMATE_NOTE, LEVEL_LABELS, verdictLabel } from "./program-text"
+import { EstimateText } from "./EstimateText"
+import { commitment, LEVEL_LABELS, verdictLabel } from "./program-text"
 
 const MAX_REASONS = 3
 
@@ -38,7 +39,7 @@ export function ProgramCard({
                 {commitment(def).map(line => (
                     <li key={line.text} className="text-sm font-inter text-neutral-300">
                         {line.text}
-                        {line.estimate && <span className="text-neutral-400"> {ESTIMATE_NOTE}</span>}
+                        {line.estimate && <EstimateText />}
                     </li>
                 ))}
             </ul>

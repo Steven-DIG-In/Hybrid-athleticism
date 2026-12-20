@@ -22,8 +22,8 @@ import { chipId, dayId, TrainCalendar } from "./TrainCalendar"
 import { UpcomingWeek } from "./UpcomingWeek"
 import { useAction } from "./use-action"
 import { useHome } from "./use-home"
+import { SECTION_HEADING } from "./styles"
 
-const HEADING = "text-xs font-mono uppercase tracking-wider text-neutral-400"
 const MOVE_HINT = "Choose a session to see what is in it or move it. You can also drag it."
 const CANCEL_ID = "train-move-cancel"
 
@@ -73,7 +73,7 @@ function DaysUnknown({ home, onRetry }: { home: TrainHome; onRetry: () => void }
                 <Button variant="outline" onClick={onRetry} className="w-full">Try again</Button>
             </div>
             <section className="space-y-2">
-                <h2 className={HEADING}>You can still train</h2>
+                <h2 className={SECTION_HEADING}>You can still train</h2>
                 <ul role="list" className="space-y-2">
                     {home.programs.map(p => (
                         <li key={p.enrolmentId}>
@@ -185,7 +185,7 @@ function Programs({ home, today, hook }: Shown & { hook: Hook }) {
         <div className="space-y-6 lg:space-y-0 lg:grid lg:grid-cols-[360px_minmax(0,1fr)] lg:items-start lg:gap-6">
             <div className="min-w-0 space-y-6">
                 <section className="space-y-3">
-                    <h2 className={HEADING}>Today</h2>
+                    <h2 className={SECTION_HEADING}>Today</h2>
                     {error && !errorHasCard && <p role="alert" className="text-sm font-inter text-red-400">{error}</p>}
                     {now.cards.map(({ program, extra }) => (
                         <TodayCard
@@ -223,7 +223,7 @@ function Programs({ home, today, hook }: Shown & { hook: Hook }) {
 
             <div className="min-w-0 space-y-6">
                 <section>
-                    <h2 className={HEADING}>This week&apos;s load</h2>
+                    <h2 className={SECTION_HEADING}>This week&apos;s load</h2>
                     <DayHeaders />
                     <LoadInterferenceGraph
                         dayLoadSummaries={weekLoad(home, today)}

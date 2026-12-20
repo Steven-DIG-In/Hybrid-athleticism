@@ -14,13 +14,12 @@ import { ProgramGuidance } from "./ProgramGuidance"
 import { currentNumbers, dayLabel, isLive, progressLine, repeatWeekOffer, statusLabel } from "./train-home.state"
 import { usesCardioSlots } from "@/lib/train/runner"
 import { useLoad } from "./use-load"
-
-const HEADING = "text-xs font-mono uppercase tracking-wider text-neutral-400"
+import { SECTION_HEADING } from "./styles"
 
 function Numbers({ title, rows }: { title: string; rows: { label: string; value: string; date?: string }[] }) {
     return (
         <section className="space-y-2">
-            <h2 className={HEADING}>{title}</h2>
+            <h2 className={SECTION_HEADING}>{title}</h2>
             <dl className="border border-[#222222] bg-[#0a0a0a] divide-y divide-[#222222]">
                 {rows.map(row => (
                     <div key={row.label} className="flex items-baseline justify-between gap-4 px-4 py-3 text-sm font-inter">
@@ -106,7 +105,7 @@ export function EnrolmentScreen({ enrolmentId }: { enrolmentId: string }) {
                         <ProgramGuidance def={def} folded />
 
                         <section className="space-y-2">
-                            <h2 className={HEADING}>Past sessions</h2>
+                            <h2 className={SECTION_HEADING}>Past sessions</h2>
                             {history.length === 0 && <p className="text-sm font-inter text-neutral-300">No sessions yet.</p>}
                             <ul className="space-y-2">
                                 {history.map(s => <li key={s.workoutId}><PastSession session={s} today={today} /></li>)}

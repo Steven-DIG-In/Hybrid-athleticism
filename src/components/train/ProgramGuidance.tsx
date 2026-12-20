@@ -1,9 +1,9 @@
+import type { ReactNode } from "react"
 import { ChevronDown } from "lucide-react"
 import type { Guidance, ProgramDefinition, Tip } from "@/lib/train/format"
-import { guidanceOf } from "@/lib/train/format"
-import { ESTIMATE_NOTE, FOLLOW_AS_WRITTEN, shortOnTimeTips, TIP_FROM, warmUpLine } from "./program-text"
-
-const HEADING = "text-xs font-mono uppercase tracking-wider text-neutral-400"
+import { EstimateText } from "./EstimateText"
+import { FOLLOW_AS_WRITTEN, shortOnTimeTips, TIP_FROM, warmUpLine } from "./program-text"
+import { SECTION_HEADING } from "./styles"
 
 /** Each tip, then on its own line whose advice it is. */
 export function TipList({ tips }: { tips: Tip[] }) {
@@ -19,43 +19,53 @@ export function TipList({ tips }: { tips: Tip[] }) {
     )
 }
 
-export function BeforeAndAfter({ guidance, heading: Heading = "h2" }: { guidance: Guidance; heading?: "h2" | "h3" }) {
+function GuidanceSection({ title, children }: { title: string; children: ReactNode }) {
+    return (
+        <section className="space-y-2">
+            <h2 className={SECTION_HEADING}>{title}</h2>
+            {children}
+        </section>
+    )
+}
+
+export function BeforeAndAfter({ guidance }: { guidance: Guidance }) {
     const line = warmUpLine(guidance)
     return (
-        <section className="space-y-2">
-            <Heading className={HEADING}>Warm-up and cool-down</Heading>
+        <GuidanceSection title="Warm-up and cool-down">
             <p className="text-sm font-inter text-neutral-300">
                 {line.text}
-                {line.estimate && <span className="text-neutral-400"> {ESTIMATE_NOTE}</span>}
+                {line.estimate && <EstimateText />}
             </p>
             <TipList tips={guidance.beforeAndAfter} />
-        </section>
+        </GuidanceSection>
     )
 }
 
-export function ShortOnTime({ def, heading: Heading = "h2" }: { def: ProgramDefinition; heading?: "h2" | "h3" }) {
+export function ShortOnTime({ def }: { def: ProgramDefinition }) {
     return (
-        <section className="space-y-2">
-            <Heading className={HEADING}>Short on time</Heading>
+        <GuidanceSection title="Short on time">
             <p className="text-sm font-inter text-neutral-300">{FOLLOW_AS_WRITTEN}</p>
             <TipList tips={shortOnTimeTips(def)} />
-        </section>
+        </GuidanceSection>
     )
 }
 
-/** Open on the program page; folded on the enrolment page, where it is not the first thing he came for. */
+/**
+ * Open on the program page; folded on the enrolment page, where it is not the first thing he came for.
+ * Folded or not, the headings stay h2: they are sections of the page like their neighbours, not
+ * children of the one before.
+ */
 export function ProgramGuidance({ def, folded = false }: { def: ProgramDefinition; folded?: boolean }) {
-    const heading = folded ? "h3" : "h2"
     const body = (
         <div className="space-y-6">
-            <BeforeAndAfter guidance={guidanceOf(def)} heading={heading} />
-            <ShortOnTime def={def} heading={heading} />
+            <BeforeAndAfter guidance={def} />
+            <ShortOnTime def={def} />
         </div>
     )
     if (!folded) return body
     return (
         <details className="group border border-[#222222] bg-[#0a0a0a]">
-            <summary className="flex items-center justify-between gap-3 min-h-11 px-4 text-sm font-space-grotesk font-semibold cursor-pointer hover:bg-white/5">
+            <summary className="flex items-center justify-between gap-3 min-h-11 px-4 text-sm font-space-grotesk font-semibold cursor-pointer list-none [&::-webkit-details-marker]:hidden hover:bg-white/5">
                 Warm-up, cool-down and short on time
                 <ChevronDown aria-hidden className="size-4 shrink-0 text-neutral-400 transition-transform group-open:rotate-180" />
             </summary>
