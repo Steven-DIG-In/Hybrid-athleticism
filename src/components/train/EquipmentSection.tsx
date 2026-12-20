@@ -1,17 +1,18 @@
 "use client"
 
 import { Button } from "@/components/ui/button"
+import { MAX_PLATE_COUNT } from "@/lib/actions/train-programs.helpers"
 import { cn } from "@/lib/utils"
 import { BAR_OPTIONS, EQUIPMENT_OPTIONS, PLATE_OPTIONS } from "@/lib/train/kit"
 import { heaviestLine, liftChoices, oddCountNote, toggleBar, type EquipmentForm } from "./settings-form.state"
 import { SECTION_HEADING } from "./styles"
 
 const SUB_HEADING = "block text-xs font-mono uppercase tracking-wider text-neutral-400"
-const MAX_PLATES = 20
 
 /** What he has: the kit list, his bars, his plates and the bar for each lift. The form saves it. */
 export function EquipmentSection({ kit, onKit, form, onForm, liftKeys }: {
-    kit: string[]
+    /** null when the list could not be loaded. */
+    kit: string[] | null
     onKit: (kit: string[]) => void
     form: EquipmentForm
     onForm: (form: EquipmentForm) => void
@@ -19,7 +20,7 @@ export function EquipmentSection({ kit, onKit, form, onForm, liftKeys }: {
 }) {
     const odd = oddCountNote(form)
     const setCount = (kg: number, count: number) =>
-        onForm({ ...form, counts: { ...form.counts, [kg]: Math.min(MAX_PLATES, Math.max(0, count)) } })
+        onForm({ ...form, counts: { ...form.counts, [kg]: Math.min(MAX_PLATE_COUNT, Math.max(0, count)) } })
 
     return (
         <section className="space-y-5 border border-[#222222] bg-[#0a0a0a] p-4">
@@ -27,7 +28,10 @@ export function EquipmentSection({ kit, onKit, form, onForm, liftKeys }: {
 
             <fieldset className="space-y-2">
                 <legend className={SUB_HEADING}>What you have</legend>
-                <div className="grid grid-cols-2 gap-2 min-[1000px]:grid-cols-3">
+                {kit === null && (
+                    <p className="text-sm font-inter text-amber-300">Your kit list could not be loaded, so it is left as it is. Reload to change it.</p>
+                )}
+                {kit !== null && <div className="grid grid-cols-2 gap-2 min-[1000px]:grid-cols-3">
                     {EQUIPMENT_OPTIONS.map(option => {
                         const has = kit.includes(option.id)
                         return (
@@ -48,7 +52,7 @@ export function EquipmentSection({ kit, onKit, form, onForm, liftKeys }: {
                             </label>
                         )
                     })}
-                </div>
+                </div>}
             </fieldset>
 
             <div className="space-y-4">
@@ -94,7 +98,7 @@ export function EquipmentSection({ kit, onKit, form, onForm, liftKeys }: {
                                     <button
                                         type="button"
                                         aria-label={`One more ${kg} kg plate`}
-                                        disabled={form.counts[kg] >= MAX_PLATES}
+                                        disabled={form.counts[kg] >= MAX_PLATE_COUNT}
                                         onClick={() => setCount(kg, form.counts[kg] + 1)}
                                         className="h-11 w-11 text-xl text-neutral-200 disabled:opacity-30"
                                     >

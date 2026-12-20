@@ -55,7 +55,8 @@ export function loadingFrom(settings: TrainSettings): Loading {
 
 const defaultBar = (bars: number[]) => (bars.includes(BAR_KG) ? BAR_KG : Math.max(...bars))
 
-const PLATE_COUNTS = 'Plate counts are 0 to 20.'
+export const MAX_PLATE_COUNT = 20
+const PLATE_COUNTS = `Plate counts are 0 to ${MAX_PLATE_COUNT}.`
 
 export function validateEquipment(e: Equipment): string | null {
     if (!Array.isArray(e?.bars) || e.bars.length < 1) return 'Pick at least one bar.'
@@ -63,7 +64,7 @@ export function validateEquipment(e: Equipment): string | null {
     if (!Array.isArray(e.plates)) return PLATE_COUNTS
     for (const p of e.plates) {
         if (!PLATE_OPTIONS.includes(p?.kg)) return 'Pick plates from the list.'
-        if (!Number.isInteger(p.count) || p.count < 0 || p.count > 20) return PLATE_COUNTS
+        if (!Number.isInteger(p.count) || p.count < 0 || p.count > MAX_PLATE_COUNT) return PLATE_COUNTS
     }
     return null
 }

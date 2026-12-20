@@ -10,7 +10,7 @@ import type { Domain, Level } from "@/lib/train/format"
 import { liftKeysOfCatalogue } from "@/lib/train/lift-keys"
 import { DOMAIN_LABELS, LEVEL_LABELS } from "./program-text"
 import { EquipmentSection } from "./EquipmentSection"
-import { buildEquipment, buildSettings, equipmentFormFrom, showStepControl, STEP_CHOICES } from "./settings-form.state"
+import { buildSettings, equipmentFormFrom, saveInput, showStepControl, STEP_CHOICES } from "./settings-form.state"
 import { parseDecimal } from "./start-form.state"
 import { useAction } from "./use-action"
 
@@ -38,7 +38,7 @@ function Choice({ pressed, onClick, children, className }: {
 }
 
 /** Days a week, a level per domain, the equipment and (until equipment is saved) the smallest weight jump. `onSaved` runs after a successful save. */
-export function SettingsForm({ initial, kit: initialKit, onSaved }: { initial: TrainSettings; kit: string[]; onSaved: () => void }) {
+export function SettingsForm({ initial, kit: initialKit, onSaved }: { initial: TrainSettings; kit: string[] | null; onSaved: () => void }) {
     const [days, setDays] = useState(initial.daysPerWeek)
     const [levels, setLevels] = useState<Record<Domain, Level>>(initial.levels)
     const [stepText, setStepText] = useState(String(initial.weightStepKg))
@@ -51,7 +51,7 @@ export function SettingsForm({ initial, kit: initialKit, onSaved }: { initial: T
         const built = buildSettings({ days, levels, stepText })
         if ("error" in built) return setError(built.error)
         // The server checks the equipment again; building it here only settles each lift's bar.
-        const input = { ...built.settings, equipment: buildEquipment(equipment, liftKeys), kit }
+        const input = saveInput(built.settings, equipment, liftKeys, kit)
         void run(() => saveTrainSettings(input), { done: onSaved })
     }
 

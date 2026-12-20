@@ -152,6 +152,13 @@ describe('saved equipment', () => {
         expect(r).toEqual({ success: false, error: 'Pick at least one bar.' })
         expect(fake.writes).toEqual([])
     })
+    it('saving without a kit list never updates equipment_list', async () => {
+        setup({ profiles: [{ id: 'u1', available_days: 5, equipment_list: ['rower'] }] })
+        const r = await saveTrainSettings({ daysPerWeek: 4, levels: lv, weightStepKg: 2.5, equipment: kit })
+        expect(r.success).toBe(true)
+        expect(fake.wrote('profiles')).toBe(false)
+        expect(fake.rows('profiles')[0].equipment_list).toEqual(['rower'])
+    })
     it('writes the kit list, only ids offered', async () => {
         setup({ profiles: [{ id: 'u1', equipment_list: [] }] })
         const r = await saveTrainSettings({ daysPerWeek: 4, levels: lv, weightStepKg: 2.5, kit: ['barbell_rack', 'rower', 'nonsense'] })
@@ -214,7 +221,7 @@ describe('settings', () => {
         const r = await getTrainSettings()
         expect(r.success && r.data.kit).toEqual(['barbell_rack', 'rower'])
     })
-    it('a kit list that cannot be read comes back empty and does not fail the screen', async () => {
+    it('a kit list that cannot be read comes back null (not empty) and does not fail the screen', async () => {
         // a saved settings row, so the kit is the only read of profiles
         setup({
             profiles: [{ id: 'u1', available_days: 5, equipment_list: ['rower'] }],
@@ -223,7 +230,7 @@ describe('settings', () => {
         const log = vi.spyOn(console, 'error').mockImplementation(() => {})
         fake.failNext('profiles', 'select', { message: 'boom' })
         const r = await getTrainSettings()
-        expect(r.success && r.data.kit).toEqual([])
+        expect(r.success && r.data.kit).toBeNull()
         expect(r.success && r.data.saved).toBe(true)
         expect(log).toHaveBeenCalled()
     })

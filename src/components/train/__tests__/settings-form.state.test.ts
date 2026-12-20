@@ -4,6 +4,7 @@ import {
     buildSettings,
     equipmentFormFrom,
     heaviestLine,
+    saveInput,
     liftChoices,
     oddCountNote,
     showStepControl,
@@ -103,5 +104,19 @@ describe('the old step control', () => {
     it('shows until equipment is saved', () => {
         expect(showStepControl(null)).toBe(true)
         expect(showStepControl(saved)).toBe(false)
+    })
+})
+
+describe('what Save sends', () => {
+    const settings = { daysPerWeek: 4, levels: { strength: 'intermediate', rower: 'beginner', run: 'intermediate' } as const, weightStepKg: 2.5 }
+    const form = equipmentFormFrom(saved, KEYS)
+    it('carries the kit list when it loaded', () => {
+        expect(saveInput(settings, form, KEYS, ['rower'])).toMatchObject({ kit: ['rower'], equipment: saved })
+    })
+    it('carries an empty list he emptied on purpose', () => {
+        expect(saveInput(settings, form, KEYS, [])).toMatchObject({ kit: [] })
+    })
+    it('carries no kit key when the list could not be loaded, so the saved one stays', () => {
+        expect('kit' in saveInput(settings, form, KEYS, null)).toBe(false)
     })
 })

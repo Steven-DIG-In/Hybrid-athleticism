@@ -100,11 +100,11 @@ async function writeEnrolment(
     return { ok: true }
 }
 
-export async function getTrainSettings(): Promise<ActionResult<{ settings: TrainSettings; saved: boolean; kit: string[] }>> {
+export async function getTrainSettings(): Promise<ActionResult<{ settings: TrainSettings; saved: boolean; kit: string[] | null }>> {
     return runSignedIn(LOAD_FAILED, async ctx => {
         const [loaded, kit] = await Promise.all([loadSettings(ctx), readOrNull('the kit list', loadKit(ctx))])
-        // The kit list is not needed to change the settings, so a failed read shows an empty list.
-        return { success: true, data: { ...loaded, kit: kit ?? [] } }
+        // null means the read failed. The form must not save a kit list then: an empty one would wipe his own.
+        return { success: true, data: { ...loaded, kit } }
     })
 }
 

@@ -1,5 +1,5 @@
 import type { Domain, Level } from '@/lib/train/format'
-import { normaliseEquipment, validateSettings, type TrainSettingsInput } from '@/lib/actions/train-programs.helpers'
+import { BAR_KG, normaliseEquipment, validateSettings, type TrainSettingsInput } from '@/lib/actions/train-programs.helpers'
 import { CATALOGUE } from '@/lib/train/catalogue'
 import { PLATE_OPTIONS, type Equipment } from '@/lib/train/kit'
 import { maxLoadable, type PlateLoading } from '@/lib/train/loading'
@@ -22,8 +22,6 @@ export function buildSettings(f: SettingsFields): { settings: TrainSettingsInput
     return error ? { error } : { settings }
 }
 
-const DEFAULT_BAR = 20
-
 /** The Equipment section as it is being edited: bars ticked, plates owned by size, a bar for each lift. */
 export type EquipmentForm = {
     bars: number[]
@@ -34,11 +32,11 @@ export type EquipmentForm = {
 /** The saved equipment, or a first guess: the 20 kg bar, no plates, every lift on 20. */
 export function equipmentFormFrom(saved: Equipment | null, liftKeys: string[]): EquipmentForm {
     const counts = Object.fromEntries(PLATE_OPTIONS.map(kg => [kg, saved?.plates.find(p => p.kg === kg)?.count ?? 0]))
-    const bars = saved ? [...saved.bars].sort((a, b) => a - b) : [DEFAULT_BAR]
+    const bars = saved ? [...saved.bars].sort((a, b) => a - b) : [BAR_KG]
     return {
         bars,
         counts,
-        liftBars: Object.fromEntries(liftKeys.map(key => [key, saved?.liftBars[key] ?? DEFAULT_BAR])),
+        liftBars: Object.fromEntries(liftKeys.map(key => [key, saved?.liftBars[key] ?? BAR_KG])),
     }
 }
 
@@ -64,7 +62,7 @@ export function buildEquipment(form: EquipmentForm, liftKeys: string[]): Equipme
 
 /** Each lift with the name its program gives it. The first program that has the lift names it. */
 export function liftChoices(form: EquipmentForm, liftKeys: string[]): { key: string; name: string; bar: number }[] {
-    const fallback = form.bars.includes(DEFAULT_BAR) ? DEFAULT_BAR : Math.max(...form.bars)
+    const fallback = form.bars.includes(BAR_KG) ? BAR_KG : Math.max(...form.bars)
     return liftKeys.map(key => ({
         key,
         name: CATALOGUE.find(def => def.lifts[key])?.lifts[key].name ?? key,
@@ -81,7 +79,7 @@ export function oddCountNote(form: EquipmentForm): string | null {
 
 /** The heaviest total on the 20 kg bar if it is ticked, else on his heaviest bar. */
 export function heaviestLine(form: EquipmentForm): string {
-    const bar = form.bars.includes(DEFAULT_BAR) ? DEFAULT_BAR : Math.max(...form.bars)
+    const bar = form.bars.includes(BAR_KG) ? BAR_KG : Math.max(...form.bars)
     const loading: PlateLoading = {
         kind: 'plates',
         plates: PLATE_OPTIONS.map(kg => ({ kg, perSide: Math.floor(form.counts[kg] / 2) })),
@@ -93,3 +91,13 @@ export function heaviestLine(form: EquipmentForm): string {
 
 /** The old step control is the fallback for anyone without saved equipment. */
 export const showStepControl = (saved: Equipment | null) => saved === null
+
+/** What Save sends. A kit list that did not load (null) is left out, so the saved one stays. */
+export function saveInput(
+    settings: TrainSettingsInput,
+    form: EquipmentForm,
+    liftKeys: string[],
+    kit: string[] | null,
+): TrainSettingsInput & { kit?: string[] } {
+    return { ...settings, equipment: buildEquipment(form, liftKeys), ...(kit ? { kit } : {}) }
+}
