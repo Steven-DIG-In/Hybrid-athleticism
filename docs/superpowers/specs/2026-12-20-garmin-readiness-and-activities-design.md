@@ -1,5 +1,7 @@
 # Garmin: readiness, the week's activities, and Garmin next to sessions (design, 2026-12-20)
 
+**Status: shipped 2026-12-20** (plan `docs/superpowers/plans/2026-12-20-garmin-readiness-and-activities.md`). VO2 max is not pulled yet.
+
 Step 2 of the build order. Steven: "Lets do Garmin - Should be activities and general dashboard"; dashboard focus
 "Both, readiness first"; the pull runs on his Mac. Research: `docs/superpowers/research/2026-12-20-garmin-personal-api.md`.
 

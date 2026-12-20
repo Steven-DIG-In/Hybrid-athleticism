@@ -24,9 +24,7 @@ Likely needs the tracks read soon after the session, because a "recent" list is 
 He records his workouts on Garmin. His Garmin Personal API key (read-only, official, in /access as
 `GARMIN_PERSONAL_API_KEY`) works: on 2026-12-17 it returned his Madcow A session as a strength activity starting
 2 minutes after the first logged set, with time, heart rate, calories, training load, and sets and reps by Garmin's count.
-The live app does not use the key yet (the old in-app connection, sleep and steps only, was never connected).
-Now in the build order, after the filters. Idea: match the Garmin activity to a Train session by time, and show heart rate, calories, duration and training load
-with it. Garmin counts sets from the watch, so its count can differ from what was logged.
+**Shipped 2026-12-20** (readiness, the week's activities, Garmin next to finished sessions; see CLAUDE.md). Still open: pushing workouts to the watch (Garmin Training API, own project), VO2 max, and a line saying when the watch last synced (Garmin has no row for today until it does).
 
 ## Timers and a short-on-time button (Steven, 2026-12-19)
 - A "Short on time" button next to Rough day that builds a shorter session. Changes how a session is prescribed,
