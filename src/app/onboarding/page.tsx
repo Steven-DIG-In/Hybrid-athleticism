@@ -43,28 +43,10 @@ import type {
     BodyCompGoal,
     EquipmentUsageIntent,
 } from "@/lib/types/database.types"
+import { EQUIPMENT_OPTIONS } from "@/lib/train/kit"
 import type { OnboardingInjury, OnboardingBenchmark, OnboardingRecentTraining } from "@/lib/types/training.types"
 
 // ─── Constants ──────────────────────────────────────────────────────────────
-
-const EQUIPMENT_OPTIONS = [
-    { id: 'barbell_rack', label: 'Barbell + Rack', desc: 'Squat rack, bench, barbell' },
-    { id: 'dumbbells', label: 'Dumbbells', desc: 'Adjustable or fixed range' },
-    { id: 'kettlebells', label: 'Kettlebells', desc: 'Flow and ballistic work' },
-    { id: 'pull_up_bar', label: 'Pull-up Bar', desc: 'Doorway or wall-mounted' },
-    { id: 'cables_machines', label: 'Cable / Machines', desc: 'Cable crossover, smith, etc.' },
-    { id: 'assault_bike', label: 'Assault / Air Bike', desc: 'Echo bike, Rogue, etc.' },
-    { id: 'rower', label: 'Rower', desc: 'Concept2 or equivalent' },
-    { id: 'ski_erg', label: 'Ski Erg', desc: 'Upper body cardio machine' },
-    { id: 'treadmill', label: 'Treadmill', desc: 'Running / incline walking' },
-    { id: 'stationary_bike', label: 'Stationary Bike', desc: 'Spin bike or recumbent' },
-    { id: 'swimming_pool', label: 'Pool (Lap)', desc: 'Indoor/outdoor lap pool' },
-    { id: 'open_water', label: 'Open Water', desc: 'Lake, ocean, river swimming' },
-    { id: 'ruck', label: 'Ruck / Weighted Vest', desc: 'Rucksack + weights' },
-    { id: 'sled', label: 'Sled / Prowler', desc: 'Push/pull sled' },
-    { id: 'battle_ropes', label: 'Battle Ropes', desc: 'Upper body conditioning' },
-    { id: 'resistance_bands', label: 'Resistance Bands', desc: 'Light to heavy bands' },
-]
 
 const GOAL_OPTIONS: { id: GoalArchetype; title: string; desc: string; icon: typeof Dumbbell }[] = [
     { id: 'hybrid_fitness', title: 'Hybrid Fitness', desc: 'Improve overall fitness across all domains.', icon: Zap },

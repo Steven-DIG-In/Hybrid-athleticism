@@ -1,6 +1,8 @@
 import { describe, expect, it, vi } from 'vitest'
 import { getProgram } from '@/lib/train/catalogue'
 import { isRealDate } from '@/lib/train/dates'
+import { liftKeysOfCatalogue } from '@/lib/train/lift-keys'
+import type { Equipment } from '@/lib/train/kit'
 import type { ProgramDefinition } from '@/lib/train/format'
 import {
     BAR_KG,
@@ -11,7 +13,9 @@ import {
     friendlyTrainError,
     historyFrom,
     loadingFrom,
+    normaliseEquipment,
     settingsFromRow,
+    validateEquipment,
     validateInputs,
     validateSettings,
 } from '../train-programs.helpers'
@@ -181,10 +185,10 @@ describe('settings helpers', () => {
         expect(defaultSettings(0).daysPerWeek).toBe(1)
         expect(defaultSettings(12).daysPerWeek).toBe(7)
         expect(defaultSettings(3)).toEqual({
-            daysPerWeek: 3, levels: { strength: 'intermediate', rower: 'intermediate', run: 'intermediate' }, weightStepKg: 2.5,
+            daysPerWeek: 3, levels: { strength: 'intermediate', rower: 'intermediate', run: 'intermediate' }, weightStepKg: 2.5, equipment: null,
         })
     })
-    const ok = { daysPerWeek: 4, levels: { strength: 'beginner', rower: 'advanced', run: 'intermediate' }, weightStepKg: 2.5 } as const
+    const ok = { daysPerWeek: 4, levels: { strength: 'beginner', rower: 'advanced', run: 'intermediate' }, weightStepKg: 2.5, equipment: null } as const
     it('accepts valid settings', () => {
         expect(validateSettings({ ...ok })).toBeNull()
     })
@@ -315,5 +319,76 @@ describe('validateInputs and a target 5K', () => {
     })
     it('refuses a non-number', () => {
         expect(withTarget('1680' as never)).toBe(SENTENCE)
+    })
+})
+
+const mine: Equipment = {
+    bars: [15, 20],
+    plates: [{ kg: 1.25, count: 4 }, { kg: 2.5, count: 2 }, { kg: 5, count: 3 }, { kg: 10, count: 4 }, { kg: 20, count: 3 }],
+    liftBars: { squat: 20, press: 15 },
+}
+
+describe('validateEquipment', () => {
+    it('accepts his kit', () => expect(validateEquipment(mine)).toBeNull())
+    it('needs a bar', () => expect(validateEquipment({ ...mine, bars: [] })).toBe('Pick at least one bar.'))
+    it('refuses a bar that is not offered', () => expect(validateEquipment({ ...mine, bars: [12] })).not.toBeNull())
+    it('refuses a plate size that is not offered', () => {
+        expect(validateEquipment({ ...mine, plates: [{ kg: 3, count: 2 }] })).not.toBeNull()
+    })
+    it.each([-1, 21, 1.5, NaN])('refuses a plate count of %s', (count) => {
+        expect(validateEquipment({ ...mine, plates: [{ kg: 5, count }] })).toBe('Plate counts are 0 to 20.')
+    })
+})
+
+describe('normaliseEquipment', () => {
+    it('moves a lift off a bar that is no longer ticked, and fills lifts with none', () => {
+        const out = normaliseEquipment({ ...mine, bars: [15], liftBars: { squat: 20 } }, ['squat', 'press'])
+        expect(out.liftBars).toEqual({ squat: 15, press: 15 })
+    })
+    it('keeps a ticked bar, uses 20 when ticked, else the heaviest', () => {
+        expect(normaliseEquipment({ ...mine, liftBars: { press: 15 } }, ['press', 'squat']).liftBars).toEqual({ press: 15, squat: 20 })
+        expect(normaliseEquipment({ ...mine, bars: [10, 15], liftBars: {} }, ['squat']).liftBars).toEqual({ squat: 15 })
+    })
+})
+
+describe('liftKeysOfCatalogue', () => {
+    it('is the lifting programs lift keys, once each', () => {
+        const keys = liftKeysOfCatalogue()
+        expect(keys).toEqual(expect.arrayContaining(['squat', 'bench', 'row', 'press', 'deadlift']))
+        expect(new Set(keys).size).toBe(keys.length)
+    })
+})
+
+describe('loadingFrom with equipment', () => {
+    const base = { daysPerWeek: 4, levels: { strength: 'beginner', rower: 'advanced', run: 'intermediate' }, weightStepKg: 2.5 } as const
+    it('gives plate loading with a pair per side', () => {
+        expect(loadingFrom({ ...base, equipment: mine })).toEqual({
+            kind: 'plates',
+            plates: [{ kg: 1.25, perSide: 2 }, { kg: 2.5, perSide: 1 }, { kg: 5, perSide: 1 }, { kg: 10, perSide: 2 }, { kg: 20, perSide: 1 }],
+            bars: { squat: 20, press: 15 },
+            defaultBar: 20,
+        })
+    })
+    it('default bar is the heaviest when 20 is not ticked', () => {
+        const l = loadingFrom({ ...base, equipment: { ...mine, bars: [10, 15] } })
+        expect(l).toMatchObject({ defaultBar: 15 })
+    })
+    it('uses step loading with none saved', () => {
+        expect(loadingFrom({ ...base, equipment: null })).toEqual({ step: 2.5, min: 20 })
+    })
+})
+
+describe('settingsFromRow equipment', () => {
+    const row = { days_per_week: 4, levels: {}, weight_step_kg: 2.5 }
+    it('reads saved equipment', () => expect(settingsFromRow({ ...row, equipment: mine }).equipment).toEqual(mine))
+    it('null or missing is null', () => {
+        expect(settingsFromRow({ ...row, equipment: null }).equipment).toBeNull()
+        expect(settingsFromRow(row).equipment).toBeNull()
+    })
+    it('a malformed value is null and logged', () => {
+        const err = vi.spyOn(console, 'error').mockImplementation(() => {})
+        expect(settingsFromRow({ ...row, equipment: { bars: 'x' } }).equipment).toBeNull()
+        expect(err).toHaveBeenCalled()
+        err.mockRestore()
     })
 })

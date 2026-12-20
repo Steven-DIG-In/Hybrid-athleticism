@@ -15,6 +15,8 @@ import type { ActionResult } from '@/lib/types/training.types'
 import type { Json } from '@/lib/types/database.types'
 import { recommend, COACHES, goalsFromProfile, type Athlete, type Recommendation } from '@/lib/train/coaches'
 import { CATALOGUE, getProgram } from '@/lib/train/catalogue'
+import { EQUIPMENT_OPTIONS } from '@/lib/train/kit'
+import { liftKeysOfCatalogue } from '@/lib/train/lift-keys'
 import { addDays, isRealDate } from '@/lib/train/dates'
 import {
     domainSchema,
@@ -57,10 +59,13 @@ import {
     historyFrom,
     levelsBy,
     loadingFrom,
+    normaliseEquipment,
+    validateEquipment,
     validateInputs,
     validateSettings,
     type BestGuess,
     type TrainSettings,
+    type TrainSettingsInput,
 } from './train-programs.helpers'
 
 const CHANGED = friendlyTrainError('enrolment changed')
@@ -99,20 +104,40 @@ export async function getTrainSettings(): Promise<ActionResult<{ settings: Train
     return runSignedIn(LOAD_FAILED, async ctx => ({ success: true, data: await loadSettings(ctx) }))
 }
 
-export async function saveTrainSettings(input: TrainSettings): Promise<ActionResult<null>> {
+export async function saveTrainSettings(input: TrainSettingsInput & { kit?: string[] }): Promise<ActionResult<null>> {
     return runSignedIn(SAVE_FAILED, async ctx => {
         const problem = validateSettings(input)
         if (problem) return fail(problem)
+        if (input.equipment) {
+            const kitProblem = validateEquipment(input.equipment)
+            if (kitProblem) return fail(kitProblem)
+        }
         const { error } = await ctx.supabase.from('train_settings').upsert(
             {
                 user_id: ctx.userId,
                 days_per_week: input.daysPerWeek,
                 levels: levelsBy(d => input.levels[d]),
                 weight_step_kg: input.weightStepKg,
+                // Left out when undefined so the saved kit stays; null clears it.
+                ...(input.equipment === undefined
+                    ? {}
+                    : { equipment: input.equipment && (normaliseEquipment(input.equipment, liftKeysOfCatalogue()) as unknown as Json) }),
             },
             { onConflict: 'user_id' },
         )
         if (error) return dbFail(error.message)
+        if (input.kit) {
+            const known = new Set(EQUIPMENT_OPTIONS.map(o => o.id))
+            const { error: kitError } = await ctx.supabase
+                .from('profiles')
+                .update({ equipment_list: input.kit.filter(id => known.has(id)) })
+                .eq('id', ctx.userId)
+            if (kitError) {
+                console.error('saveTrainSettings kit list:', kitError.message)
+                refreshTrain()
+                return fail('Your kit list was not saved. Try again.')
+            }
+        }
         refreshTrain()
         return { success: true, data: null }
     })

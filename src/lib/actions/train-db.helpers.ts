@@ -49,7 +49,7 @@ export function refreshTrain() {
 export async function loadSettings(ctx: Ctx): Promise<{ settings: TrainSettings; saved: boolean }> {
     const { data: saved, error } = await ctx.supabase
         .from('train_settings')
-        .select('days_per_week, levels, weight_step_kg')
+        .select('days_per_week, levels, weight_step_kg, equipment')
         .eq('user_id', ctx.userId)
         .maybeSingle()
     if (error) throw new Error(error.message)

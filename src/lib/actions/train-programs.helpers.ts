@@ -14,6 +14,7 @@ import {
     type ProgramDefinition,
     type StartInputs,
 } from '@/lib/train/format'
+import { BAR_OPTIONS, PLATE_OPTIONS, type Equipment } from '@/lib/train/kit'
 import { isPlates, loadableTotals, type Loading } from '@/lib/train/loading'
 import { metres, round6 } from '@/lib/train/numbers'
 import { needsRows } from '@/lib/train/runner'
@@ -23,7 +24,15 @@ const MAX_LIFT_KG = 500
 export const RESTART_FRACTION = 0.9
 export const DOMAINS: Domain[] = domainSchema.options
 
-export type TrainSettings = { daysPerWeek: number; levels: Record<Domain, Level>; weightStepKg: number }
+export type TrainSettings = {
+    daysPerWeek: number
+    levels: Record<Domain, Level>
+    weightStepKg: number
+    /** Null = none saved: weights round by step, as before. */
+    equipment: Equipment | null
+}
+/** What a save takes: no `equipment` leaves the saved kit as it is; null clears it. */
+export type TrainSettingsInput = Omit<TrainSettings, 'equipment'> & { equipment?: Equipment | null }
 export type BestGuess = { weight: number | null; older: { weight: number; date: string } | null }
 type SetRow = {
     exercise_name: string
@@ -32,7 +41,41 @@ type SetRow = {
     logged_at: string | null
 }
 
-export const loadingFrom = (settings: TrainSettings): Loading => ({ step: settings.weightStepKg, min: BAR_KG })
+export function loadingFrom(settings: TrainSettings): Loading {
+    const eq = settings.equipment
+    if (!eq) return { step: settings.weightStepKg, min: BAR_KG }
+    return {
+        kind: 'plates',
+        // plates go on in pairs
+        plates: eq.plates.map(p => ({ kg: p.kg, perSide: Math.floor(p.count / 2) })),
+        bars: eq.liftBars,
+        defaultBar: defaultBar(eq.bars),
+    }
+}
+
+const defaultBar = (bars: number[]) => (bars.includes(BAR_KG) ? BAR_KG : Math.max(...bars))
+
+const PLATE_COUNTS = 'Plate counts are 0 to 20.'
+
+export function validateEquipment(e: Equipment): string | null {
+    if (!Array.isArray(e?.bars) || e.bars.length < 1) return 'Pick at least one bar.'
+    if (!e.bars.every(b => BAR_OPTIONS.includes(b))) return 'Pick bars from the list.'
+    if (!Array.isArray(e.plates)) return PLATE_COUNTS
+    for (const p of e.plates) {
+        if (!PLATE_OPTIONS.includes(p?.kg)) return 'Pick plates from the list.'
+        if (!Number.isInteger(p.count) || p.count < 0 || p.count > 20) return PLATE_COUNTS
+    }
+    return null
+}
+
+/** Every lift gets a bar he ticked: its own if still ticked, else 20 kg if ticked, else the heaviest. */
+export function normaliseEquipment(e: Equipment, liftKeys: string[]): Equipment {
+    const fallback = defaultBar(e.bars)
+    const liftBars = Object.fromEntries(
+        liftKeys.map(key => [key, e.bars.includes(e.liftBars?.[key]) ? e.liftBars[key] : fallback]),
+    )
+    return { ...e, liftBars }
+}
 
 const floorToStep = (weight: number, step: number) => round6(Math.floor(weight / step + 1e-9) * step)
 
@@ -120,10 +163,11 @@ export function defaultSettings(availableDays: number | null): TrainSettings {
         daysPerWeek: Math.min(7, Math.max(1, days)),
         levels: levelsBy(() => 'intermediate'),
         weightStepKg: 2.5,
+        equipment: null,
     }
 }
 
-export function validateSettings(input: TrainSettings): string | null {
+export function validateSettings(input: TrainSettingsInput): string | null {
     if (!Number.isInteger(input.daysPerWeek) || input.daysPerWeek < 1 || input.daysPerWeek > 7) {
         return 'Days per week must be a whole number from 1 to 7.'
     }
@@ -148,7 +192,16 @@ export function cleanDays(input: unknown): number[] | null {
 }
 
 /** Settings as saved: levels missing or unknown fall back to intermediate. */
-export function settingsFromRow(row: { days_per_week: number; levels: unknown; weight_step_kg: number }): TrainSettings {
+function equipmentFrom(value: unknown): Equipment | null {
+    if (value == null) return null
+    const e = value as Equipment
+    const shaped = typeof e === 'object' && Array.isArray(e.bars) && Array.isArray(e.plates) && e.liftBars != null && typeof e.liftBars === 'object'
+    if (shaped && validateEquipment(e) === null) return e
+    console.error('train_settings.equipment is malformed; using none')
+    return null
+}
+
+export function settingsFromRow(row: { days_per_week: number; levels: unknown; weight_step_kg: number; equipment?: unknown }): TrainSettings {
     const levels = (row.levels && typeof row.levels === 'object' ? row.levels : {}) as Record<string, unknown>
     return {
         daysPerWeek: row.days_per_week,
@@ -157,6 +210,7 @@ export function settingsFromRow(row: { days_per_week: number; levels: unknown; w
             return parsed.success ? parsed.data : 'intermediate'
         }),
         weightStepKg: Number(row.weight_step_kg),
+        equipment: equipmentFrom(row.equipment),
     }
 }
 

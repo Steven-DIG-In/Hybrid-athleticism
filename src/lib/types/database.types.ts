@@ -2894,6 +2894,7 @@ export type Database = {
       train_settings: {
         Row: {
           days_per_week: number
+          equipment: Json | null
           levels: NonNullable<Json>
           updated_at: string
           user_id: string
@@ -2902,6 +2903,7 @@ export type Database = {
         ComputedFields: never
         Insert: {
           days_per_week: number
+          equipment?: Json | null
           levels?: NonNullable<Json>
           updated_at?: string
           user_id: string
@@ -2909,6 +2911,7 @@ export type Database = {
         }
         Update: {
           days_per_week?: number
+          equipment?: Json | null
           levels?: NonNullable<Json>
           updated_at?: string
           user_id?: string

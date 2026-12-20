@@ -122,6 +122,66 @@ describe('not signed in', () => {
     })
 })
 
+const kit = {
+    bars: [15, 20],
+    plates: [{ kg: 1.25, count: 4 }, { kg: 2.5, count: 2 }, { kg: 5, count: 3 }, { kg: 10, count: 4 }, { kg: 20, count: 3 }],
+    liftBars: { squat: 20, press: 15 },
+}
+const lv = { strength: 'beginner', rower: 'advanced', run: 'intermediate' } as const
+
+describe('saved equipment', () => {
+    it('saving without equipment keeps the stored one', async () => {
+        setup({ train_settings: [{ user_id: 'u1', days_per_week: 3, levels: lv, weight_step_kg: 2.5, equipment: kit }] })
+        await saveTrainSettings({ daysPerWeek: 4, levels: lv, weightStepKg: 2.5 })
+        expect(fake.rows('train_settings')[0].equipment).toEqual(kit)
+        expect(fake.rows('train_settings')[0].days_per_week).toBe(4)
+    })
+    it('saving null clears it; saving a kit stores it with every lift on a ticked bar', async () => {
+        setup({ train_settings: [{ user_id: 'u1', days_per_week: 3, levels: lv, weight_step_kg: 2.5, equipment: kit }] })
+        await saveTrainSettings({ daysPerWeek: 4, levels: lv, weightStepKg: 2.5, equipment: null })
+        expect(fake.rows('train_settings')[0].equipment).toBeNull()
+        await saveTrainSettings({ daysPerWeek: 4, levels: lv, weightStepKg: 2.5, equipment: { ...kit, bars: [15], liftBars: { squat: 20 } } })
+        const saved = fake.rows('train_settings')[0].equipment
+        expect(saved.liftBars.squat).toBe(15)
+        expect(saved.liftBars.press).toBe(15)
+        expect(Object.keys(saved.liftBars)).toEqual(expect.arrayContaining(['bench', 'row', 'deadlift']))
+    })
+    it('refuses a bad kit and writes nothing', async () => {
+        setup()
+        const r = await saveTrainSettings({ daysPerWeek: 4, levels: lv, weightStepKg: 2.5, equipment: { ...kit, bars: [] } })
+        expect(r).toEqual({ success: false, error: 'Pick at least one bar.' })
+        expect(fake.writes).toEqual([])
+    })
+    it('writes the kit list, only ids offered', async () => {
+        setup({ profiles: [{ id: 'u1', equipment_list: [] }] })
+        const r = await saveTrainSettings({ daysPerWeek: 4, levels: lv, weightStepKg: 2.5, kit: ['barbell_rack', 'rower', 'nonsense'] })
+        expect(r).toEqual({ success: true, data: null })
+        expect(fake.rows('profiles')[0].equipment_list).toEqual(['barbell_rack', 'rower'])
+    })
+    it('a failed kit write says so, after the settings were saved', async () => {
+        setup({ profiles: [{ id: 'u1', equipment_list: [] }] })
+        vi.spyOn(console, 'error').mockImplementation(() => {})
+        fake.failNext('profiles', 'update', { message: 'boom' })
+        const r = await saveTrainSettings({ daysPerWeek: 4, levels: lv, weightStepKg: 2.5, kit: ['rower'] })
+        expect(r).toEqual({ success: false, error: 'Your kit list was not saved. Try again.' })
+        expect(fake.rows('train_settings')).toHaveLength(1)
+    })
+    it('start data rounds each best on its own lift bar with saved equipment', async () => {
+        const row = (name: string) => ({
+            id: name, user_id: 'u1', workout_id: 'w', exercise_name: name, set_number: 1, actual_reps: 5, actual_weight_kg: 78.9, logged_at: '2026-12-10T10:00:00Z',
+        })
+        // 5 kg and 20 kg plates only: totals are bar + 0, 10, 20, 40, 50, 60, so the bar decides the floor.
+        const plain = { bars: [15, 20], plates: [{ kg: 5, count: 4 }, { kg: 20, count: 2 }], liftBars: { squat: 20, press: 15 } }
+        setup({
+            train_settings: [{ user_id: 'u1', days_per_week: 4, levels: lv, weight_step_kg: 2.5, equipment: plain }],
+            exercise_sets: [row('Back Squat'), row('Overhead Press')],
+        })
+        const r = await getProgramStart('madcow-5x5', TODAY)
+        expect(r.success && r.data.bests.squat.weight).toBe(70)
+        expect(r.success && r.data.bests.press.weight).toBe(75)
+    })
+})
+
 describe('settings', () => {
     it('unsaved: days from the profile, intermediate, 2.5 kg, saved false', async () => {
         setup({ profiles: [{ id: 'u1', available_days: 5 }] })
@@ -129,7 +189,7 @@ describe('settings', () => {
             success: true,
             data: {
                 saved: false,
-                settings: { daysPerWeek: 5, levels: { strength: 'intermediate', rower: 'intermediate', run: 'intermediate' }, weightStepKg: 2.5 },
+                settings: { daysPerWeek: 5, levels: { strength: 'intermediate', rower: 'intermediate', run: 'intermediate' }, weightStepKg: 2.5, equipment: null },
             },
         })
     })
@@ -145,7 +205,7 @@ describe('settings', () => {
         })
         expect(await getTrainSettings()).toEqual({
             success: true,
-            data: { saved: true, settings: { daysPerWeek: 3, levels: { strength: 'beginner', rower: 'intermediate', run: 'intermediate' }, weightStepKg: 1.25 } },
+            data: { saved: true, settings: { daysPerWeek: 3, levels: { strength: 'beginner', rower: 'intermediate', run: 'intermediate' }, weightStepKg: 1.25, equipment: null } },
         })
     })
     it('saving upserts train_settings and never writes to profiles', async () => {

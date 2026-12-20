@@ -157,7 +157,9 @@ describe('database types for 029', () => {
     }
 
     it.each(TABLES)('%s lists the migration\'s columns, alphabetically', table => {
-        const expected = sqlColumns(table).sort()
+        // 035 adds train_settings.equipment
+        const later = table === 'train_settings' ? ['equipment'] : []
+        const expected = [...sqlColumns(table), ...later].sort()
         expect(expected.length).toBeGreaterThan(4)
         for (const variant of ['Row', 'Insert', 'Update']) {
             expect(typeColumns(table, variant), variant).toEqual(expected)
