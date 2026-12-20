@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { fetchWindow, getToken, GarminHttpError } from '../client'
+import { fetchWindow, getToken, GarminHttpError, GarminNetworkError } from '../client'
+import { GarminShapeError } from '../map'
 
 const reply = (status: number, body: string) => new Response(body, { status })
 
@@ -23,6 +24,22 @@ describe('getToken', () => {
     }) as unknown as typeof fetch)
     expect(seen?.method).toBe('POST')
     expect((seen?.headers as Record<string, string>).Authorization).toBe('ApiKey secret')
+  })
+  it('treats a 200 with an empty body as a refusal, not an empty token', async () => {
+    await expect(getToken('k', tokenFetch(200, '  \n'))).rejects.toMatchObject({ name: 'GarminHttpError', step: 'token', status: 200 })
+  })
+  it('gives every request a timeout signal and counts a failed fetch as network', async () => {
+    let signal: AbortSignal | null | undefined
+    await getToken('k', (async (_u: unknown, init?: RequestInit) => {
+      signal = init?.signal
+      return reply(200, 't')
+    }) as unknown as typeof fetch)
+    expect(signal).toBeInstanceOf(AbortSignal)
+    const dropped = (async () => { throw new TypeError('fetch failed') }) as unknown as typeof fetch
+    const err = await getToken('k', dropped).catch((e) => e)
+    expect(err).toBeInstanceOf(GarminNetworkError)
+    expect(err).toMatchObject({ step: 'token' })
+    expect(err.message).not.toContain('fetch failed')
   })
   it('throws GarminHttpError("token", status) on a refusal', async () => {
     await expect(getToken('k', tokenFetch(500, 'no'))).rejects.toMatchObject({
@@ -102,5 +119,30 @@ describe('fetchWindow', () => {
     const err = await fetchWindow('t', '2026-12-01', '2026-12-01', fn).catch((e) => e)
     expect(err).toBeInstanceOf(GarminHttpError)
     expect(err).toMatchObject({ step, status: 503 })
+  })
+
+  it('sends a timeout signal on data requests and names a network failure by step', async () => {
+    const signals: unknown[] = []
+    const spy = (async (_u: string, init?: RequestInit) => {
+      signals.push(init?.signal)
+      throw new TypeError('fetch failed')
+    }) as unknown as typeof fetch
+    const err = await fetchWindow('t', '2026-12-01', '2026-12-01', spy).catch((e) => e)
+    expect(err).toBeInstanceOf(GarminNetworkError)
+    expect(err).toMatchObject({ step: 'summaries' })
+    expect(signals[0]).toBeInstanceOf(AbortSignal)
+  })
+
+  it('a 200 whose body is not JSON is a shape error naming the step', async () => {
+    const fn = (async () => reply(200, '<html>maintenance</html>')) as unknown as typeof fetch
+    const err = await fetchWindow('t', '2026-12-01', '2026-12-01', fn).catch((e) => e)
+    expect(err).toBeInstanceOf(GarminShapeError)
+    expect(err).toMatchObject({ endpoint: 'summaries' })
+  })
+
+  it('an activities page that is not a list fails the run', async () => {
+    const { fn } = router({ activityPages: [{ nope: 1 } as unknown as unknown[]] })
+    const err = await fetchWindow('t', '2026-12-01', '2026-12-01', fn).catch((e) => e)
+    expect(err).toMatchObject({ name: 'GarminShapeError', endpoint: 'activities' })
   })
 })

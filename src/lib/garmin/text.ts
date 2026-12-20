@@ -1,4 +1,4 @@
-import { addDays, mondayOf } from '@/lib/train/dates'
+import { addDays, mondayOf, utcDay } from '@/lib/train/dates'
 import type { GarminActivityRow, GarminDailyRow } from './types'
 
 const NO_READING = 'No reading'
@@ -59,7 +59,7 @@ export function readinessTiles(today: string, rows: GarminDailyRow[]): Tile[] {
     const max = row?.body_battery_max
     if (max == null) return missing('Body battery')
     const detail = ['Highest today']
-    if (row!.body_battery_latest != null) detail.push(`Now ${row!.body_battery_latest}`)
+    if (row!.body_battery_latest != null) detail.push(`Latest ${row!.body_battery_latest}`)
     return { title: 'Body battery', value: `${max}`, detail }
   })()
 
@@ -88,6 +88,9 @@ export function readinessTiles(today: string, rows: GarminDailyRow[]): Tile[] {
 }
 
 const clock = (d: Date) => `${pad(d.getHours())}:${pad(d.getMinutes())}`
+
+/** Local time of the machine it runs on, e.g. "Sun 20 Dec, 09:31". */
+export const stampText = (d: Date): string => `${DAYS[d.getDay()]} ${d.getDate()} ${MONTHS[d.getMonth()]}, ${clock(d)}`
 const sameDay = (a: Date, b: Date) =>
   a.getFullYear() === b.getFullYear() && a.getMonth() === b.getMonth() && a.getDate() === b.getDate()
 
@@ -97,7 +100,7 @@ export function updatedLine(lastOkAt: Date | null, now: Date): string | null {
     if (sameDay(lastOkAt, now)) return `From Garmin, updated ${clock(lastOkAt)}`
     return `From Garmin, updated yesterday ${clock(lastOkAt)}`
   }
-  return `Garmin has not updated since ${DAYS[lastOkAt.getDay()]} ${lastOkAt.getDate()} ${MONTHS[lastOkAt.getMonth()]}, ${clock(lastOkAt)}. It updates when your Mac is on.`
+  return `Garmin has not updated since ${stampText(lastOkAt)}. It updates when your Mac is on.`
 }
 
 const RUNNING = new Set(['running', 'treadmill_running', 'trail_running', 'track_running'])
@@ -145,14 +148,14 @@ export function weekList(today: string, acts: WeekActivity[]): { items: WeekItem
     .sort((a, b) => (a.start_local < b.start_local ? 1 : a.start_local > b.start_local ? -1 : 0))
 
   const items = inWeek.map((a): WeekItem => {
-    const [y, m, d] = a.start_local.slice(0, 10).split('-').map(Number)
-    const weekday = DAYS[new Date(Date.UTC(y, m - 1, d)).getUTCDay()]
+    const date = a.start_local.slice(0, 10)
+    const weekday = DAYS[new Date(utcDay(date)).getUTCDay()]
     return {
       id: a.id,
-      day: `${weekday} ${d}`,
+      day: `${weekday} ${Number(date.slice(8, 10))}`,
       kind: kindLabel(a.type_key),
       time: a.start_local.slice(11, 16),
-      duration: durationText(Math.round(a.duration_s / 60)),
+      duration: durationText(a.duration_s / 60),
       hr: a.avg_hr != null ? `${Math.round(a.avg_hr)} bpm` : null,
       load: a.training_load != null ? `load ${Math.round(a.training_load)}` : null,
       session: a.session,
@@ -164,7 +167,7 @@ export function weekList(today: string, acts: WeekActivity[]): { items: WeekItem
   const loads = inWeek.filter((a) => a.training_load != null)
   const load = loads.reduce((sum, a) => sum + (a.training_load as number), 0)
   const loadPart = loads.length > 0 ? `, load ${Math.round(load)}` : ''
-  return { items, total: `This week: ${durationText(Math.round(seconds / 60))}${loadPart}` }
+  return { items, total: `This week: ${durationText(seconds / 60)}${loadPart}` }
 }
 
 export function sessionLines(
@@ -177,7 +180,7 @@ export function sessionLines(
   const hr: string[] = []
   if (a.avg_hr != null) hr.push(`average ${Math.round(a.avg_hr)} bpm`)
   if (a.max_hr != null) hr.push(`highest ${Math.round(a.max_hr)} bpm`)
-  const time = durationText(Math.round(a.duration_s / 60))
+  const time = durationText(a.duration_s / 60)
   lines.push(hr.length > 0 ? `${time} · ${hr.join(', ')}` : time)
   if (a.calories != null) lines.push(`${Math.round(a.calories)} calories`)
   if (a.training_load != null) lines.push(`Training load ${Math.round(a.training_load)}`)

@@ -21,6 +21,17 @@ export function resolveWindow(args: ResolveArgs): DoctorReportWindow {
   }
 }
 
+/** A night with no reading is left out of the series: a 0 would draw a false crash in the doctor's chart. */
+export function presentSeries<T extends { date: string }>(
+  rows: T[],
+  pick: (row: T) => number | null,
+): { date: string; value: number }[] {
+  return rows.flatMap(row => {
+    const value = pick(row)
+    return value == null ? [] : [{ date: row.date, value }]
+  })
+}
+
 export async function buildDoctorReportSnapshot(params: {
   userId: string
   window: DoctorReportWindow
@@ -86,9 +97,9 @@ export async function buildDoctorReportSnapshot(params: {
     .order('date', { ascending: true })
 
   const garmin = {
-    sleep_daily: (dailies ?? []).map(d => ({ date: d.date, value: d.sleep_total_min ?? 0 })),
-    hrv_daily: (dailies ?? []).map(d => ({ date: d.date, value: d.hrv_overnight_avg ?? 0 })),
-    rhr_daily: (dailies ?? []).map(d => ({ date: d.date, value: d.resting_hr ?? 0 })),
+    sleep_daily: presentSeries(dailies ?? [], d => d.sleep_total_min),
+    hrv_daily: presentSeries(dailies ?? [], d => d.hrv_overnight_avg),
+    rhr_daily: presentSeries(dailies ?? [], d => d.resting_hr),
     vo2_trend: [] as { date: string; value: number }[],
   }
   const { data: vo2 } = await supabase

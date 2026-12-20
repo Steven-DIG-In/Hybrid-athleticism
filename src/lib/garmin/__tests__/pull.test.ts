@@ -3,16 +3,21 @@ import { join } from 'node:path'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { describe, expect, it } from 'vitest'
 import { createFakeSupabase } from '@/lib/__tests__/helpers/fake-supabase'
-import { pullDays, runPull } from '../pull'
+import { pullDays, pullNow, runPull } from '../pull'
 
 const fixture = (name: string) => readFileSync(join(__dirname, 'fixtures', name), 'utf8')
 const NOW = new Date('2026-12-20T08:00:00Z')
 const USER = 'user-1'
 
-function garminFetch(opts: { tokenStatus?: number; failOn?: [string, number]; body?: Record<string, string> } = {}) {
+function garminFetch(opts: { tokenStatus?: number; failOn?: [string, number]; body?: Record<string, string>; throwOn?: string; throwTimes?: number } = {}) {
   const urls: string[] = []
+  let thrown = 0
   const fn = (async (url: string) => {
     urls.push(url)
+    if (opts.throwOn && url.includes(opts.throwOn) && thrown < (opts.throwTimes ?? Infinity)) {
+      thrown++
+      throw new TypeError('fetch failed')
+    }
     if (url.includes('personal-api-key/token')) return new Response('tok', { status: opts.tokenStatus ?? 200 })
     if (opts.failOn && url.includes(opts.failOn[0])) return new Response('', { status: opts.failOn[1] })
     const body = (name: string) => opts.body?.[name] ?? fixture(name)
@@ -45,7 +50,7 @@ function setup(tables: Record<string, Record<string, unknown>[]> = {}, fetchOpts
   })
   const { fn, urls } = garminFetch(fetchOpts)
   const run = (days = 7) =>
-    runPull({ supabase: fake.client as unknown as SupabaseClient, fetchFn: fn, key: 'KEY', userId: USER, runner: 'mac', now: NOW, days })
+    runPull({ supabase: fake.client as unknown as SupabaseClient, fetchFn: fn, key: 'KEY', userId: USER, runner: 'mac', now: NOW, days, retryDelayMs: 0 })
   return { fake, urls, run }
 }
 
@@ -150,5 +155,78 @@ describe('pullDays', () => {
     expect(pullDays(new Date('2026-12-12T07:00:00Z'), NOW)).toBe(30)
     expect(pullDays(new Date('2026-12-13T08:00:00Z'), NOW)).toBe(7)
     expect(pullDays(new Date('2026-12-20T07:00:00Z'), NOW)).toBe(7)
+  })
+})
+
+describe('runPull — one bad activity', () => {
+  const acts = JSON.parse(fixture('activities.json')) as Record<string, unknown>[]
+
+  it('skips and counts it, and still saves and matches the rest', async () => {
+    const bad = { ...acts[0], activityId: 2000, startTimeGMT: 'not a time' }
+    const { fake, run } = setup({}, { body: { 'activities.json': JSON.stringify([...acts, bad]) } })
+    const result = await run()
+    expect(result).toMatchObject({ status: 'ok', activitiesWritten: 3, activitiesSkipped: 1, matched: 1 })
+    expect(fake.rows('garmin_activities').map((a) => a.garmin_id).sort()).toEqual([1000, 1001, 1002])
+  })
+
+  it('keeps the last of two rows with the same activityId', async () => {
+    const later = { ...acts[0], activityName: 'Second' }
+    const { fake, run } = setup({}, { body: { 'activities.json': JSON.stringify([acts[0], later, acts[1], acts[2]]) } })
+    const result = await run()
+    expect(result.activitiesWritten).toBe(3)
+    expect(fake.rows('garmin_activities').find((a) => a.garmin_id === 1000)?.name).toBe('Second')
+  })
+
+  it('an activities payload that is not a list still fails the run', async () => {
+    const { run } = setup({}, { body: { 'activities.json': '{"nope":1}' } })
+    expect(await run()).toMatchObject({ status: 'failed', failedStep: 'activities' })
+  })
+})
+
+describe('runPull — network failures', () => {
+  it('retries the token once after a network failure, then succeeds', async () => {
+    const { run, urls } = setup({}, { throwOn: 'personal-api-key/token', throwTimes: 1 })
+    expect(await run()).toMatchObject({ status: 'ok' })
+    expect(urls.filter((u) => u.includes('personal-api-key/token'))).toHaveLength(2)
+  })
+
+  it('records network, not unknown, when the retry fails too, and never retries a refusal', async () => {
+    const down = setup({}, { throwOn: 'personal-api-key/token' })
+    expect(await down.run()).toMatchObject({ status: 'failed', failedStep: 'network' })
+    expect(down.urls).toHaveLength(2)
+    expect(down.fake.rows('garmin_pull_runs')[0]).toMatchObject({ failed_step: 'network', http_status: null })
+
+    const refused = setup({}, { tokenStatus: 500 })
+    await refused.run()
+    expect(refused.urls).toHaveLength(1)
+  })
+
+  it('records network when a later endpoint cannot be reached', async () => {
+    const { run } = setup({}, { throwOn: '/hrv/' })
+    expect(await run()).toMatchObject({ status: 'failed', failedStep: 'network' })
+  })
+
+  it('a token reply with an empty body fails at token/200', async () => {
+    const empty = (async () => new Response('', { status: 200 })) as unknown as typeof fetch
+    const { fake } = setup()
+    const r = await runPull({ supabase: fake.client as unknown as SupabaseClient, fetchFn: empty, key: 'K', userId: USER, runner: 'mac', now: NOW, days: 7 })
+    expect(r).toMatchObject({ status: 'failed', failedStep: 'token', httpStatus: 200 })
+  })
+})
+
+describe('pullNow', () => {
+  const pull = (tables: Record<string, Record<string, unknown>[]>) => {
+    const { fake } = setup(tables)
+    const g = garminFetch()
+    return pullNow({ supabase: fake.client as unknown as SupabaseClient, fetchFn: g.fn, key: 'K', userId: USER, runner: 'vercel', now: NOW, retryDelayMs: 0 }).then(() => g.urls)
+  }
+  const starts = (urls: string[]) => urls.filter((u) => u.includes('dailysummaries')).length
+
+  it('pulls 30 days (5 ranges) when there is no ok run', async () => {
+    expect(starts(await pull({}))).toBe(5)
+  })
+  it('pulls 7 days (1 range) after a recent ok run', async () => {
+    const urls = await pull({ garmin_pull_runs: [{ id: 'r0', user_id: USER, status: 'ok', finished_at: '2026-12-20T05:00:00Z' }] })
+    expect(starts(urls)).toBe(1)
   })
 })

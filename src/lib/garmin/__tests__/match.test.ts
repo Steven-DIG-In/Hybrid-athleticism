@@ -19,6 +19,14 @@ describe('activityDomain', () => {
 })
 
 describe('matchActivities', () => {
+  it('does not match an activity 2 days in when the session was left open for 3', () => {
+    const left = session('w9', '2026-12-17T19:21:50Z', '2026-12-20T19:21:50Z')
+    expect(matchActivities([act('a', '2026-12-19T19:38:00Z')], [left])).toEqual([])
+  })
+  it('still matches within 4 hours of the start of a long-open session', () => {
+    const left = session('w9', '2026-12-17T19:21:50Z', '2026-12-20T19:21:50Z')
+    expect(matchActivities([act('a', '2026-12-17T23:20:00Z')], [left])).toHaveLength(1)
+  })
   it('matches the 17 Dec case', () => {
     expect(matchActivities([act('a', '2026-12-17T19:38:00Z')], [S])).toEqual([{ activityId: 'a', workoutId: 'w1' }])
   })

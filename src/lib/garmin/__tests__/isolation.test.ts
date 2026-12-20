@@ -11,7 +11,10 @@ function files(dir: string): string[] {
 
 describe('Garmin isolation', () => {
   it('nothing in src/lib/train imports @/lib/garmin', () => {
-    const offenders = files(join(process.cwd(), 'src/lib/train')).filter((f) => {
+    const scanned = files(join(process.cwd(), 'src/lib/train'))
+    // An empty scan would pass for the wrong reason (wrong cwd, moved folder).
+    expect(scanned.length).toBeGreaterThan(0)
+    const offenders = scanned.filter((f) => {
       const src = readFileSync(f, 'utf8')
       return /from\s+['"](@\/lib\/garmin|(\.\.?\/)+garmin)[^'"]*['"]/.test(src) || /@\/lib\/garmin/.test(src)
     })

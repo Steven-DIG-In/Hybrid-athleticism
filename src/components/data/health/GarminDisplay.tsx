@@ -1,6 +1,7 @@
 'use client'
 
-import { durationText } from '@/lib/garmin/text'
+import { useSyncExternalStore } from 'react'
+import { durationText, stampText } from '@/lib/garmin/text'
 import type { GarminDailyRow } from '@/lib/garmin/types'
 
 export type LastRun = {
@@ -11,36 +12,42 @@ export type LastRun = {
 }
 type Vo2 = { measured_on: string; modality: string; vo2_max: number }
 
-const DAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat']
-const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
-const pad = (n: number) => String(n).padStart(2, '0')
 const NONE = '–'
+const subscribeNever = () => () => {}
 
-/** Local time of the browser, e.g. "Sun 20 Dec, 09:31". */
-export function pullTime(iso: string): string {
-  const d = new Date(iso)
-  return `${DAYS[d.getDay()]} ${d.getDate()} ${MONTHS[d.getMonth()]}, ${pad(d.getHours())}:${pad(d.getMinutes())}`
-}
-
-export function lastPullLine(run: LastRun): string {
-  const when = run.finished_at ? pullTime(run.finished_at) : 'not finished'
+export function lastPullLine(run: LastRun, label = 'Last pull'): string {
+  const when = run.finished_at ? stampText(new Date(run.finished_at)) : 'not finished'
   const how =
     run.status === 'ok' ? 'ok'
     : run.status === 'rate_limited' ? 'rate limited'
     : run.status === 'failed' ? `failed at ${run.failed_step ?? 'unknown'}`
     : 'no result'
   const from = run.runner === 'mac' ? 'your Mac' : 'Vercel'
-  return `Last pull: ${when}, ${how}, from ${from}`
+  return `${label}: ${when}, ${how}, from ${from}`
+}
+
+/**
+ * The last good pull, and a second line when the newest run failed after it.
+ * A run still going (no status yet) is not a failure.
+ */
+export function pullLines(lastOk: LastRun | null, latest: LastRun | null): string[] {
+  const lines = lastOk ? [lastPullLine(lastOk)] : []
+  if (latest && (latest.status === 'failed' || latest.status === 'rate_limited')) {
+    lines.push(lastPullLine(latest, 'Last failed pull'))
+  }
+  return lines
 }
 
 const num = (v: number | null) => (v == null ? NONE : String(v))
 
-export function GarminDisplay({ lastRun, dailies, vo2 }: { lastRun: LastRun | null; dailies: GarminDailyRow[]; vo2: Vo2[] }) {
+export function GarminDisplay({ lastOk, lastRun, dailies, vo2 }: { lastOk: LastRun | null; lastRun: LastRun | null; dailies: GarminDailyRow[]; vo2: Vo2[] }) {
+  // Times are the browser's local time, so they are written only after mount; the server's zone would not match.
+  const mounted = useSyncExternalStore(subscribeNever, () => true, () => false)
   return (
     <div className="p-4 space-y-4">
       <h1 className="text-xl font-space-grotesk">Garmin</h1>
       <p className="text-sm text-neutral-400">Your Mac pulls Garmin every 3 hours, at 09:30 and when it wakes.</p>
-      {lastRun && <p className="text-xs text-neutral-500">{lastPullLine(lastRun)}</p>}
+      {mounted && pullLines(lastOk, lastRun).map(line => <p key={line} className="text-xs text-neutral-500">{line}</p>)}
       {dailies.length === 0 ? (
         <p className="text-sm text-neutral-500">No Garmin days yet.</p>
       ) : (

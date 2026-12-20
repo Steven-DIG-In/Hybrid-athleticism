@@ -3,6 +3,8 @@ import type { Domain } from '@/lib/train/format'
 const MIN = 60_000
 // Garmin can start recording a little before the athlete taps Start in the app.
 const LEAD_MS = 30 * MIN
+// A session left open for days must not claim an activity from days later.
+const MAX_SESSION_MS = 4 * 60 * MIN
 
 const DOMAINS: Record<string, Domain> = {
   strength_training: 'strength',
@@ -27,8 +29,9 @@ export function matchActivities(
     .map((a) => ({ id: a.id, start: Date.parse(a.startGmt), domain: activityDomain(a.typeKey) }))
     .filter((a) => a.domain !== null && !Number.isNaN(a.start))
   const sess = sessions
-    .map((s) => ({ ...s, from: Date.parse(s.startedAt), to: Date.parse(s.finishedAt) }))
-    .filter((s) => !Number.isNaN(s.from) && !Number.isNaN(s.to))
+    .map((s) => ({ ...s, from: Date.parse(s.startedAt), finish: Date.parse(s.finishedAt) }))
+    .filter((s) => !Number.isNaN(s.from) && !Number.isNaN(s.finish))
+    .map((s) => ({ ...s, to: Math.min(s.finish, s.from + MAX_SESSION_MS) }))
 
   // Every fitting pair, closest start first, so an activity in two windows goes to the
   // closer session and a session takes its closest activity. Ties: earlier session, then earlier activity.

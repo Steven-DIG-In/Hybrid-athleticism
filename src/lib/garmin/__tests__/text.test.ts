@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { durationText, readinessTiles, updatedLine, kindLabel, weekList, sessionLines, type WeekActivity } from '../text'
+import { stampText, durationText, readinessTiles, updatedLine, kindLabel, weekList, sessionLines, type WeekActivity } from '../text'
 import type { GarminDailyRow } from '../types'
 
 const row = (date: string, o: Partial<GarminDailyRow> = {}): GarminDailyRow => ({
@@ -35,7 +35,7 @@ describe('readinessTiles', () => {
     expect(readinessTiles(today, rows)).toEqual([
       { title: 'Sleep', value: '7 h 20 min', detail: ['Score 82', '40 min short of your need of 8 h'] },
       { title: 'HRV', value: '56 ms', detail: ['Balanced', 'Your balanced range 48 to 62 ms'] },
-      { title: 'Body battery', value: '88', detail: ['Highest today', 'Now 64'] },
+      { title: 'Body battery', value: '88', detail: ['Highest today', 'Latest 64'] },
       { title: 'Resting heart rate', value: '55 bpm', detail: ['3 above your 7-day average of 52'] },
     ])
   })
@@ -132,4 +132,8 @@ describe('sessionLines', () => {
       sessionLines({ duration_s: 2880, avg_hr: null, max_hr: null, calories: null, training_load: null, aerobic_effect: null, anaerobic_effect: null, active_sets: null }),
     ).toEqual(['48 min'])
   })
+})
+
+describe('stampText', () => {
+  it('weekday, day, month, local time', () => expect(stampText(new Date(2026, 11, 20, 9, 31))).toBe('Sun 20 Dec, 09:31'))
 })
