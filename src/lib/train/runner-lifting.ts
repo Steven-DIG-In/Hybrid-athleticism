@@ -1,4 +1,4 @@
-import { roundToLoadable, type Loading } from './loading'
+import { nextLoadable, roundToLoadable, type Loading } from './loading'
 import { num } from './numbers'
 import type {
   PrescribedItem,
@@ -33,7 +33,7 @@ function setWeight(set: RampSet, ls: LiftState, loading: Loading, slotProgresses
   // always at least one loadable jump above today's. Warm-up sets in a progressing
   // slot follow the published tables with no such floor.
   if (!slotProgresses && ls.next > ls.current) {
-    return Math.max(shown, round(ls.current * set.fraction) + loading.step)
+    return Math.max(shown, nextLoadable(ls.current * set.fraction, loading))
   }
   return shown
 }

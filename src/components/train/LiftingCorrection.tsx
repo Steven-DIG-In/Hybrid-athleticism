@@ -4,6 +4,7 @@ import { useReducer } from "react"
 import { Button } from "@/components/ui/button"
 import { correctTrainSession } from "@/lib/actions/train-sessions.actions"
 import type { TrainSessionView } from "@/lib/actions/train-sessions.helpers"
+import { inputStep } from "@/lib/train/loading"
 import { focusSoon } from "./focus"
 import { CountsMark, LiftSections } from "./LiftSections"
 import { SetEditor } from "./SetEditor"
@@ -60,7 +61,7 @@ export function LiftingCorrection({
                         {set.editing ? (
                             <SetEditor
                                 set={set}
-                                step={rx.loading.step}
+                                step={inputStep(rx.loading)}
                                 onType={(field, text) => dispatch({ type: "type", id: set.id, field, text })}
                                 save={{ label: "Keep", onClick: () => keep(set) }}
                                 cancel={{ label: "Undo", onClick: () => close("cancel", set) }}
