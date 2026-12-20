@@ -10,6 +10,7 @@ import type { TrainHomeProgram } from "@/lib/actions/train-sessions.helpers"
 import { HomeCard } from "./HomeCard"
 import { HomeNotices, RESUME_ID } from "./HomeNotices"
 import { LoadView } from "./LoadView"
+import { SECTION_HEADING } from "./styles"
 import { LoadedSettings } from "./SettingsScreen"
 import { DAYS_HASH, groupPrograms, weekStrip } from "./train-days.state"
 import { pastLabel } from "./train-home.state"
@@ -17,7 +18,6 @@ import { useHome } from "./use-home"
 import { WeekStrip } from "./WeekStrip"
 
 const ROW = "flex items-center min-h-11 text-sm font-space-grotesk font-semibold"
-const HEADING = "text-xs font-mono uppercase tracking-wider text-neutral-400"
 
 export function TrainHome() {
     const { state, retry, refresh, start, starting, change, busy, error, actedOn } = useHome()
@@ -59,17 +59,17 @@ export function TrainHome() {
                         {groups.mode === "days" ? (
                             <>
                                 <section className="space-y-2">
-                                    <h2 className={HEADING}>This week</h2>
+                                    <h2 className={SECTION_HEADING}>This week</h2>
                                     <WeekStrip days={weekStrip(home, today)} />
                                 </section>
                                 <section className="space-y-3">
-                                    <h2 className={HEADING}>Today</h2>
+                                    <h2 className={SECTION_HEADING}>Today</h2>
                                     {groups.note && <p className="text-sm font-inter text-neutral-300">{groups.note}</p>}
                                     {groups.today.map(({ program, extra }) => card(program, { extra }))}
                                 </section>
                                 {groups.other.length > 0 && (
                                     <section className="space-y-3">
-                                        <h2 className={HEADING}>Another day</h2>
+                                        <h2 className={SECTION_HEADING}>Another day</h2>
                                         {groups.other.map(({ program, next }) => card(program, { next }))}
                                     </section>
                                 )}
@@ -112,7 +112,7 @@ export function TrainHome() {
 
                         {home.paused.length > 0 && (
                             <section className="space-y-1">
-                                <h2 className={HEADING}>Paused</h2>
+                                <h2 className={SECTION_HEADING}>Paused</h2>
                                 {home.paused.map(p => (
                                     <Link key={p.enrolmentId} href={`/train/programs/${p.enrolmentId}`} className={cn(ROW, "text-cyan-400")}>
                                         {p.name}
@@ -122,7 +122,7 @@ export function TrainHome() {
                         )}
                         {home.past.length > 0 && (
                             <section className="space-y-1">
-                                <h2 className={HEADING}>Past programs</h2>
+                                <h2 className={SECTION_HEADING}>Past programs</h2>
                                 {home.past.map(p => (
                                     <Link key={p.enrolmentId} href={`/train/programs/${p.enrolmentId}`} className={cn(ROW, "text-neutral-300 hover:text-white")}>
                                         {pastLabel(p, today)}
