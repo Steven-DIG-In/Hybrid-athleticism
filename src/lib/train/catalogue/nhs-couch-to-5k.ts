@@ -1,4 +1,5 @@
 import type { ProgramDefinition, SessionDef } from '../format'
+import { easyRoughDayTip } from './rough-day'
 
 type Block = { kind: 'run' | 'walk'; seconds: number; label?: string }
 
@@ -71,7 +72,7 @@ export const nhsCouchTo5k: ProgramDefinition = {
     { text: 'It is fine to repeat any run or week.', from: 'source' },
     { text: 'You can always come back to the plan at any time.', from: 'source' },
     { text: 'Keep the warm-up and cool-down walks, even on a busy day: they are part of the run.', from: 'ours' },
-    { text: 'Rough day is 15 minutes of brisk walking, and the planned run stays next.', from: 'app' },
+    easyRoughDayTip('15 minutes of brisk walking', 'run'),
     { text: "Repeat this week, on your program's page, takes you back to the first run of the week.", from: 'app' },
   ],
   kit: [],

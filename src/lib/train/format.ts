@@ -359,7 +359,6 @@ export const programStateSchema = z.object({
 export type Tip = z.infer<typeof tipSchema>
 export type TipSource = Tip['from']
 export type Fact = z.infer<typeof factSchema>
-export type ProgramTime = z.infer<typeof timeSchema>
 
 export type Domain = z.infer<typeof domainSchema>
 export type Level = z.infer<typeof levelSchema>

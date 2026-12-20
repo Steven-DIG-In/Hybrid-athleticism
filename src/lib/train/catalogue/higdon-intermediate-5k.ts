@@ -1,4 +1,5 @@
 import type { ProgramDefinition, SessionDef } from '../format'
+import { easyRoughDayTip } from './rough-day'
 
 const EASY_NOTE = 'At an easy pace: you should be able to talk with a training partner. Walk if you need to.'
 const LONG_NOTE = 'At a comfortable pace, not worrying about speed or distance.'
@@ -115,7 +116,7 @@ export const higdonIntermediate5k: ProgramDefinition = {
     { text: 'Strength and stretching workouts can go on whatever day suits you.', from: 'source' },
     { text: 'If you must cut, shorten an easy run. Keep the 400 m repeats, the tempo runs, the long run, the test and the race whole.', from: 'ours' },
     { text: 'Keep the warm-up before the 400 m repeats: they are run hard.', from: 'ours' },
-    { text: 'Rough day is 15 easy minutes of running, and the planned run stays next.', from: 'app' },
+    easyRoughDayTip('15 easy minutes of running', 'run'),
   ],
   kit: [],
   description:

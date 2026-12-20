@@ -1,4 +1,5 @@
 import type { ProgramDefinition, SessionDef } from '../format'
+import { easyRoughDayTip } from './rough-day'
 
 const TEST_NOTE = 'Do not start too fast: row it evenly, or start 1 to 2 seconds per 500 m slower and finish faster.'
 
@@ -84,7 +85,7 @@ export const concept2TwoK12: ProgramDefinition = {
   shortOnTime: [
     { text: 'The fourth workout each week is optional.', from: 'source' },
     { text: 'On a short day, warm up for 5 minutes rather than skip it, and row the whole workout.', from: 'ours' },
-    { text: 'Rough day is 15 easy minutes of rowing, and the planned session stays next.', from: 'app' },
+    easyRoughDayTip('15 easy minutes of rowing', 'session'),
   ],
   kit: ['rower'],
   description:

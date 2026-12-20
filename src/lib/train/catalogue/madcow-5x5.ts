@@ -1,4 +1,5 @@
 import type { ProgramDefinition, RampSet, SessionDef } from '../format'
+import { roughDayTip } from './rough-day'
 
 const ramp = (of: RampSet['of'], fractions: number[], reps = 5, progressLast = false): RampSet[] =>
   fractions.map((fraction, i) => ({
@@ -74,7 +75,7 @@ export const madcow5x5: ProgramDefinition = {
     { text: 'Rest 1 to 2 minutes after the lighter ramp sets. Keep 3 to 5 minutes for the heavier sets and the top set.', from: 'source' },
     { text: "Do not skip day C's back-off set: it changes the program and can stall your progress.", from: 'source' },
     { text: "If you must cut a set, keep each lift's top set: it is the one that moves your weights up.", from: 'ours' },
-    { text: 'Rough day does the first lift only. It counts as the session, and the lifts you skip keep their weights.', from: 'app' },
+    roughDayTip('does the first lift only. It counts as the session, and the lifts you skip keep their weights.'),
   ],
   kit: ['barbell_rack'],
   description:

@@ -1,4 +1,5 @@
 import type { ProgramDefinition, SessionDef, Slot, Tip } from '../format'
+import { easyRoughDayTip } from './rough-day'
 
 /** Equal pieces with the same rest after each, none after the last. */
 const equal = (count: number, meters: number, restSec: number) =>
@@ -52,7 +53,7 @@ const PETE_SHORT_ON_TIME: Tip[] = [
   { text: 'On a short day, shorten a steady row first and keep the interval sessions whole.', from: 'ours' },
   { text: 'Keep the full rest between interval pieces: your pace targets assume it.', from: 'ours' },
   { text: 'A steady row ended short still counts as done.', from: 'app' },
-  { text: 'Rough day is 15 easy minutes of rowing, and the planned session stays next.', from: 'app' },
+  easyRoughDayTip('15 easy minutes of rowing', 'session'),
 ]
 
 export const petePlan: ProgramDefinition = {
@@ -147,7 +148,7 @@ const weekV2 = (n: number): SessionDef[] => [
 export const petePlanV2: ProgramDefinition = {
   ...petePlan,
   version: 2,
-  time: { warmUp: [0, 15], work: [20, 75], coolDown: [5, 5], session: [30, 80], weekHours: [4, 7] },
+  time: { ...petePlan.time, weekHours: [4, 7] },
   estimated: ['warmUp', 'work', 'coolDown'],
   // No extra session: every picked day takes the next session in the queue.
   extraSession: undefined,

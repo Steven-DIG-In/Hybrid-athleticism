@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest'
 import { CATALOGUE, getProgram, liftNames } from '../catalogue'
-import { guidanceOf, programSchema, type Fact, type ProgramDefinition, type ProgramTime, type Tip } from '../format'
+import { guidanceOf, programSchema, type Fact, type ProgramDefinition, type Tip } from '../format'
 import { advance, prescribe, start } from '../runner'
 
 const clone = (): ProgramDefinition => structuredClone(getProgram('madcow-5x5')!)
@@ -239,7 +239,7 @@ describe('Pete Plan version 2', () => {
 })
 
 describe('facts and guidance', () => {
-  const FACTS: { key: string; version: number; time: ProgramTime; estimated: Fact[] }[] = [
+  const FACTS: { key: string; version: number; time: ProgramDefinition['time']; estimated: Fact[] }[] = [
     { key: 'madcow-5x5', version: 1, time: { warmUp: [5, 10], work: [45, 60], coolDown: [5, 10], session: [55, 80], weekHours: [2.5, 4] }, estimated: ['warmUp', 'work', 'coolDown'] },
     { key: 'pete-plan', version: 1, time: { warmUp: [0, 15], work: [20, 75], coolDown: [5, 5], session: [30, 80], weekHours: [1.5, 7.5] }, estimated: ['days', 'warmUp', 'work', 'coolDown'] },
     { key: 'pete-plan', version: 2, time: { warmUp: [0, 15], work: [20, 75], coolDown: [5, 5], session: [30, 80], weekHours: [4, 7] }, estimated: ['warmUp', 'work', 'coolDown'] },
@@ -410,6 +410,21 @@ describe('facts and guidance', () => {
     }
     expect(rough('nhs-couch-to-5k').rx.items[0]).toMatchObject({ kind: 'easy', minutes: 15, sport: 'walk' })
     expect(rough('higdon-intermediate-5k').rx.items[0]).toMatchObject({ kind: 'easy', minutes: 15, sport: 'run' })
+  })
+
+  it('words each program\'s Rough day tip as it always was', () => {
+    const ROUGH: [string, number, string][] = [
+      ['madcow-5x5', 1, 'Rough day does the first lift only. It counts as the session, and the lifts you skip keep their weights.'],
+      ['pete-plan', 1, 'Rough day is 15 easy minutes of rowing, and the planned session stays next.'],
+      ['pete-plan', 2, 'Rough day is 15 easy minutes of rowing, and the planned session stays next.'],
+      ['concept2-2k-12-week', 1, 'Rough day is 15 easy minutes of rowing, and the planned session stays next.'],
+      ['nhs-couch-to-5k', 1, 'Rough day is 15 minutes of brisk walking, and the planned run stays next.'],
+      ['higdon-intermediate-5k', 1, 'Rough day is 15 easy minutes of running, and the planned run stays next.'],
+    ]
+    for (const [key, version, text] of ROUGH) {
+      const tips = getProgram(key, version)!.shortOnTime.filter((t) => t.text.startsWith('Rough day'))
+      expect(tips).toEqual([{ text, from: 'app' }])
+    }
   })
 
   it('guidanceOf takes the three fields only', () => {
