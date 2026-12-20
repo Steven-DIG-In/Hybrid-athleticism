@@ -16,7 +16,7 @@ import { usesCardioSlots } from "@/lib/train/runner"
 import { useLoad } from "./use-load"
 import { SECTION_HEADING } from "./styles"
 
-function Numbers({ title, rows }: { title: string; rows: { label: string; value: string; date?: string }[] }) {
+function Numbers({ title, rows }: { title: string; rows: { label: string; value: string; date?: string; detail?: string }[] }) {
     return (
         <section className="space-y-2">
             <h2 className={SECTION_HEADING}>{title}</h2>
@@ -27,6 +27,7 @@ function Numbers({ title, rows }: { title: string; rows: { label: string; value:
                         <dd className="text-right text-white">
                             {row.value}
                             {row.date && <span className="block text-xs text-neutral-400">{row.date}</span>}
+                            {row.detail && <span className="block text-xs text-neutral-400">{row.detail}</span>}
                         </dd>
                     </div>
                 ))}

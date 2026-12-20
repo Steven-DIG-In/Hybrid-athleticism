@@ -7,8 +7,10 @@ import { cn } from "@/lib/utils"
 import { saveTrainSettings } from "@/lib/actions/train-programs.actions"
 import { DOMAINS, type TrainSettings } from "@/lib/actions/train-programs.helpers"
 import type { Domain, Level } from "@/lib/train/format"
+import { liftKeysOfCatalogue } from "@/lib/train/lift-keys"
 import { DOMAIN_LABELS, LEVEL_LABELS } from "./program-text"
-import { buildSettings, STEP_CHOICES } from "./settings-form.state"
+import { EquipmentSection } from "./EquipmentSection"
+import { buildEquipment, buildSettings, equipmentFormFrom, showStepControl, STEP_CHOICES } from "./settings-form.state"
 import { parseDecimal } from "./start-form.state"
 import { useAction } from "./use-action"
 
@@ -35,17 +37,22 @@ function Choice({ pressed, onClick, children, className }: {
     )
 }
 
-/** Days a week, a level per domain, the smallest weight jump. `onSaved` runs after a successful save. */
-export function SettingsForm({ initial, onSaved }: { initial: TrainSettings; onSaved: () => void }) {
+/** Days a week, a level per domain, the equipment and (until equipment is saved) the smallest weight jump. `onSaved` runs after a successful save. */
+export function SettingsForm({ initial, kit: initialKit, onSaved }: { initial: TrainSettings; kit: string[]; onSaved: () => void }) {
     const [days, setDays] = useState(initial.daysPerWeek)
     const [levels, setLevels] = useState<Record<Domain, Level>>(initial.levels)
     const [stepText, setStepText] = useState(String(initial.weightStepKg))
+    const liftKeys = liftKeysOfCatalogue()
+    const [kit, setKit] = useState(initialKit)
+    const [equipment, setEquipment] = useState(() => equipmentFormFrom(initial.equipment, liftKeys))
     const { run, busy, error, setError } = useAction()
 
     const save = () => {
         const built = buildSettings({ days, levels, stepText })
         if ("error" in built) return setError(built.error)
-        void run(() => saveTrainSettings(built.settings), { done: onSaved })
+        // The server checks the equipment again; building it here only settles each lift's bar.
+        const input = { ...built.settings, equipment: buildEquipment(equipment, liftKeys), kit }
+        void run(() => saveTrainSettings(input), { done: onSaved })
     }
 
     const stepValue = parseDecimal(stepText)
@@ -82,6 +89,9 @@ export function SettingsForm({ initial, onSaved }: { initial: TrainSettings; onS
                 </fieldset>
             ))}
 
+            <EquipmentSection kit={kit} onKit={setKit} form={equipment} onForm={setEquipment} liftKeys={liftKeys} />
+
+            {showStepControl(initial.equipment) && (
             <fieldset className="space-y-2">
                 <legend className={LABEL}>Smallest jump you can load on the bar</legend>
                 <div className="grid grid-cols-3 gap-2">
@@ -101,6 +111,7 @@ export function SettingsForm({ initial, onSaved }: { initial: TrainSettings; onS
                     className="text-base"
                 />
             </fieldset>
+            )}
 
             {error && <p id="train-settings-error" role="alert" className="text-sm font-inter text-red-400">{error}</p>}
             <Button type="submit" disabled={busy} className="w-full h-14">{busy ? "Saving..." : "Save"}</Button>

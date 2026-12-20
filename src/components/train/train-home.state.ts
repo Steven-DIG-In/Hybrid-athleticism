@@ -1,7 +1,7 @@
 import type { EnrolmentPage, TrainHome, TrainHomeProgram } from '@/lib/actions/train-sessions.helpers'
 import { daysBetween } from '@/lib/train/dates'
 import type { Domain, Prescription, ProgramDefinition, ProgramState } from '@/lib/train/format'
-import { roundToLoadable } from '@/lib/train/loading'
+import { isPlates, maxLoadable, platesText, roundToLoadable } from '@/lib/train/loading'
 import { clock, metres, num, runDistance } from '@/lib/train/numbers'
 import { canRepeatWeek, currentWeek, nextSessionKey, usesCardioSlots } from '@/lib/train/runner'
 import { formatPace } from '@/lib/train/runner-rower'
@@ -86,7 +86,7 @@ export function progressLine(def: ProgramDefinition, state: ProgramState, status
 export function currentNumbers(
     { def, state, status, loading }: Pick<EnrolmentPage, 'def' | 'state' | 'status' | 'loading'>,
     today: string,
-): { rows: { label: string; value: string }[]; note: string | null } {
+): { rows: { label: string; value: string; detail?: string }[]; note: string | null } {
     const now = isLive(status) ? applyTimeOff(def, state, today) : { state, reason: null }
     if (usesCardioSlots(def)) {
         const { lastTest, shapes, targetFiveK } = now.state
@@ -117,10 +117,13 @@ export function currentNumbers(
     }
     return {
         note: now.reason,
-        rows: Object.entries(def.lifts).map(([key, lift]) => ({
-            label: lift.name,
-            value: `${num(roundToLoadable(now.state.lifts[key].next, loading, key))} kg`,
-        })),
+        rows: Object.entries(def.lifts).map(([key, lift]) => {
+            const next = now.state.lifts[key].next
+            const shown = roundToLoadable(next, loading, key)
+            const stop = isPlates(loading) && next > maxLoadable(loading, key) + 1e-9
+            const detail = stop ? `Your plates stop at ${num(maxLoadable(loading, key))} kg.` : platesText(shown, loading, key)
+            return { label: lift.name, value: `${num(shown)} kg`, ...(detail ? { detail } : {}) }
+        }),
     }
 }
 

@@ -189,6 +189,7 @@ describe('settings', () => {
             success: true,
             data: {
                 saved: false,
+                kit: [],
                 settings: { daysPerWeek: 5, levels: { strength: 'intermediate', rower: 'intermediate', run: 'intermediate' }, weightStepKg: 2.5, equipment: null },
             },
         })
@@ -205,8 +206,26 @@ describe('settings', () => {
         })
         expect(await getTrainSettings()).toEqual({
             success: true,
-            data: { saved: true, settings: { daysPerWeek: 3, levels: { strength: 'beginner', rower: 'intermediate', run: 'intermediate' }, weightStepKg: 1.25, equipment: null } },
+            data: { saved: true, kit: [], settings: { daysPerWeek: 3, levels: { strength: 'beginner', rower: 'intermediate', run: 'intermediate' }, weightStepKg: 1.25, equipment: null } },
         })
+    })
+    it('returns the kit list from the profile', async () => {
+        setup({ profiles: [{ id: 'u1', available_days: 5, equipment_list: ['barbell_rack', 'rower'] }] })
+        const r = await getTrainSettings()
+        expect(r.success && r.data.kit).toEqual(['barbell_rack', 'rower'])
+    })
+    it('a kit list that cannot be read comes back empty and does not fail the screen', async () => {
+        // a saved settings row, so the kit is the only read of profiles
+        setup({
+            profiles: [{ id: 'u1', available_days: 5, equipment_list: ['rower'] }],
+            train_settings: [{ user_id: 'u1', days_per_week: 3, levels: { strength: 'beginner' }, weight_step_kg: 1.25 }],
+        })
+        const log = vi.spyOn(console, 'error').mockImplementation(() => {})
+        fake.failNext('profiles', 'select', { message: 'boom' })
+        const r = await getTrainSettings()
+        expect(r.success && r.data.kit).toEqual([])
+        expect(r.success && r.data.saved).toBe(true)
+        expect(log).toHaveBeenCalled()
     })
     it('saving upserts train_settings and never writes to profiles', async () => {
         setup({ profiles: [{ id: 'u1', available_days: 5 }] })

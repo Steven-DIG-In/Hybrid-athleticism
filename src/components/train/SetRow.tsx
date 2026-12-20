@@ -6,8 +6,10 @@ import { canUndo, failureText, textLabel, textsOf, tickAction, type TrainSet } f
 const TICK_LABEL = { save: "Save", clear: "Saved. Mark as not done:", wait: "Saving" }
 
 /** One set while logging: a box for the weight, a box for the reps and a tick that saves them. */
-export function SetRow({ set, onType, onTick, onUndo, disabled }: {
+export function SetRow({ set, onType, onTick, onUndo, disabled, plates }: {
     set: TrainSet
+    /** The plates a side for the planned weight, e.g. "20 + 10 a side"; nothing when null. */
+    plates?: string | null
     onType: (field: "weight" | "reps", text: string) => void
     onTick: () => void
     onUndo: () => void
@@ -59,6 +61,8 @@ export function SetRow({ set, onType, onTick, onUndo, disabled }: {
                     <Check className="h-7 w-7" />
                 </button>
             </div>
+            {/* Under the weight box: the first box, after the set number. */}
+            {plates && <p className="pl-8 text-xs font-inter text-neutral-400">{plates}</p>}
             <div className="flex items-center justify-between gap-3 text-xs font-inter text-neutral-300">
                 {/* Always there, because a live region added together with its text is not read out. */}
                 <p role="status">

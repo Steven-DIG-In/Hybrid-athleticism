@@ -11,14 +11,14 @@ export function LoadedSettings({ onSaved }: { onSaved: () => void }) {
     const { state, retry } = useLoad(getTrainSettings)
     return (
         <LoadView state={state} retry={retry}>
-            {({ settings, saved }) => (
+            {({ settings, saved, kit }) => (
                 <div className="space-y-4">
                     {!saved && (
                         <p className="text-sm font-inter text-neutral-300">
                             These are starting guesses. Check them, then save.
                         </p>
                     )}
-                    <SettingsForm initial={settings} onSaved={onSaved} />
+                    <SettingsForm initial={settings} kit={kit} onSaved={onSaved} />
                 </div>
             )}
         </LoadView>

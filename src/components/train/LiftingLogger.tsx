@@ -7,6 +7,7 @@ import { RestTimer, suggestRestSeconds } from "@/components/workout/RestTimer"
 import { callAction, guardUnload, localDateString, NO_CONNECTION } from "@/components/workout/blank-session.state"
 import { clearTrainSet, saveTrainSet } from "@/lib/actions/train-sessions.actions"
 import type { TrainSessionView } from "@/lib/actions/train-sessions.helpers"
+import { platesText } from "@/lib/train/loading"
 import { ConfirmPanel } from "./ConfirmPanel"
 import { focusSoon } from "./focus"
 import { isSessionOver } from "./session-check"
@@ -148,6 +149,7 @@ export function LiftingLogger({ view, finishing, recheck, feel }: {
                                 onTick={() => tick(set)}
                                 onUndo={() => dispatch({ type: "cancel", id: set.id })}
                                 disabled={finishing.busy}
+                                plates={platesText(set.target.weight, rx.loading, lift.lift)}
                             />
                         </li>
                     ))}

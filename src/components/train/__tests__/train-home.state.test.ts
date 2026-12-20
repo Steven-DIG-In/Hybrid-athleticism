@@ -125,7 +125,19 @@ describe('program page', () => {
         const state = start(madcow, { bests: { squat: 100, bench: 80, row: 70, press: 50, deadlift: 120 }, rowed: [] })
         state.lifts.squat.next = 77.5
         const rows = currentNumbers({ def: madcow, state, status: 'active', loading: plates }, '2026-12-16').rows
-        expect(rows[0]).toEqual({ label: 'Back Squat', value: '80 kg' })
+        // 80 on the 20 kg bar: 30 a side
+        expect(rows[0]).toEqual({ label: 'Back Squat', value: '80 kg', detail: '20 + 10 a side' })
+    })
+    it('lifts on his plates: a next weight past the heaviest total says where his plates stop', () => {
+        const plates = { kind: 'plates' as const, plates: [{ kg: 10, perSide: 1 }], bars: {}, defaultBar: 20 }
+        const state = start(madcow, { bests: { squat: 100, bench: 80, row: 70, press: 50, deadlift: 120 }, rowed: [] })
+        const rows = currentNumbers({ def: madcow, state, status: 'active', loading: plates }, '2026-12-16').rows
+        expect(rows[0]).toEqual({ label: 'Back Squat', value: '40 kg', detail: 'Your plates stop at 40 kg.' })
+    })
+    it('lifts on the old step loading: no second line', () => {
+        const state = start(madcow, { bests: { squat: 100, bench: 80, row: 70, press: 50, deadlift: 120 }, rowed: [] })
+        const rows = currentNumbers({ def: madcow, state, status: 'active', loading }, '2026-12-16').rows
+        expect(rows.every(r => !('detail' in r))).toBe(true)
     })
     it('lifts: each next weight is rounded on that lift\'s own bar', () => {
         const bars = { kind: 'plates' as const, plates: [{ kg: 1.25, perSide: 2 }, { kg: 5, perSide: 1 }, { kg: 10, perSide: 1 }, { kg: 15, perSide: 2 }, { kg: 20, perSide: 1 }], bars: { press: 15 }, defaultBar: 20 }
@@ -135,6 +147,7 @@ describe('program page', () => {
         const rows = currentNumbers({ def: madcow, state, status: 'active', loading: bars }, '2026-12-16').rows
         expect(rows.find(r => r.label === 'Back Squat')?.value).toBe('80 kg')
         expect(rows.find(r => r.label === 'Overhead Press')?.value).toBe('77.5 kg')
+        expect(rows.find(r => r.label === 'Overhead Press')?.detail).toBe('20 + 10 + 1.25 a side')
     })
     it('rower: a target for each session in the cycle, slowed for time off as on the home screen', () => {
         const state = {

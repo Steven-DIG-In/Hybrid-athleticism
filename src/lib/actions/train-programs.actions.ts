@@ -100,8 +100,18 @@ async function writeEnrolment(
     return { ok: true }
 }
 
-export async function getTrainSettings(): Promise<ActionResult<{ settings: TrainSettings; saved: boolean }>> {
-    return runSignedIn(LOAD_FAILED, async ctx => ({ success: true, data: await loadSettings(ctx) }))
+export async function getTrainSettings(): Promise<ActionResult<{ settings: TrainSettings; saved: boolean; kit: string[] }>> {
+    return runSignedIn(LOAD_FAILED, async ctx => {
+        const [loaded, kit] = await Promise.all([loadSettings(ctx), readOrNull('the kit list', loadKit(ctx))])
+        // The kit list is not needed to change the settings, so a failed read shows an empty list.
+        return { success: true, data: { ...loaded, kit: kit ?? [] } }
+    })
+}
+
+async function loadKit(ctx: Ctx): Promise<string[]> {
+    const { data, error } = await ctx.supabase.from('profiles').select('equipment_list').eq('id', ctx.userId).maybeSingle()
+    if (error) throw new Error(error.message)
+    return data?.equipment_list ?? []
 }
 
 export async function saveTrainSettings(input: TrainSettingsInput & { kit?: string[] }): Promise<ActionResult<null>> {
