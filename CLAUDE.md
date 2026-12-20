@@ -8,13 +8,13 @@ Personal multi-agent AI coaching platform. Single real user (Steven); the archit
 ## Commands
 
 - `npm run dev` — Next dev server on port 3001 (not 3000).
-- `npm test` — `vitest run`; suite is 2,488 passing + 1 todo (2026-12-20). `npm run test:watch` for watch mode. Tests live in `src/**/__tests__/`, mock Supabase via `vi.mock` + `vi.hoisted` — no DB access.
+- `npm test` — `vitest run`; suite is 2,569 passing + 1 todo (2026-12-20). `npm run test:watch` for watch mode. Tests live in `src/**/__tests__/`, mock Supabase via `vi.mock` + `vi.hoisted` — no DB access.
 - `npm run build` / `npm run lint` — standard Next build and eslint.
 - One-off probes live in `scripts/` (`test-engine.ts`, `introspect-db.ts`, …) — run with `npx tsx`.
 
 ## Database and deploy
 
-- Migrations are plain SQL in `supabase/migrations/` (001–034), applied through the Supabase MCP — there is no local Supabase CLI stack. After a migration, regenerate types via MCP and re-append the hand-written alias block (it gets clobbered; see memory feedback `supabase-type-regen-clobbers-aliases`).
+- Migrations are plain SQL in `supabase/migrations/` (001–035), applied through the Supabase MCP — there is no local Supabase CLI stack. After a migration, regenerate types via MCP and re-append the hand-written alias block (it gets clobbered; see memory feedback `supabase-type-regen-clobbers-aliases`).
 - Supabase free tier auto-pauses the project (happened 09-07, 09-23) — if queries fail with ECONNREFUSED, `restore_project` via MCP first.
 - Env in `.env.local` (see `.env.example`): Supabase URL/anon/service-role, `ANTHROPIC_API_KEY`, `CRON_SECRET`.
 - Deploy = push to `main`; Vercel auto-deploys (no local `.vercel/` link). Functions run in Dublin (`regions: ["dub1"]` in `vercel.json`), next to the database; from the US each page took 2–4x longer. `vercel.json` runs one cron: `/api/cron/garmin-sync` daily 07:00 (the Garmin pull's Vercel runner; see Garmin below). Vercel Hobby plan — route `maxDuration` caps at 300.
@@ -34,6 +34,7 @@ Personal multi-agent AI coaching platform. Single real user (Steven); the archit
   - The dashboard (`ProgramsDashboard`) and the Train tab both read `getTrainHome().plan`; keep it the only source of dates. An active AI block shows below the programs (`BlockDashboard`). Design: `docs/superpowers/specs/2026-12-17-train-dashboard-design.md`.
   - **How it felt** (`train_feelings`, 032): five faces and a note per lift and per session. For looking back only; nothing in a program may read it. It saves through `/api/train/feelings`, not a Server Action, because those wait for each other and a stuck one would hold up sets and Finish.
   - A missed lift repeats. Weights are stored exactly and rounded to the loadable step only when shown.
+  - **Equipment (2026-12-20, `train_settings.equipment`, 035):** bars, plates (count; a side = count ÷ 2) and the bar for each lift, set in Train settings. With equipment saved, every barbell weight rounds to the nearest total his plates can make on that lift's bar (ties go heavier, never below the bar, capped at the heaviest load) and shows the plates a side (`src/lib/train/loading.ts`). Null equipment = the old step rounding, unchanged. A settings save sends equipment only once it is saved or the section was touched; a kit list that failed to load is never saved over. Design: `docs/superpowers/specs/2026-12-20-equipment-design.md`.
   - **Plans that end** (catalogue batch 1, 2026-12-19): a definition with `weeks` is a fixed-length plan. Its last session finishes the enrolment in the same save (`train_save_result`, migration 033); a correction may rewrite that session but never reopens the program ("This session finished the program, so it stays finished.", enforced in the action and in SQL). Weeks are places in the queue, never dates; a session marked not finished stays next.
   - **New plans keep pace memory by workout shape** (`state.shapes`, keys like `t240/r120`, `m400/rm400`, `single`; `runner-cardio.ts`), and tests/races set `lastTest`. Pete and Madcow keep their own runners unchanged; routing is by slot kind (`usesCardioSlots`).
   - **Running is a kind of training** (domain `run`: shelf, coach, days, level; old settings rows read running as intermediate). Runs are logged as finished + time + distance if known; no pace target, except "5K race pace" from an optional target 5K on Higdon's 400s. Multi-piece runs store no pace. Run/walk "Rough day" is a brisk walk. Programs in the catalogue now: Madcow 5x5, Pete Plan v1/v2, Concept2 2k 12-week, NHS Couch to 5K (repeat this week allowed), Hal Higdon Intermediate 5K.

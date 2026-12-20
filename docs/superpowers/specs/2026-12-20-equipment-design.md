@@ -1,5 +1,7 @@
 # Equipment: what he has, and weights he can actually load (design, 2026-12-20)
 
+**Status: shipped 2026-12-20** (plan `docs/superpowers/plans/2026-12-20-equipment.md`). After the final review, a settings save sends equipment only once it is saved or the Equipment section was touched, so a plain save never turns plate loading on.
+
 Steven, 2026-12-19: "equipment loading should be a session on its own. It impacts the onboarding and filter for
 offering programs." 2026-12-20: scope B (an Equipment section in Train settings), all Madcow lifts on the 20 kg bar.
 No research needed (Step 0: nothing external).
