@@ -197,7 +197,6 @@ export function cleanDays(input: unknown): number[] | null {
     return valid ? days.sort((a, b) => a - b) : null
 }
 
-/** Settings as saved: levels missing or unknown fall back to intermediate. */
 /** What is stored: only the known fields, every catalogue lift on a ticked bar. */
 export function cleanEquipment(e: Equipment): Equipment {
     return normaliseEquipment(
@@ -216,6 +215,7 @@ function equipmentFrom(value: unknown): Equipment | null {
     return null
 }
 
+/** Settings as saved: levels missing or unknown fall back to intermediate. */
 export function settingsFromRow(row: { days_per_week: number; levels: unknown; weight_step_kg: number; equipment?: unknown }): TrainSettings {
     const levels = (row.levels && typeof row.levels === 'object' ? row.levels : {}) as Record<string, unknown>
     return {
