@@ -8,6 +8,7 @@ import { getProgram } from '@/lib/train/catalogue'
 import { guidanceOf, type ProgramDefinition, type ProgramState } from '@/lib/train/format'
 import { advance, prescribe, start } from '@/lib/train/runner'
 import { applyTimeOff } from '@/lib/train/time-off'
+import { sessionLines } from '@/lib/garmin/text'
 import { sameJson } from '../train-sessions.helpers'
 import type { ActionResult } from '@/lib/types/training.types'
 
@@ -846,6 +847,44 @@ describe('getTrainSession', () => {
         const id = await beginRow()
         const data = ok(await getTrainSession(id))
         expect(data.guidance).toEqual(guidanceOf(getProgram('pete-plan', find('program_enrolments', 'e2').program_version)!))
+    })
+
+    describe('Garmin', () => {
+        const activity = { user_id: 'u1', garmin_id: 1, duration_s: 3000, avg_hr: 120, max_hr: 150, calories: 400,
+            training_load: null, aerobic_effect: null, anaerobic_effect: null, active_sets: null }
+
+        it('a finished session carries the lines of its matched activity', async () => {
+            setup()
+            const id = await finishedA()
+            fake.rows('garmin_activities').push({ ...activity, workout_id: id })
+            expect(ok(await getTrainSession(id)).garmin).toEqual(sessionLines(activity))
+        })
+
+        it('is null without a matched activity', async () => {
+            setup()
+            const id = await finishedA()
+            fake.rows('garmin_activities').push({ ...activity, workout_id: 'other' })
+            expect(ok(await getTrainSession(id)).garmin).toBeNull()
+        })
+
+        it('an open session is not looked up at all', async () => {
+            const reads: string[] = []
+            setup({}, { onFrom: t => reads.push(t) })
+            const id = await begin()
+            fake.rows('garmin_activities').push({ ...activity, workout_id: id })
+            expect(ok(await getTrainSession(id)).garmin).toBeNull()
+            expect(reads).not.toContain('garmin_activities')
+        })
+
+        it('a failed read leaves the page loading', async () => {
+            setup()
+            const id = await finishedA()
+            fake.failNext('garmin_activities', 'select')
+            vi.spyOn(console, 'error').mockImplementation(() => {})
+            const data = ok(await getTrainSession(id))
+            expect(data.garmin).toBeNull()
+            expect(data.finished).toBe(true)
+        })
     })
 
     it('a finished session shows its reasons and can be corrected', async () => {

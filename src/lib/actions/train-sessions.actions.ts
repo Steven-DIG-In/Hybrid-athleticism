@@ -47,6 +47,7 @@ import {
     isCorrectable,
     liftBests,
     loadFeelings,
+    loadGarminLines,
     loadFinished,
     loadOpenSession,
     loadOpenSet,
@@ -271,10 +272,11 @@ export async function getTrainSession(workoutId: string): Promise<ActionResult<T
         if (!session) return dbFail('session not found')
         const { row, rx, workout, enrolment } = session
         const def = getProgram(enrolment.program_key, enrolment.program_version)
-        const [correctable, cardio, feelings] = await Promise.all([
+        const [correctable, cardio, feelings, garmin] = await Promise.all([
             isCorrectable(ctx, session),
             loadRowInput(ctx, session),
             readOrNull('how it felt', loadFeelings(ctx, workoutId)),
+            row.finished_at !== null ? readOrNull('garmin', loadGarminLines(ctx, workoutId)) : null,
         ])
         return {
             success: true,
@@ -290,6 +292,7 @@ export async function getTrainSession(workoutId: string): Promise<ActionResult<T
                 reasons: asReasons(row.reasons),
                 cardio,
                 feelings,
+                garmin,
             },
         }
     })

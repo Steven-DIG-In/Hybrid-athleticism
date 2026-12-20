@@ -6,6 +6,7 @@
 
 import type { ActionResult, WorkoutWithSets } from '@/lib/types/training.types'
 import { getProgram } from '@/lib/train/catalogue'
+import { sessionLines } from '@/lib/garmin/text'
 import { metres } from '@/lib/train/numbers'
 import { addDays, mondayOf } from '@/lib/train/dates'
 import { domainSchema, programStateSchema, type Domain, type Prescription, type ProgramDefinition } from '@/lib/train/format'
@@ -180,6 +181,18 @@ export async function loadFeelings(ctx: Ctx, workoutId: string): Promise<Feeling
         .eq('user_id', ctx.userId)
     if (error) throw new Error(error.message)
     return Object.fromEntries((data ?? []).map(row => [row.part, feelingFromRow(row)]))
+}
+
+/** The lines of the Garmin activity matched to this session, or null when none was. */
+export async function loadGarminLines(ctx: Ctx, workoutId: string): Promise<string[] | null> {
+    const { data, error } = await ctx.supabase
+        .from('garmin_activities')
+        .select('duration_s, avg_hr, max_hr, calories, training_load, aerobic_effect, anaerobic_effect, active_sets')
+        .eq('workout_id', workoutId)
+        .eq('user_id', ctx.userId)
+        .limit(1)
+    if (error) throw new Error(error.message)
+    return data?.[0] ? sessionLines(data[0]) : null
 }
 
 /** How whole sessions felt, by workout. */

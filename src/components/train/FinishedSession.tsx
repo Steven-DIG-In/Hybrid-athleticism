@@ -11,6 +11,7 @@ import { RowCorrection } from "./RowCorrection"
 import { isRun, rowLogLines } from "./row-log.state"
 import { SessionResult } from "./SessionResult"
 import { SESSION_QUESTION, type Feel } from "./FeelingPicker"
+import { SECTION_HEADING } from "./styles"
 import { dayLabel } from "./train-home.state"
 import { setLabel, setsFromSession } from "./train-session.state"
 
@@ -58,6 +59,16 @@ export function FinishedSession({ view, onCorrected, feel }: {
                         <li key={line} className="text-sm font-inter text-neutral-200">{line}</li>
                     ))}
                 </ul>
+            )}
+            {view.garmin && view.garmin.length > 0 && (
+                <div className="space-y-2">
+                    <h2 className={SECTION_HEADING}>From Garmin</h2>
+                    <ul className="space-y-1 border border-[#222222] bg-[#0a0a0a] p-4">
+                        {view.garmin.map(line => (
+                            <li key={line} className="text-sm font-inter text-neutral-200">{line}</li>
+                        ))}
+                    </ul>
+                </div>
             )}
             {feel(SESSION_PART, SESSION_QUESTION)}
             {correctable && (

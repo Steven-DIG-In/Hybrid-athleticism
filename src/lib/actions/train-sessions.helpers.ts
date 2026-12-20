@@ -118,6 +118,8 @@ export type TrainSessionView = {
     cardio: RowInput | null
     /** How its lifts and the whole session felt. Null when that could not be read: it is then not asked. */
     feelings: Feelings | null
+    /** What Garmin recorded for a finished session, as lines. Null when nothing matched or it could not be read. */
+    garmin: string[] | null
 }
 export type EnrolmentPage = {
     def: ProgramDefinition

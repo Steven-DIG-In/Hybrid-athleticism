@@ -36,9 +36,12 @@ export async function garminSevenDayTrends(userId: string): Promise<GarminTrends
   if (!data || data.length === 0) {
     return { last_synced: null, sleep_trend: 'flat', hrv_trend: 'flat', rhr_trend: 'flat' }
   }
-  const sleep = data.map(d => d.sleep_total_min ?? 0)
-  const hrv = data.map(d => d.hrv_overnight_avg ?? 0)
-  const rhr = data.map(d => d.resting_hr ?? 0)
+  // A night without a reading is left out, not counted as 0: zeros would fake a swing.
+  const present = (pick: (d: NonNullable<typeof data>[number]) => number | null) =>
+    data.map(pick).filter((v): v is number => v != null)
+  const sleep = present(d => d.sleep_total_min)
+  const hrv = present(d => d.hrv_overnight_avg)
+  const rhr = present(d => d.resting_hr)
   return {
     last_synced: data[data.length - 1].date,
     sleep_trend: classifyTrend(sleep),
