@@ -59,8 +59,6 @@ export function daysLabel(p: { coreDaysPerWeek: number; maxDaysPerWeek: number }
     return `${p.coreDaysPerWeek} to ${p.maxDaysPerWeek} days a week`
 }
 
-export const minutesLabel = (minutes: number) => `About ${minutes} minutes`
-
 /** "5 to 10", "5", "up to 15": a range of numbers as it is said aloud. */
 export function spanText([lo, hi]: Span): string {
     if (lo === hi) return num(lo)

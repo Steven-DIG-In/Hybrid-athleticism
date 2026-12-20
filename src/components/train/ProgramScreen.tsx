@@ -7,6 +7,7 @@ import { getCatalogue } from "@/lib/actions/train-programs.actions"
 import type { ProgramDefinition } from "@/lib/train/format"
 import { LoadView } from "./LoadView"
 import { ProgramCard } from "./ProgramCard"
+import { ProgramGuidance } from "./ProgramGuidance"
 import { ProgramRules } from "./ProgramRules"
 import { SessionList } from "./SessionList"
 import { useLoad } from "./use-load"
@@ -29,6 +30,7 @@ export function ProgramScreen({ def }: { def: ProgramDefinition }) {
             <Link href={`/train/catalogue/${def.key}/start`} className={cn(buttonVariants(), "w-full h-14")}>
                 {active ? "Start again" : "Start"}
             </Link>
+            <ProgramGuidance def={def} />
             <SessionList def={def} />
             <ProgramRules def={def} />
         </div>

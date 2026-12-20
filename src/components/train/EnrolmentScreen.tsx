@@ -10,6 +10,7 @@ import type { ActionResult } from "@/lib/types/training.types"
 import { EnrolmentActions } from "./EnrolmentActions"
 import { EnrolmentDays } from "./EnrolmentDays"
 import { LoadView } from "./LoadView"
+import { ProgramGuidance } from "./ProgramGuidance"
 import { currentNumbers, dayLabel, isLive, progressLine, repeatWeekOffer, statusLabel } from "./train-home.state"
 import { usesCardioSlots } from "@/lib/train/runner"
 import { useLoad } from "./use-load"
@@ -101,6 +102,8 @@ export function EnrolmentScreen({ enrolmentId }: { enrolmentId: string }) {
                         )}
 
                         {isLive(status) && page.days && <EnrolmentDays def={def} initial={page.days} />}
+
+                        <ProgramGuidance def={def} folded />
 
                         <section className="space-y-2">
                             <h2 className={HEADING}>Past sessions</h2>

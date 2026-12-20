@@ -21,7 +21,6 @@ import {
     describeSession,
     formatRest,
     loadErrorSentence,
-    minutesLabel,
     outlineSession,
     programNotes,
     programShortName,
@@ -225,8 +224,7 @@ describe('card labels', () => {
         expect(daysLabel({ coreDaysPerWeek: 2, maxDaysPerWeek: 6 })).toBe('2 to 6 days a week')
         expect(daysLabel({ coreDaysPerWeek: 1, maxDaysPerWeek: 1 })).toBe('1 day a week')
     })
-    it('words minutes, verdicts, levels and domains', () => {
-        expect(minutesLabel(60)).toBe('About 60 minutes')
+    it('words verdicts, levels and domains', () => {
         expect(verdictLabel('recommended')).toBe('Recommended')
         expect(verdictLabel('fits')).toBe('Also fits')
         expect(verdictLabel('not-now')).toBe('Not a fit right now')

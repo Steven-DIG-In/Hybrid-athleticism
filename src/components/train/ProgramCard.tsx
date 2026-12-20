@@ -3,7 +3,7 @@ import { Card } from "@/components/ui/card"
 import { Badge } from "@/components/ui/badge"
 import type { ProgramDefinition } from "@/lib/train/format"
 import type { Recommendation } from "@/lib/train/coaches"
-import { daysLabel, LEVEL_LABELS, minutesLabel, verdictLabel } from "./program-text"
+import { commitment, ESTIMATE_NOTE, LEVEL_LABELS, verdictLabel } from "./program-text"
 
 const MAX_REASONS = 3
 
@@ -33,9 +33,15 @@ export function ProgramCard({
                     {verdictLabel(rec.verdict)}
                 </Badge>
             </div>
-            <p className="text-sm font-inter text-neutral-300">
-                {daysLabel(def)} &middot; {minutesLabel(def.time.session[1])} &middot; {LEVEL_LABELS[def.level]}
-            </p>
+            <p className="text-sm font-inter text-neutral-300">{LEVEL_LABELS[def.level]}</p>
+            <ul className="space-y-1">
+                {commitment(def).map(line => (
+                    <li key={line.text} className="text-sm font-inter text-neutral-300">
+                        {line.text}
+                        {line.estimate && <span className="text-neutral-400"> {ESTIMATE_NOTE}</span>}
+                    </li>
+                ))}
+            </ul>
             <ul className="space-y-1">
                 {(allReasons ? rec.reasons : rec.reasons.slice(0, MAX_REASONS)).map((reason, i) => (
                     <li key={i} className="text-sm font-inter text-neutral-400">{reason}</li>
