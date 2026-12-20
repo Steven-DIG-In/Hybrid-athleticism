@@ -1,7 +1,7 @@
 import type { Domain, Level } from '@/lib/train/format'
-import { BAR_KG, normaliseEquipment, validateSettings, type TrainSettingsInput } from '@/lib/actions/train-programs.helpers'
+import { BAR_KG, defaultBar, normaliseEquipment, validateSettings, type TrainSettingsInput } from '@/lib/actions/train-programs.helpers'
 import { CATALOGUE } from '@/lib/train/catalogue'
-import { PLATE_OPTIONS, type Equipment } from '@/lib/train/kit'
+import { BAR_OPTIONS, PLATE_OPTIONS, type Equipment } from '@/lib/train/kit'
 import { maxLoadable, type PlateLoading } from '@/lib/train/loading'
 import { parseDecimal } from './start-form.state'
 
@@ -29,10 +29,13 @@ export type EquipmentForm = {
     liftBars: Record<string, number>
 }
 
+/** The ticked bars, smallest first. */
+const sortedBars = (bars: number[]) => BAR_OPTIONS.filter(b => bars.includes(b))
+
 /** The saved equipment, or a first guess: the 20 kg bar, no plates, every lift on 20. */
 export function equipmentFormFrom(saved: Equipment | null, liftKeys: string[]): EquipmentForm {
     const counts = Object.fromEntries(PLATE_OPTIONS.map(kg => [kg, saved?.plates.find(p => p.kg === kg)?.count ?? 0]))
-    const bars = saved ? [...saved.bars].sort((a, b) => a - b) : [BAR_KG]
+    const bars = saved ? sortedBars(saved.bars) : [BAR_KG]
     return {
         bars,
         counts,
@@ -44,15 +47,14 @@ export function equipmentFormFrom(saved: Equipment | null, liftKeys: string[]): 
 export function toggleBar(form: EquipmentForm, bar: number): EquipmentForm {
     const has = form.bars.includes(bar)
     if (has && form.bars.length === 1) return form
-    const bars = (has ? form.bars.filter(b => b !== bar) : [...form.bars, bar]).sort((a, b) => a - b)
-    return { ...form, bars }
+    return { ...form, bars: sortedBars(has ? form.bars.filter(b => b !== bar) : [...form.bars, bar]) }
 }
 
 /** Display only: the server checks and settles the same thing again on save. */
 export function buildEquipment(form: EquipmentForm, liftKeys: string[]): Equipment {
     return normaliseEquipment(
         {
-            bars: [...form.bars].sort((a, b) => a - b),
+            bars: sortedBars(form.bars),
             plates: PLATE_OPTIONS.filter(kg => form.counts[kg] > 0).map(kg => ({ kg, count: form.counts[kg] })),
             liftBars: form.liftBars,
         },
@@ -62,7 +64,7 @@ export function buildEquipment(form: EquipmentForm, liftKeys: string[]): Equipme
 
 /** Each lift with the name its program gives it. The first program that has the lift names it. */
 export function liftChoices(form: EquipmentForm, liftKeys: string[]): { key: string; name: string; bar: number }[] {
-    const fallback = form.bars.includes(BAR_KG) ? BAR_KG : Math.max(...form.bars)
+    const fallback = defaultBar(form.bars)
     return liftKeys.map(key => ({
         key,
         name: CATALOGUE.find(def => def.lifts[key])?.lifts[key].name ?? key,
@@ -79,25 +81,31 @@ export function oddCountNote(form: EquipmentForm): string | null {
 
 /** The heaviest total on the 20 kg bar if it is ticked, else on his heaviest bar. */
 export function heaviestLine(form: EquipmentForm): string {
-    const bar = form.bars.includes(BAR_KG) ? BAR_KG : Math.max(...form.bars)
+    const bar = defaultBar(form.bars)
     const loading: PlateLoading = {
         kind: 'plates',
         plates: PLATE_OPTIONS.map(kg => ({ kg, perSide: Math.floor(form.counts[kg] / 2) })),
         bars: {},
         defaultBar: bar,
     }
-    return `The heaviest you can load: ${maxLoadable(loading, '')} kg on the ${bar} kg bar.`
+    return `The heaviest you can load: ${maxLoadable(loading)} kg on the ${bar} kg bar.`
 }
 
 /** The old step control is the fallback for anyone without saved equipment. */
 export const showStepControl = (saved: Equipment | null) => saved === null
 
-/** What Save sends. A kit list that did not load (null) is left out, so the saved one stays. */
+/**
+ * What Save sends. A kit list that did not load (null) is left out, so the saved one stays.
+ * With no equipment saved and the section never touched, equipment is left out too: sending the
+ * untouched default would turn plate loading on with no plates.
+ */
 export function saveInput(
     settings: TrainSettingsInput,
     form: EquipmentForm,
     liftKeys: string[],
     kit: string[] | null,
+    equipment: { saved: Equipment | null; touched: boolean },
 ): TrainSettingsInput & { kit?: string[] } {
-    return { ...settings, equipment: buildEquipment(form, liftKeys), ...(kit ? { kit } : {}) }
+    const send = equipment.saved !== null || equipment.touched
+    return { ...settings, ...(send ? { equipment: buildEquipment(form, liftKeys) } : {}), ...(kit ? { kit } : {}) }
 }

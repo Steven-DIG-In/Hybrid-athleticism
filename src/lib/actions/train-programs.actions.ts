@@ -16,7 +16,6 @@ import type { Json } from '@/lib/types/database.types'
 import { recommend, COACHES, goalsFromProfile, type Athlete, type Recommendation } from '@/lib/train/coaches'
 import { CATALOGUE, getProgram } from '@/lib/train/catalogue'
 import { EQUIPMENT_OPTIONS } from '@/lib/train/kit'
-import { liftKeysOfCatalogue } from '@/lib/train/lift-keys'
 import { addDays, isRealDate } from '@/lib/train/dates'
 import {
     domainSchema,
@@ -54,12 +53,12 @@ import {
     bestFiveRep,
     cleanDays,
     dbFail,
+    cleanEquipment,
     fail,
     friendlyTrainError,
     historyFrom,
     levelsBy,
     loadingFrom,
-    normaliseEquipment,
     validateEquipment,
     validateInputs,
     validateSettings,
@@ -118,10 +117,13 @@ export async function saveTrainSettings(input: TrainSettingsInput & { kit?: stri
     return runSignedIn(SAVE_FAILED, async ctx => {
         const problem = validateSettings(input)
         if (problem) return fail(problem)
-        if (input.equipment) {
-            const kitProblem = validateEquipment(input.equipment)
-            if (kitProblem) return fail(kitProblem)
+        const equipment = input.equipment
+        if (equipment !== undefined && equipment !== null) {
+            const equipmentProblem = validateEquipment(equipment)
+            if (equipmentProblem) return fail(equipmentProblem)
         }
+        // Checked before the first write so a bad list cannot leave the settings saved and the list not.
+        if (input.kit !== undefined && !Array.isArray(input.kit)) return fail('The kit list must be a list.')
         const { error } = await ctx.supabase.from('train_settings').upsert(
             {
                 user_id: ctx.userId,
@@ -129,9 +131,7 @@ export async function saveTrainSettings(input: TrainSettingsInput & { kit?: stri
                 levels: levelsBy(d => input.levels[d]),
                 weight_step_kg: input.weightStepKg,
                 // Left out when undefined so the saved kit stays; null clears it.
-                ...(input.equipment === undefined
-                    ? {}
-                    : { equipment: input.equipment && (normaliseEquipment(input.equipment, liftKeysOfCatalogue()) as unknown as Json) }),
+                ...(equipment === undefined ? {} : { equipment: equipment && (cleanEquipment(equipment) as unknown as Json) }),
             },
             { onConflict: 'user_id' },
         )
@@ -288,9 +288,8 @@ export async function getProgramStart(key: string, today: string): Promise<Actio
                 .maybeSingle(),
         ])
         if (blockError) throw new Error(blockError.message)
-        const bests = Object.fromEntries(
-            lifts.map(([key, lift], i) => [key, bestFiveRep(sets[i], lift, today, loadingFrom(settings), key)]),
-        )
+        const loading = loadingFrom(settings)
+        const bests = Object.fromEntries(lifts.map(([key, lift], i) => [key, bestFiveRep(sets[i], lift, today, loading, key)]))
         const target = replaceable(withDefinitions(enrolments), def.domain)
 
         let oldBlock: ProgramStart['oldBlock'] = null
@@ -314,7 +313,7 @@ export async function getProgramStart(key: string, today: string): Promise<Actio
                 replaces: target ? { enrolmentId: target.row.id, name: target.def.name } : null,
                 oldBlock,
                 firstProgram: enrolments.length === 0,
-                loading: loadingFrom(settings),
+                loading,
                 days: days && days[def.domain],
             },
         }

@@ -152,6 +152,32 @@ describe('saved equipment', () => {
         expect(r).toEqual({ success: false, error: 'Pick at least one bar.' })
         expect(fake.writes).toEqual([])
     })
+    it('stores only the known fields of the equipment', async () => {
+        setup()
+        const dirty = { ...kit, extra: 'x', plates: kit.plates.map(p => ({ ...p, junk: 1 })) }
+        await saveTrainSettings({ daysPerWeek: 4, levels: lv, weightStepKg: 2.5, equipment: dirty as never })
+        const stored = fake.rows('train_settings')[0].equipment
+        expect(Object.keys(stored).sort()).toEqual(['bars', 'liftBars', 'plates'])
+        expect(Object.keys(stored.plates[0]).sort()).toEqual(['count', 'kg'])
+    })
+    it('refuses a plate size listed twice and writes nothing', async () => {
+        setup()
+        const r = await saveTrainSettings({ daysPerWeek: 4, levels: lv, weightStepKg: 2.5, equipment: { ...kit, plates: [{ kg: 5, count: 2 }, { kg: 5, count: 2 }] } })
+        expect(r).toEqual({ success: false, error: 'Each plate size once.' })
+        expect(fake.writes).toEqual([])
+    })
+    it.each([0, '', false, 'x'])('refuses equipment of %j instead of skipping the check', async (bad) => {
+        setup()
+        const r = await saveTrainSettings({ daysPerWeek: 4, levels: lv, weightStepKg: 2.5, equipment: bad as never })
+        expect(r.success).toBe(false)
+        expect(fake.writes).toEqual([])
+    })
+    it('refuses a kit that is not a list before writing anything', async () => {
+        setup()
+        const r = await saveTrainSettings({ daysPerWeek: 4, levels: lv, weightStepKg: 2.5, kit: 'rower' as never })
+        expect(r).toEqual({ success: false, error: 'The kit list must be a list.' })
+        expect(fake.writes).toEqual([])
+    })
     it('saving without a kit list never updates equipment_list', async () => {
         setup({ profiles: [{ id: 'u1', available_days: 5, equipment_list: ['rower'] }] })
         const r = await saveTrainSettings({ daysPerWeek: 4, levels: lv, weightStepKg: 2.5, equipment: kit })

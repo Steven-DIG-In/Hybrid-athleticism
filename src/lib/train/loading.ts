@@ -23,9 +23,15 @@ function barFor(loading: PlateLoading, lift?: string): number {
   return (lift !== undefined ? loading.bars[lift] : undefined) ?? loading.defaultBar
 }
 
+// Plate loading objects are rebuilt for each request and never edited, so the totals can be kept
+// beside them. The key is the bar, because lifts on one bar share their totals.
+const totalsCache = new WeakMap<PlateLoading, Map<number, number[]>>()
+
 /** Every total the bar can hold, ascending and unique: bar + 2 x each per-side subset sum. */
-export function loadableTotals(loading: PlateLoading, lift: string): number[] {
+export function loadableTotals(loading: PlateLoading, lift?: string): number[] {
   const bar = cents(barFor(loading, lift))
+  const kept = totalsCache.get(loading)?.get(bar)
+  if (kept) return kept
   let sums = new Set<number>([0])
   for (const { kg, perSide } of loading.plates) {
     const c = cents(kg)
@@ -36,13 +42,17 @@ export function loadableTotals(loading: PlateLoading, lift: string): number[] {
       sums = next
     }
   }
-  return [...sums]
+  const totals = [...sums]
     .map((s) => bar + 2 * s)
     .sort((a, b) => a - b)
     .map((c) => c / 100)
+  const byBar = totalsCache.get(loading) ?? new Map<number, number[]>()
+  byBar.set(bar, totals)
+  totalsCache.set(loading, byBar)
+  return totals
 }
 
-export function maxLoadable(loading: PlateLoading, lift: string): number {
+export function maxLoadable(loading: PlateLoading, lift?: string): number {
   const totals = loadableTotals(loading, lift)
   return totals[totals.length - 1]
 }
@@ -55,7 +65,7 @@ export function maxLoadable(loading: PlateLoading, lift: string): number {
  */
 export function roundToLoadable(weight: number, loading: Loading, lift?: string): number {
   if (isPlates(loading)) {
-    const totals = loadableTotals(loading, lift ?? '')
+    const totals = loadableTotals(loading, lift)
     let best = totals[0]
     for (const t of totals) {
       // <= so an exact tie settles on the heavier total
@@ -75,7 +85,7 @@ export function roundToLoadable(weight: number, loading: Loading, lift?: string)
 /** The smallest total strictly above the weight; at the top, the heaviest. */
 export function nextLoadable(weight: number, loading: Loading, lift?: string): number {
   if (!isPlates(loading)) return roundToLoadable(weight, loading) + loading.step
-  const totals = loadableTotals(loading, lift ?? '')
+  const totals = loadableTotals(loading, lift)
   return totals.find((t) => t > weight + 1e-9) ?? totals[totals.length - 1]
 }
 

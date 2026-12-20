@@ -110,13 +110,25 @@ describe('the old step control', () => {
 describe('what Save sends', () => {
     const settings = { daysPerWeek: 4, levels: { strength: 'intermediate', rower: 'beginner', run: 'intermediate' } as const, weightStepKg: 2.5 }
     const form = equipmentFormFrom(saved, KEYS)
+    const SAVED = { saved, touched: false }
     it('carries the kit list when it loaded', () => {
-        expect(saveInput(settings, form, KEYS, ['rower'])).toMatchObject({ kit: ['rower'], equipment: saved })
+        expect(saveInput(settings, form, KEYS, ['rower'], SAVED)).toMatchObject({ kit: ['rower'], equipment: saved })
     })
     it('carries an empty list he emptied on purpose', () => {
-        expect(saveInput(settings, form, KEYS, [])).toMatchObject({ kit: [] })
+        expect(saveInput(settings, form, KEYS, [], SAVED)).toMatchObject({ kit: [] })
     })
     it('carries no kit key when the list could not be loaded, so the saved one stays', () => {
-        expect('kit' in saveInput(settings, form, KEYS, null)).toBe(false)
+        expect('kit' in saveInput(settings, form, KEYS, null, SAVED)).toBe(false)
+    })
+    it('with nothing saved and the section untouched, sends no equipment so the weights stay as they were', () => {
+        const blank = equipmentFormFrom(null, KEYS)
+        expect('equipment' in saveInput(settings, blank, KEYS, null, { saved: null, touched: false })).toBe(false)
+    })
+    it('with nothing saved but the section edited, sends the equipment', () => {
+        const blank = equipmentFormFrom(null, KEYS)
+        expect(saveInput(settings, blank, KEYS, null, { saved: null, touched: true })).toHaveProperty('equipment.bars', [20])
+    })
+    it('with equipment saved, always sends it', () => {
+        expect(saveInput(settings, form, KEYS, null, { saved, touched: false })).toMatchObject({ equipment: saved })
     })
 })

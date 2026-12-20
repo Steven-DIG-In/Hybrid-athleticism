@@ -120,8 +120,9 @@ export function currentNumbers(
         rows: Object.entries(def.lifts).map(([key, lift]) => {
             const next = now.state.lifts[key].next
             const shown = roundToLoadable(next, loading, key)
-            const stop = isPlates(loading) && next > maxLoadable(loading, key) + 1e-9
-            const detail = stop ? `Your plates stop at ${num(maxLoadable(loading, key))} kg.` : platesText(shown, loading, key)
+            const max = isPlates(loading) ? maxLoadable(loading, key) : null
+            const stop = max !== null && next > max + 1e-9
+            const detail = stop ? `Your plates stop at ${num(max)} kg.` : platesText(shown, loading, key)
             return { label: lift.name, value: `${num(shown)} kg`, ...(detail ? { detail } : {}) }
         }),
     }

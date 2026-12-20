@@ -338,6 +338,16 @@ describe('validateEquipment', () => {
     it.each([-1, 21, 1.5, NaN])('refuses a plate count of %s', (count) => {
         expect(validateEquipment({ ...mine, plates: [{ kg: 5, count }] })).toBe('Plate counts are 0 to 20.')
     })
+    it('refuses a plate size listed twice', () => {
+        expect(validateEquipment({ ...mine, plates: [{ kg: 5, count: 2 }, { kg: 5, count: 4 }] })).toBe('Each plate size once.')
+    })
+    it('refuses a longer plate list than there are sizes', () => {
+        const long = Array.from({ length: 8 }, () => ({ kg: 5, count: 2 }))
+        expect(validateEquipment({ ...mine, plates: long })).toBe('Each plate size once.')
+    })
+    it.each([0, '', false, 'x', 7])('treats %s as not equipment', (bad) => {
+        expect(validateEquipment(bad as never)).not.toBeNull()
+    })
 })
 
 describe('normaliseEquipment', () => {
@@ -380,10 +390,23 @@ describe('loadingFrom with equipment', () => {
 
 describe('settingsFromRow equipment', () => {
     const row = { days_per_week: 4, levels: {}, weight_step_kg: 2.5 }
-    it('reads saved equipment', () => expect(settingsFromRow({ ...row, equipment: mine }).equipment).toEqual(mine))
+    it('reads saved equipment, every other lift on the default bar', () => {
+        expect(settingsFromRow({ ...row, equipment: mine }).equipment).toEqual({
+            ...mine,
+            liftBars: { squat: 20, press: 15, bench: 20, row: 20, deadlift: 20 },
+        })
+    })
     it('null or missing is null', () => {
         expect(settingsFromRow({ ...row, equipment: null }).equipment).toBeNull()
         expect(settingsFromRow(row).equipment).toBeNull()
+    })
+    it('reads a stored bar that is not ticked as a ticked one', () => {
+        const stored = { bars: [15, 20], plates: [{ kg: 5, count: 2 }], liftBars: { squat: 12, press: 0, bench: 15 } }
+        const eq = settingsFromRow({ ...row, equipment: stored }).equipment
+        expect(eq?.liftBars.squat).toBe(20)
+        expect(eq?.liftBars.press).toBe(20)
+        expect(eq?.liftBars.bench).toBe(15)
+        expect(loadingFrom(settingsFromRow({ ...row, equipment: stored }))).toMatchObject({ bars: { squat: 20, press: 20, bench: 15 } })
     })
     it('a malformed value is null and logged', () => {
         const err = vi.spyOn(console, 'error').mockImplementation(() => {})

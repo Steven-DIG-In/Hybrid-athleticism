@@ -15,6 +15,7 @@ import {
     type StartInputs,
 } from '@/lib/train/format'
 import { BAR_OPTIONS, PLATE_OPTIONS, type Equipment } from '@/lib/train/kit'
+import { liftKeysOfCatalogue } from '@/lib/train/lift-keys'
 import { isPlates, loadableTotals, type Loading } from '@/lib/train/loading'
 import { metres, round6 } from '@/lib/train/numbers'
 import { needsRows } from '@/lib/train/runner'
@@ -53,15 +54,19 @@ export function loadingFrom(settings: TrainSettings): Loading {
     }
 }
 
-const defaultBar = (bars: number[]) => (bars.includes(BAR_KG) ? BAR_KG : Math.max(...bars))
+/** The bar a lift uses when it has none of its own: 20 kg if ticked, else the heaviest. */
+export const defaultBar = (bars: number[]) => (bars.includes(BAR_KG) ? BAR_KG : Math.max(...bars))
 
 export const MAX_PLATE_COUNT = 20
 const PLATE_COUNTS = `Plate counts are 0 to ${MAX_PLATE_COUNT}.`
 
 export function validateEquipment(e: Equipment): string | null {
+    if (typeof e !== 'object' || e === null) return 'Pick at least one bar.'
     if (!Array.isArray(e?.bars) || e.bars.length < 1) return 'Pick at least one bar.'
     if (!e.bars.every(b => BAR_OPTIONS.includes(b))) return 'Pick bars from the list.'
     if (!Array.isArray(e.plates)) return PLATE_COUNTS
+    // Also caps the list at the number of sizes.
+    if (new Set(e.plates.map(p => p?.kg)).size !== e.plates.length) return 'Each plate size once.'
     for (const p of e.plates) {
         if (!PLATE_OPTIONS.includes(p?.kg)) return 'Pick plates from the list.'
         if (!Number.isInteger(p.count) || p.count < 0 || p.count > MAX_PLATE_COUNT) return PLATE_COUNTS
@@ -193,11 +198,20 @@ export function cleanDays(input: unknown): number[] | null {
 }
 
 /** Settings as saved: levels missing or unknown fall back to intermediate. */
+/** What is stored: only the known fields, every catalogue lift on a ticked bar. */
+export function cleanEquipment(e: Equipment): Equipment {
+    return normaliseEquipment(
+        { bars: e.bars, plates: e.plates.map(({ kg, count }) => ({ kg, count })), liftBars: e.liftBars },
+        liftKeysOfCatalogue(),
+    )
+}
+
 function equipmentFrom(value: unknown): Equipment | null {
     if (value == null) return null
     const e = value as Equipment
     const shaped = typeof e === 'object' && Array.isArray(e.bars) && Array.isArray(e.plates) && e.liftBars != null && typeof e.liftBars === 'object'
-    if (shaped && validateEquipment(e) === null) return e
+    // A stored bar that is no longer a ticked one reads as one that is.
+    if (shaped && validateEquipment(e) === null) return normaliseEquipment(e, liftKeysOfCatalogue())
     console.error('train_settings.equipment is malformed; using none')
     return null
 }

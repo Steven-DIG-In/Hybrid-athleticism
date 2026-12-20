@@ -45,13 +45,15 @@ export function SettingsForm({ initial, kit: initialKit, onSaved }: { initial: T
     const liftKeys = liftKeysOfCatalogue()
     const [kit, setKit] = useState(initialKit)
     const [equipment, setEquipment] = useState(() => equipmentFormFrom(initial.equipment, liftKeys))
+    // Until he edits the Equipment section, a save must not turn plate loading on.
+    const [touched, setTouched] = useState(false)
     const { run, busy, error, setError } = useAction()
 
     const save = () => {
         const built = buildSettings({ days, levels, stepText })
         if ("error" in built) return setError(built.error)
         // The server checks the equipment again; building it here only settles each lift's bar.
-        const input = saveInput(built.settings, equipment, liftKeys, kit)
+        const input = saveInput(built.settings, equipment, liftKeys, kit, { saved: initial.equipment, touched })
         void run(() => saveTrainSettings(input), { done: onSaved })
     }
 
@@ -89,28 +91,28 @@ export function SettingsForm({ initial, kit: initialKit, onSaved }: { initial: T
                 </fieldset>
             ))}
 
-            <EquipmentSection kit={kit} onKit={setKit} form={equipment} onForm={setEquipment} liftKeys={liftKeys} />
+            <EquipmentSection kit={kit} onKit={setKit} form={equipment} onForm={next => { setEquipment(next); setTouched(true) }} liftKeys={liftKeys} />
 
             {showStepControl(initial.equipment) && (
-            <fieldset className="space-y-2">
-                <legend className={LABEL}>Smallest jump you can load on the bar</legend>
-                <div className="grid grid-cols-3 gap-2">
-                    {STEP_CHOICES.map(step => (
-                        <Choice key={step} pressed={stepValue === step} onClick={() => setStepText(String(step))}>
-                            {step} kg
-                        </Choice>
-                    ))}
-                </div>
-                <label htmlFor="train-step" className="block text-sm font-inter text-neutral-300">Or type your own (kg)</label>
-                <Input
-                    id="train-step"
-                    inputMode="decimal"
-                    value={stepText}
-                    onChange={e => setStepText(e.target.value)}
-                    aria-describedby={error ? "train-settings-error" : undefined}
-                    className="text-base"
-                />
-            </fieldset>
+                <fieldset className="space-y-2">
+                    <legend className={LABEL}>Smallest jump you can load on the bar</legend>
+                    <div className="grid grid-cols-3 gap-2">
+                        {STEP_CHOICES.map(step => (
+                            <Choice key={step} pressed={stepValue === step} onClick={() => setStepText(String(step))}>
+                                {step} kg
+                            </Choice>
+                        ))}
+                    </div>
+                    <label htmlFor="train-step" className="block text-sm font-inter text-neutral-300">Or type your own (kg)</label>
+                    <Input
+                        id="train-step"
+                        inputMode="decimal"
+                        value={stepText}
+                        onChange={e => setStepText(e.target.value)}
+                        aria-describedby={error ? "train-settings-error" : undefined}
+                        className="text-base"
+                    />
+                </fieldset>
             )}
 
             {error && <p id="train-settings-error" role="alert" className="text-sm font-inter text-red-400">{error}</p>}
