@@ -31,7 +31,7 @@ export function EquipmentSection({ kit, onKit, form, onForm, liftKeys }: {
                 {kit === null && (
                     <p className="text-sm font-inter text-amber-300">Your kit list could not be loaded, so it is left as it is. Reload to change it.</p>
                 )}
-                {kit !== null && <div className="grid grid-cols-2 gap-2 min-[1000px]:grid-cols-3">
+                {kit !== null && <div className="grid grid-cols-2 gap-2">
                     {EQUIPMENT_OPTIONS.map(option => {
                         const has = kit.includes(option.id)
                         return (
@@ -78,7 +78,7 @@ export function EquipmentSection({ kit, onKit, form, onForm, liftKeys }: {
 
                 <fieldset className="space-y-2">
                     <legend className={SUB_HEADING}>Plates</legend>
-                    <div className="grid grid-cols-2 gap-2 min-[1000px]:grid-cols-4">
+                    <div className="grid grid-cols-2 gap-2">
                         {PLATE_OPTIONS.map(kg => (
                             <div key={kg} className="flex items-center justify-between gap-2 border border-[#222222] px-2 py-1">
                                 <span className="text-sm font-inter text-neutral-300">{kg} kg</span>
