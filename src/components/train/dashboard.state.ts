@@ -33,7 +33,7 @@ export function fullDate(date: string): string {
 type TodaySessions = {
     /** `extra`: the optional session today is for, when the program's queue does not need the day. */
     cards: { program: TrainHomeProgram; extra: string | null }[]
-    finished: { workoutId: string; title: string }[]
+    finished: { workoutId: string; title: string; completed: boolean }[]
     /** Said when nothing is left to do. */
     note: string | null
 }
@@ -47,7 +47,7 @@ export function todaySessions(home: TrainHome, today: string): TodaySessions {
         cards,
         finished: home.finished
             .filter(s => s.date === today)
-            .map(s => ({ workoutId: s.workoutId, title: titleOf(finishedProgram(s), s.name) })),
+            .map(s => ({ workoutId: s.workoutId, title: titleOf(finishedProgram(s), s.name), completed: s.completed })),
         note: cards.length > 0 ? null : nothingLeft(home, today),
     }
 }
@@ -140,8 +140,10 @@ export type CalendarSession = {
     wide: string
     /** "Madcow 5x5, A, medium, Friday 18 December". */
     label: string
-    /** The workout to open, when it is finished. */
+    /** The workout to open, when it is logged. */
     doneId: string | null
+    /** Set when it was logged as not finished: it links to its page, but has no tick. */
+    notFinished?: true
     /** The session in the plan, when it is still to do. Only these can be moved. */
     planned: TrainPlanItem | null
 }
@@ -161,9 +163,10 @@ export function calendarSessions(home: TrainHome): Map<string, CalendarSession[]
             domain: s.domain,
             short,
             wide: titleOf(short, s.name),
-            label: `${finishedProgram(s)}, ${s.name}, ${fullDate(s.date)}, done`,
+            label: `${finishedProgram(s)}, ${s.name}, ${fullDate(s.date)}, ${s.completed ? 'done' : 'not finished'}`,
             doneId: s.workoutId,
             planned: null,
+            ...(s.completed ? {} : { notFinished: true as const }),
         }
     })
     const planned = home.plan.flatMap(s => {

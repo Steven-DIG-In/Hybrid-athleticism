@@ -92,7 +92,7 @@ function reasonsFor(
   const need = `${p.coreDaysPerWeek} ${p.coreDaysPerWeek === 1 ? 'day' : 'days'} a week`
   note(
     daysOk,
-    daysOk ? `Needs ${need}; you have ${a.daysPerWeek}.` : `Needs ${need}, and you have ${a.daysPerWeek}.`
+    daysOk ? `Needs ${need}, which fits in your ${a.daysPerWeek}.` : `Needs ${need}, and you have ${a.daysPerWeek}.`
   )
 
   const shared = a.goals.filter((g) => p.goals.includes(g))

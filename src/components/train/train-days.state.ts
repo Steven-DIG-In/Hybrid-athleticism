@@ -28,7 +28,8 @@ export function weekStrip(home: Home, today: string): StripDay[] {
         const date = addDays(monday, i)
         const items = DOMAINS.flatMap(domain => {
             const isHere = (s: { date: string; domain: Domain }) => s.date === date && s.domain === domain
-            const done = home.finished.some(isHere)
+            // A session logged as not finished is not done: it stays next, and the plan still shows it.
+            const done = home.finished.some(s => isHere(s) && s.completed)
             return done || home.plan.some(isHere) ? [{ domain, text: DOMAIN_SHORT[domain], done }] : []
         })
         return { label: shortDay(i + 1), isToday: date === today, items }
@@ -61,7 +62,12 @@ type ProgramGroups =
 
 /** Said when there is no session left for today. */
 export const nothingLeft = (home: Pick<TrainHome, 'finished'>, today: string) =>
-    home.finished.some(s => s.date === today) ? 'Today\'s training is done.' : 'Nothing planned for today.'
+    nothingLeftToday(home.finished.filter(s => s.date === today))
+
+const nothingLeftToday = (today: Pick<TrainHome['finished'][number], 'completed'>[]) =>
+    today.some(s => s.completed)
+        ? 'Today\'s training is done.'
+        : today.length > 0 ? 'Not finished today. That session is still next.' : 'Nothing planned for today.'
 
 export function groupPrograms(home: Home, today: string): ProgramGroups {
     if (home.plan.length === 0) return { mode: 'plain', offerDays: home.daysKnown && home.programs.length > 0 }

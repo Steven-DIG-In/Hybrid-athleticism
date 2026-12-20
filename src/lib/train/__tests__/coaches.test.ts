@@ -55,7 +55,7 @@ describe('coaches', () => {
         reasons: [
           'Built for intermediates.',
           'You have the kit: barbell and rack.',
-          'Needs 3 days a week; you have 5.',
+          'Needs 3 days a week, which fits in your 5.',
           'Fits your goals: strength.',
           'Fits your 60-minute sessions.',
         ],
@@ -71,7 +71,7 @@ describe('coaches', () => {
         reasons: [
           'Built for intermediates.',
           'You have the kit: rower.',
-          'Needs 2 days a week; you have 5.',
+          'Needs 2 days a week, which fits in your 5.',
           'Fits your goals: fitness.',
           'Sessions can run past your 60 minutes.',
         ],
@@ -99,7 +99,7 @@ describe('coaches', () => {
         reasons: [
           'Needs a barbell and rack.',
           'Built for intermediates.',
-          'Needs 3 days a week; you have 5.',
+          'Needs 3 days a week, which fits in your 5.',
           'Fits your goals: strength.',
           'Fits your 60-minute sessions.',
         ],
@@ -159,7 +159,7 @@ describe('coaches', () => {
 
   it('says "1 day" in the singular', () => {
     const [r] = recommend('strength', { ...steven, daysPerWeek: 1 }, [fake('x', { coreDaysPerWeek: 1 })])
-    expect(r.reasons).toContain('Needs 1 day a week; you have 1.')
+    expect(r.reasons).toContain('Needs 1 day a week, which fits in your 1.')
   })
 
   it('builds history reasons, finished beating stopped', () => {

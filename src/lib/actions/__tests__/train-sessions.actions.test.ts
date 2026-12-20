@@ -1353,12 +1353,29 @@ describe('getTrainHome', () => {
         const madcowRow = { domain: 'strength', programKey: 'madcow-5x5', programVersion: 1 }
         const peteRow = { domain: 'rower', programKey: 'pete-plan', programVersion: 1 }
         expect(ok(await getTrainHome(WED)).finished).toEqual([
-            { ...madcowRow, date: '2026-10-19', enrolmentId: 'old', sessionKey: 'a', name: 'A, medium', workoutId: 'first' },
-            { ...madcowRow, date: MON, enrolmentId: 'gone', sessionKey: 'x1', name: 'x1', workoutId: 'gone', programKey: 'gone' },
-            { ...peteRow, date: TUE, enrolmentId: 'e2', sessionKey: 'steady', name: 'Steady distance', workoutId: 'optional' },
-            { ...madcowRow, date: WED, enrolmentId: 'e1', sessionKey: 'b', name: 'B, light', workoutId: 'short' },
-            { ...madcowRow, date: '2026-12-17', enrolmentId: 'e1', sessionKey: 'c', name: 'C, heavy', workoutId: 'tomorrow' },
+            { ...madcowRow, date: '2026-10-19', enrolmentId: 'old', sessionKey: 'a', name: 'A, medium', workoutId: 'first', completed: true },
+            { ...madcowRow, date: MON, enrolmentId: 'gone', sessionKey: 'x1', name: 'x1', workoutId: 'gone', programKey: 'gone', completed: true },
+            { ...peteRow, date: TUE, enrolmentId: 'e2', sessionKey: 'steady', name: 'Steady distance', workoutId: 'optional', completed: true },
+            { ...madcowRow, date: WED, enrolmentId: 'e1', sessionKey: 'b', name: 'B, light', workoutId: 'short', completed: true },
+            { ...madcowRow, date: '2026-12-17', enrolmentId: 'e1', sessionKey: 'c', name: 'C, heavy', workoutId: 'tomorrow', completed: true },
         ])
+    })
+
+    it('says whether a finished session was completed: only a result with finished false is not', async () => {
+        const stored = (id: string, outcome: unknown) => ({
+            ps: {
+                id: `ps-${id}`, user_id: 'u1', enrolment_id: 'e2', workout_id: id, session_key: 'steady', variant: 'full', optional: false,
+                finished_at: `${MON}T10:00:00Z`, outcome,
+            },
+            w: { id, user_id: 'u1', source: 'train', is_completed: true, completed_date: MON },
+        })
+        const rows = [
+            stored('row-no', { kind: 'row', finished: false }), stored('row-yes', { kind: 'row', finished: true }),
+            stored('lift', { kind: 'lifting', sets: [] }), stored('none', null),
+        ]
+        setup({ program_enrolments: [rowing()], program_sessions: rows.map(r => r.ps), workouts: rows.map(r => r.w) })
+        const done = Object.fromEntries(ok(await getTrainHome(MON)).finished.map(f => [f.workoutId, f.completed]))
+        expect(done).toEqual({ 'row-no': false, 'row-yes': true, lift: true, none: true })
     })
 
     it('plans every active program 8 weeks on, in date order, strength first on one day', async () => {

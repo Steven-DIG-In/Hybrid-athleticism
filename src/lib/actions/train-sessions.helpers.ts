@@ -77,6 +77,8 @@ export type TrainFinishedItem = {
     sessionKey: string
     name: string
     workoutId: string
+    /** False when a row or run was logged with "Finished? No": the session stays next. It is still listed, because it was logged. */
+    completed: boolean
 }
 /** How far ahead sessions are planned, and how far back finished ones are read. */
 export const PLAN_DAYS = 8 * 7

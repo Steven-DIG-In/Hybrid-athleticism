@@ -4,7 +4,7 @@ import { addDays } from '@/lib/train/dates'
 import type { Domain, ProgramDefinition } from '@/lib/train/format'
 import { planSessions, type SessionMove } from '@/lib/train/schedule'
 import type { TrainHome, TrainHomeProgram } from '@/lib/actions/train-sessions.helpers'
-import { changedDays, groupPrograms, sameDays, spokenDay, toggleDay, weekStrip } from '../train-days.state'
+import { changedDays, groupPrograms, nothingLeft, sameDays, spokenDay, toggleDay, weekStrip } from '../train-days.state'
 
 const MON = '2026-12-14'
 const TUE = '2026-12-15'
@@ -25,17 +25,22 @@ type Setup = {
     days?: Partial<Record<Domain, number[]>>
     moves?: Partial<Record<Domain, SessionMove[]>>
     done?: [date: string, domain: Domain][]
+    /** Logged with "Finished? No": the session stays next. */
+    undone?: [date: string, domain: Domain][]
     daysKnown?: boolean
 }
 /** The home page as the server sends it, with its plan made by the real planner. */
-function home({ today, programs = [lift, row], days = { strength: [1, 3, 5], rower: [2, 4] }, moves = {}, done = [], daysKnown = true }: Setup): Home {
+function home({ today, programs = [lift, row], days = { strength: [1, 3, 5], rower: [2, 4] }, moves = {}, done = [], undone = [], daysKnown = true }: Setup): Home {
     const plan = programs.flatMap(({ enrolmentId, domain }) =>
         planSessions({
             def: DEFS[domain], state: { cursor: 0 }, days: days[domain] ?? [], moves: moves[domain] ?? [],
-            finishedOn: done.filter(d => d[1] === domain).map(d => d[0]), today, until: addDays(today, 56),
+            finishedOn: [...done, ...undone].filter(d => d[1] === domain).map(d => d[0]), today, until: addDays(today, 56),
         }).map(s => ({ ...s, enrolmentId, domain })),
     ).sort((a, b) => a.date.localeCompare(b.date))
-    const finished = done.map(([date, domain]) => ({ date, domain })) as Home['finished']
+    const finished = [
+        ...done.map(([date, domain]) => ({ date, domain, completed: true })),
+        ...undone.map(([date, domain]) => ({ date, domain, completed: false })),
+    ] as Home['finished']
     return { programs, plan, finished, daysKnown }
 }
 
@@ -67,6 +72,14 @@ describe('weekStrip', () => {
     it('something done on a day it was not planned for shows with its tick', () => {
         expect(texts({ today: SUN, done: [[SUN, 'rower']] })[6]).toBe('Row done')
     })
+    it('a session logged as not finished has no tick; the planned one stays planned', () => {
+        const s = { today: WED, programs: [lift], days: { strength: [3, 5] }, undone: [[WED, 'strength']] } as Setup
+        expect(texts(s)).toEqual(['', '', '', '', 'Lift', '', ''])
+        expect(texts({ ...s, days: { strength: [1, 3, 5] }, undone: [[MON, 'strength']] })[0]).toBe('')
+    })
+    it('a not finished session does not hide a finished one on the same day', () => {
+        expect(texts({ today: WED, undone: [[MON, 'strength']], done: [[MON, 'strength']] })[0]).toBe('Lift done')
+    })
     it('two sessions of one kind on one day are one tick', () => {
         expect(texts({ today: WED, done: [[MON, 'strength'], [MON, 'strength']] })[0]).toBe('Lift done')
     })
@@ -92,6 +105,30 @@ describe('spokenDay', () => {
         ],
     ] as [string, Setup, number, string][])('%s', (_, setup, i, sentence) => {
         expect(spokenDay(weekStrip(home(setup), setup.today)[i])).toBe(sentence)
+    })
+})
+
+describe('spokenDay, not finished', () => {
+    it('never says done for a session logged as not finished', () => {
+        const setup: Setup = { today: THU, programs: [lift, run], days: { strength: [1, 3, 5], run: [4] }, undone: [[THU, 'run']], done: [[THU, 'strength']] }
+        const day = weekStrip(home(setup), THU)[3]
+        expect(spokenDay(day)).toBe('Thursday, today: lifting done')
+        expect(spokenDay({ ...day, items: [{ domain: 'run', text: 'Run', done: false }] })).toBe('Thursday, today: running planned')
+    })
+})
+
+describe('nothingLeft', () => {
+    const say = (s: Setup) => nothingLeft(home(s), s.today)
+    it('is done only when a session was completed today', () => {
+        expect(say({ today: WED, done: [[WED, 'strength']] })).toBe('Today\'s training is done.')
+        expect(say({ today: WED, done: [[WED, 'strength']], undone: [[WED, 'rower']] })).toBe('Today\'s training is done.')
+    })
+    it('says the session is still next when today only has not finished ones', () => {
+        expect(say({ today: WED, undone: [[WED, 'strength']] })).toBe('Not finished today. That session is still next.')
+    })
+    it('says nothing is planned when nothing was logged', () => {
+        expect(say({ today: WED })).toBe('Nothing planned for today.')
+        expect(say({ today: WED, done: [[MON, 'strength']], undone: [[TUE, 'rower']] })).toBe('Nothing planned for today.')
     })
 })
 

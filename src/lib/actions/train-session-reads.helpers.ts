@@ -212,20 +212,23 @@ type Best = EnrolmentPage['bests'][number]
 /** The day of a joined workout. It arrives as one object, though the untyped client calls it a list. */
 export const dayOf = (workout: unknown) => (workout as { completed_date: string | null }).completed_date ?? ''
 
-type FinishedRow = { date: string; enrolmentId: string; sessionKey: string; workoutId: string }
+type FinishedRow = { date: string; enrolmentId: string; sessionKey: string; workoutId: string; completed: boolean }
+
+/** Lifting and untimed results have no `finished` field, and count as completed. Only a result that says `false` is not. */
+const completedFrom = (outcome: unknown) => (outcome as { finished?: unknown } | null)?.finished !== false
 
 /** The sessions finished since the Monday 8 weeks ago, by the day they were done. */
 export async function loadFinished(ctx: Ctx, today: string): Promise<FinishedRow[]> {
     const { data, error } = await ctx.supabase
         .from('program_sessions')
-        .select('enrolment_id, session_key, workout_id, workouts!inner(completed_date)')
+        .select('enrolment_id, session_key, workout_id, outcome, workouts!inner(completed_date)')
         .eq('user_id', ctx.userId)
         .not('finished_at', 'is', null)
         .gte('workouts.completed_date', addDays(mondayOf(today), -PLAN_DAYS))
         .order('finished_at', { ascending: true })
     if (error) throw new Error(error.message)
     return (data ?? [])
-        .map(s => ({ date: dayOf(s.workouts), enrolmentId: s.enrolment_id, sessionKey: s.session_key, workoutId: s.workout_id }))
+        .map(s => ({ date: dayOf(s.workouts), enrolmentId: s.enrolment_id, sessionKey: s.session_key, workoutId: s.workout_id, completed: completedFrom(s.outcome) }))
         .sort((a, b) => a.date.localeCompare(b.date))
 }
 

@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState, type ReactNode } from "react"
 import { flushSync } from "react-dom"
 import Link from "next/link"
-import { Check, X } from "lucide-react"
+import { Check, CircleDashed, X } from "lucide-react"
 import { DayHeaders, useMonth } from "@/components/dashboard/MonthGrid"
 import { LoadInterferenceGraph } from "@/components/dashboard/LoadInterferenceGraph"
 import { monthDays } from "@/components/dashboard/month-grid"
@@ -208,8 +208,13 @@ function Programs({ home, today, hook }: Shown & { hook: Hook }) {
                             href={`/train/session/${f.workoutId}`}
                             className="flex items-center gap-2 min-h-11 border border-[#222222] bg-[#0a0a0a] px-4 py-2 text-sm font-inter text-neutral-200 hover:bg-white/5"
                         >
-                            <Check aria-hidden className="w-4 h-4 shrink-0 text-cyan-400" />
-                            <span><span className="sr-only">Done: </span>{f.title}</span>
+                            {f.completed
+                                ? <Check aria-hidden className="w-4 h-4 shrink-0 text-cyan-400" />
+                                : <CircleDashed aria-hidden className="w-4 h-4 shrink-0 text-neutral-500" />}
+                            <span>
+                                <span className="sr-only">{f.completed ? "Done: " : "Not finished: "}</span>
+                                {f.title}{!f.completed && " · not finished"}
+                            </span>
                         </Link>
                     ))}
                 </section>

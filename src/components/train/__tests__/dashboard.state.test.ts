@@ -51,7 +51,7 @@ const done = (date: string, domain: Domain, sessionKey: string, over: Partial<Tr
     const def = DEFS[domain]
     return {
         date, domain, sessionKey, enrolmentId: domain === 'strength' ? 'e1' : 'e2', programKey: def.key, programVersion: def.version,
-        name: [...def.sessions, ...def.optional].find(s => s.key === sessionKey)?.name ?? sessionKey, workoutId: `w-${date}-${domain}`, ...over,
+        name: [...def.sessions, ...def.optional].find(s => s.key === sessionKey)?.name ?? sessionKey, workoutId: `w-${date}-${domain}`, completed: true, ...over,
     }
 }
 /** The home page as the server sends it, with its plan made by the real planner. */
@@ -82,9 +82,14 @@ describe('todaySessions', () => {
     })
     it('what was finished today, by its full name', () => {
         const t = today({ today: WED, done: [done(MON, 'rower', 'steady'), done(WED, 'strength', 'a')] })
-        expect(t.finished).toEqual([{ workoutId: `w-${WED}-strength`, title: 'Madcow 5x5: A, medium' }])
+        expect(t.finished).toEqual([{ workoutId: `w-${WED}-strength`, title: 'Madcow 5x5: A, medium', completed: true }])
         expect(t.cards).toEqual([])
         expect(t.note).toBe('Today\'s training is done.')
+    })
+    it('a session logged as not finished is listed, marked, and says the session is still next', () => {
+        const t = today({ today: WED, done: [done(WED, 'strength', 'a', { completed: false })] })
+        expect(t.finished).toEqual([{ workoutId: `w-${WED}-strength`, title: 'Madcow 5x5: A, medium', completed: false }])
+        expect(t.note).toBe('Not finished today. That session is still next.')
     })
     it('with one of two finished, the other is still to do and nothing says it is done', () => {
         const t = today({ today: WED, days: { strength: [3], rower: [3] }, done: [done(WED, 'strength', 'a')] })
@@ -222,6 +227,12 @@ describe('calendarSessions', () => {
         expect(on({ today: WED, done: [done(MON, 'strength', 'a')] }, MON)).toEqual([{
             id: `w-${MON}-strength`, domain: 'strength', short: 'MC', wide: 'MC: A, medium',
             label: 'Madcow 5x5, A, medium, Monday 14 December, done', doneId: `w-${MON}-strength`, planned: null,
+        }])
+    })
+    it('a session logged as not finished is still a link, but is not marked done', () => {
+        expect(on({ today: WED, done: [done(MON, 'strength', 'a', { completed: false })] }, MON)).toEqual([{
+            id: `w-${MON}-strength`, domain: 'strength', short: 'MC', wide: 'MC: A, medium',
+            label: 'Madcow 5x5, A, medium, Monday 14 December, not finished', doneId: `w-${MON}-strength`, planned: null, notFinished: true,
         }])
     })
     it('two kinds on one day are both there, lifting first', () => {

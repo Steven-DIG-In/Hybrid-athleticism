@@ -28,7 +28,7 @@ function ChipText({ session }: { session: CalendarSession }) {
     const { icon: Icon, color } = iconOf(session)
     return (
         <>
-            {session.doneId
+            {session.doneId && !session.notFinished
                 ? <Check aria-hidden className="w-3 h-3 shrink-0 text-cyan-400" />
                 : <Icon aria-hidden className={`hidden @xl:block w-3 h-3 shrink-0 ${color}`} />}
             <span aria-hidden className="@xl:hidden">{session.short}</span>

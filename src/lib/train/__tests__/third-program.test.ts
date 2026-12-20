@@ -58,7 +58,7 @@ describe('a third program needs no engine change', () => {
     expect(recs[0].reasons).toEqual([
       'Built for intermediates.',
       'You have the kit: kettlebells.',
-      'Needs 2 days a week; you have 3.',
+      'Needs 2 days a week, which fits in your 3.',
       'Fits your goals: strength and fitness.',
       'Fits your 60-minute sessions.',
     ])
