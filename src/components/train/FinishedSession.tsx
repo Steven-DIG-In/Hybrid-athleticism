@@ -54,20 +54,13 @@ export function FinishedSession({ view, onCorrected, feel }: {
                     )}
                 </LiftSections>
             ) : (
-                <ul className="space-y-1 border border-[#222222] bg-[#0a0a0a] p-4">
-                    {(cardio ? rowLogLines(rx, cardio) : [`What you ${isRun(rx) ? "ran" : "rowed"} was not saved with this session.`]).map(line => (
-                        <li key={line} className="text-sm font-inter text-neutral-200">{line}</li>
-                    ))}
-                </ul>
+                <LineList lines={cardio ? rowLogLines(rx, cardio) : [`What you ${isRun(rx) ? "ran" : "rowed"} was not saved with this session.`]} />
             )}
-            {view.garmin && view.garmin.length > 0 && (
+            {/* sessionLines always returns at least the time line, so a matched activity is never empty */}
+            {view.garmin && (
                 <div className="space-y-2">
                     <h2 className={SECTION_HEADING}>From Garmin</h2>
-                    <ul className="space-y-1 border border-[#222222] bg-[#0a0a0a] p-4">
-                        {view.garmin.map(line => (
-                            <li key={line} className="text-sm font-inter text-neutral-200">{line}</li>
-                        ))}
-                    </ul>
+                    <LineList lines={view.garmin} />
                 </div>
             )}
             {feel(SESSION_PART, SESSION_QUESTION)}
@@ -75,5 +68,15 @@ export function FinishedSession({ view, onCorrected, feel }: {
                 <Button variant="outline" onClick={() => setCorrecting(true)} className="w-full h-14">Correct</Button>
             )}
         </div>
+    )
+}
+
+function LineList({ lines }: { lines: string[] }) {
+    return (
+        <ul className="space-y-1 border border-[#222222] bg-[#0a0a0a] p-4">
+            {lines.map(line => (
+                <li key={line} className="text-sm font-inter text-neutral-200">{line}</li>
+            ))}
+        </ul>
     )
 }

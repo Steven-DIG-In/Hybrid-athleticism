@@ -3,12 +3,9 @@
 import { useEffect, useState } from "react"
 import Link from "next/link"
 import { getGarminDashboard } from "@/lib/actions/garmin.actions"
-import type { GarminDashboard } from "@/lib/actions/garmin.helpers"
-import { readinessTiles, updatedLine, weekList } from "@/lib/garmin/text"
 import { localDateString } from "@/components/workout/blank-session.state"
 import { SECTION_HEADING } from "@/components/train/styles"
-
-type Shown = { dashboard: GarminDashboard; today: string; now: Date }
+import { computeShown, shouldReload, type LastLoad, type Shown } from "./garmin-today.state"
 
 /** Readiness and this week from Garmin. Shows nothing while loading, on any failure, or before the first pull. */
 export function GarminToday() {
@@ -16,22 +13,38 @@ export function GarminToday() {
 
     useEffect(() => {
         let alive = true
-        const today = localDateString()
-        getGarminDashboard(today)
-            .then(result => {
-                if (alive && result.success && result.data.lastOkAt) {
-                    setShown({ dashboard: result.data, today, now: new Date() })
-                }
-            })
-            .catch(() => {})
-        return () => { alive = false }
+        let latest = 0
+        let last: LastLoad | null = null
+
+        const load = () => {
+            // Recomputed on every load: a tab left open overnight must not keep yesterday's "today".
+            const today = localDateString()
+            const now = new Date()
+            const mine = ++latest
+            last = { date: today, at: now.getTime() }
+            getGarminDashboard(today)
+                .then(result => {
+                    if (!alive || mine !== latest) return
+                    setShown(result.success && result.data.lastOkAt ? computeShown(result.data, today, now) : null)
+                })
+                .catch(() => {
+                    if (alive && mine === latest) setShown(null)
+                })
+        }
+        const onVisible = () => {
+            if (document.visibilityState === "visible" && shouldReload(last, localDateString(), Date.now())) load()
+        }
+
+        load()
+        document.addEventListener("visibilitychange", onVisible)
+        return () => {
+            alive = false
+            document.removeEventListener("visibilitychange", onVisible)
+        }
     }, [])
 
     if (!shown) return null
-    const { dashboard, today, now } = shown
-    const tiles = readinessTiles(today, dashboard.daily)
-    const updated = updatedLine(dashboard.lastOkAt ? new Date(dashboard.lastOkAt) : null, now)
-    const { items, total } = weekList(today, dashboard.week)
+    const { tiles, updated, week: { items, total } } = shown
 
     return (
         <div className="space-y-6">
@@ -43,8 +56,8 @@ export function GarminToday() {
                         <li key={tile.title} className="rounded-lg border border-[#222222] bg-[#0a0a0a] p-4 space-y-1">
                             <p className="text-xs font-inter text-neutral-400">{tile.title}</p>
                             <p className="text-xl font-space-grotesk font-bold text-white">{tile.value}</p>
-                            {tile.detail.map(line => (
-                                <p key={line} className="text-xs font-inter text-neutral-500">{line}</p>
+                            {tile.detail.map((line, i) => (
+                                <p key={i} className="text-xs font-inter text-neutral-500">{line}</p>
                             ))}
                         </li>
                     ))}
