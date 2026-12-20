@@ -121,9 +121,14 @@ describe('spokenDay, not finished', () => {
 
 describe('nothingLeft', () => {
     const say = (s: Setup) => nothingLeft(home(s), s.today)
-    it('is done only when a session was completed today', () => {
+    it('is done when every session today was completed', () => {
         expect(say({ today: WED, done: [[WED, 'strength']] })).toBe('Today\'s training is done.')
-        expect(say({ today: WED, done: [[WED, 'strength']], undone: [[WED, 'rower']] })).toBe('Today\'s training is done.')
+        expect(say({ today: WED, done: [[WED, 'strength'], [WED, 'rower']] })).toBe('Today\'s training is done.')
+    })
+    it('says how much is done, as a percentage, when only some of today was completed', () => {
+        expect(say({ today: WED, done: [[WED, 'strength']], undone: [[WED, 'rower']] })).toBe('Today\'s training is 50% done.')
+        expect(say({ today: WED, done: [[WED, 'strength']], undone: [[WED, 'rower'], [WED, 'run']] })).toBe('Today\'s training is 33% done.')
+        expect(say({ today: WED, done: [[WED, 'strength'], [WED, 'rower']], undone: [[WED, 'run']] })).toBe('Today\'s training is 67% done.')
     })
     it('says the session is still next when today only has not finished ones', () => {
         expect(say({ today: WED, undone: [[WED, 'strength']] })).toBe('Not finished today. That session is still next.')

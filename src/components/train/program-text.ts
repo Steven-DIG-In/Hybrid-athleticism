@@ -109,7 +109,7 @@ export const TIP_FROM: Record<TipSource, string> = { source: 'From the source', 
 export const FOLLOW_AS_WRITTEN = 'These programs work best followed as written.'
 
 export const WAITS_TIP: Tip = {
-    text: 'No time today? The session waits for your next training day. Nothing is marked missed.',
+    text: 'No time today? Your next planned session waits for your next training day. Nothing is marked missed.',
     from: 'app',
 }
 

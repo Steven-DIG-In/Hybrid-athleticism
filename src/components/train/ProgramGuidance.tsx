@@ -28,16 +28,46 @@ function GuidanceSection({ title, children }: { title: string; children: ReactNo
     )
 }
 
-export function BeforeAndAfter({ guidance }: { guidance: Guidance }) {
+function BeforeAndAfterBody({ guidance }: { guidance: Guidance }) {
     const line = warmUpLine(guidance)
     return (
-        <GuidanceSection title="Warm-up and cool-down">
+        <>
             <p className="text-sm font-inter text-neutral-300">
                 {line.text}
                 {line.estimate && <EstimateText />}
             </p>
             <TipList tips={guidance.beforeAndAfter} />
+        </>
+    )
+}
+
+export function BeforeAndAfter({ guidance }: { guidance: Guidance }) {
+    return (
+        <GuidanceSection title="Warm-up and cool-down">
+            <BeforeAndAfterBody guidance={guidance} />
         </GuidanceSection>
+    )
+}
+
+/** Folded, with a chevron that turns when it opens. */
+function Fold({ title, children }: { title: string; children: ReactNode }) {
+    return (
+        <details className="group border border-[#222222] bg-[#0a0a0a]">
+            <summary className="flex items-center justify-between gap-3 min-h-11 px-4 text-sm font-space-grotesk font-semibold cursor-pointer list-none [&::-webkit-details-marker]:hidden hover:bg-white/5">
+                {title}
+                <ChevronDown aria-hidden className="size-4 shrink-0 text-neutral-400 transition-transform group-open:rotate-180" />
+            </summary>
+            <div className="p-4 border-t border-[#222222] space-y-2">{children}</div>
+        </details>
+    )
+}
+
+/** The session page: folded, so a daily session starts with the logger, not the reading. */
+export function WarmUpReminder({ guidance }: { guidance: Guidance }) {
+    return (
+        <Fold title="Warm-up and cool-down">
+            <BeforeAndAfterBody guidance={guidance} />
+        </Fold>
     )
 }
 
@@ -63,13 +93,5 @@ export function ProgramGuidance({ def, folded = false }: { def: ProgramDefinitio
         </div>
     )
     if (!folded) return body
-    return (
-        <details className="group border border-[#222222] bg-[#0a0a0a]">
-            <summary className="flex items-center justify-between gap-3 min-h-11 px-4 text-sm font-space-grotesk font-semibold cursor-pointer list-none [&::-webkit-details-marker]:hidden hover:bg-white/5">
-                Warm-up, cool-down and short on time
-                <ChevronDown aria-hidden className="size-4 shrink-0 text-neutral-400 transition-transform group-open:rotate-180" />
-            </summary>
-            <div className="p-4 border-t border-[#222222]">{body}</div>
-        </details>
-    )
+    return <Fold title="Warm-up, cool-down and short on time">{body}</Fold>
 }

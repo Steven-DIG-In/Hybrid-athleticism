@@ -330,7 +330,7 @@ describe('facts and guidance', () => {
       { text: 'You can always come back to the plan at any time.', from: 'source' },
       { text: 'Keep the warm-up and cool-down walks, even on a busy day: they are part of the run.', from: 'ours' },
       { text: 'Rough day is 15 minutes of brisk walking, and the planned run stays next.', from: 'app' },
-      { text: "Repeat this week, on your program's page, takes you back to the first run of the week.", from: 'app' },
+      { text: "Repeat week, on your program's page, takes you back to the first run of the week.", from: 'app' },
     ],
     },
     {

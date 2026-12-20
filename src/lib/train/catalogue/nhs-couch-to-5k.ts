@@ -73,7 +73,7 @@ export const nhsCouchTo5k: ProgramDefinition = {
     { text: 'You can always come back to the plan at any time.', from: 'source' },
     { text: 'Keep the warm-up and cool-down walks, even on a busy day: they are part of the run.', from: 'ours' },
     easyRoughDayTip('15 minutes of brisk walking', 'run'),
-    { text: "Repeat this week, on your program's page, takes you back to the first run of the week.", from: 'app' },
+    { text: "Repeat week, on your program's page, takes you back to the first run of the week.", from: 'app' },
   ],
   kit: [],
   description:
@@ -87,7 +87,7 @@ export const nhsCouchTo5k: ProgramDefinition = {
   ],
   gaps: [
     'A run marked not finished stays next, so you do it again. The source lets you repeat any run.',
-    '"Repeat this week" goes back to the first run of the week you are in, or of the week you just finished.',
+    '"Repeat week" goes back to the first run of the week you are in, or of the week you just finished.',
     'The plan sets no pace or distance. Log the distance if you want it.',
     'The source has no rule for time away: the plan carries on where you left it.',
   ],

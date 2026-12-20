@@ -544,7 +544,7 @@ describe('warm-up and short on time', () => {
         for (const def of CATALOGUE) {
             const tips = shortOnTimeTips(def)
             expect(tips.slice(0, -1)).toEqual(def.shortOnTime)
-            expect(tips.at(-1)).toEqual({ text: 'No time today? The session waits for your next training day. Nothing is marked missed.', from: 'app' })
+            expect(tips.at(-1)).toEqual({ text: 'No time today? Your next planned session waits for your next training day. Nothing is marked missed.', from: 'app' })
         }
     })
 })

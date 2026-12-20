@@ -68,10 +68,13 @@ type ProgramGroups =
 export const nothingLeft = (home: Pick<TrainHome, 'finished'>, today: string) =>
     nothingLeftToday(home.finished.filter(s => s.date === today))
 
-const nothingLeftToday = (today: Pick<TrainHome['finished'][number], 'completed'>[]) =>
-    today.some(s => s.completed)
-        ? 'Today\'s training is done.'
-        : today.length > 0 ? 'Not finished today. That session is still next.' : 'Nothing planned for today.'
+function nothingLeftToday(today: Pick<TrainHome['finished'][number], 'completed'>[]): string {
+    if (today.length === 0) return 'Nothing planned for today.'
+    const done = today.filter(s => s.completed).length
+    if (done === 0) return 'Not finished today. That session is still next.'
+    if (done === today.length) return 'Today\'s training is done.'
+    return `Today's training is ${Math.round((done / today.length) * 100)}% done.`
+}
 
 export function groupPrograms(home: Home, today: string): ProgramGroups {
     if (home.plan.length === 0) return { mode: 'plain', offerDays: home.daysKnown && home.programs.length > 0 }
