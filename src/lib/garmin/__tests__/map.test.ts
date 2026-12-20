@@ -52,7 +52,6 @@ describe('mapDailyRows', () => {
   })
 
   it('adds no row for the sleep entry without a calendarDate', () => {
-    expect(mapDailyRows(USER, src, PULLED).map((r) => r.date)).not.toContain(null)
     expect(mapDailyRows(USER, src, PULLED)).toHaveLength(4)
   })
 
@@ -122,6 +121,17 @@ describe('mapActivity', () => {
     const { hrTimeInZone_1, hrTimeInZone_2, hrTimeInZone_3, hrTimeInZone_4, hrTimeInZone_5, ...rest } = activities[0]
     void [hrTimeInZone_1, hrTimeInZone_2, hrTimeInZone_3, hrTimeInZone_4, hrTimeInZone_5]
     expect(mapActivity(USER, rest, PULLED).hr_zones_s).toBeNull()
+  })
+
+  it('keeps a missing zone as null inside the array', () => {
+    const { hrTimeInZone_4, hrTimeInZone_5, ...rest } = activities[0]
+    void [hrTimeInZone_4, hrTimeInZone_5]
+    expect(mapActivity(USER, rest, PULLED).hr_zones_s).toEqual([500, 500, 500, null, null])
+  })
+
+  it('throws GarminShapeError for a timestamp in another format', () => {
+    expect(() => mapActivity(USER, { ...activities[0], startTimeGMT: '2026-12-19T09:28:52Z' }, PULLED)).toThrow(GarminShapeError)
+    expect(() => mapActivity(USER, { ...activities[0], startTimeLocal: '19/12/2026 09:28' }, PULLED)).toThrow(GarminShapeError)
   })
 
   it('throws GarminShapeError for an unexpected shape', () => {

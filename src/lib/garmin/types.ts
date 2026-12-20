@@ -1,3 +1,5 @@
+import type { Json } from '../types/database.types'
+
 export type GarminDailyRow = {
   user_id: string
   date: string
@@ -41,9 +43,9 @@ export type GarminActivityRow = {
   training_load: number | null
   aerobic_effect: number | null
   anaerobic_effect: number | null
-  hr_zones_s: number[] | null
+  hr_zones_s: (number | null)[] | null
   active_sets: number | null
-  raw: unknown
+  raw: Json
   pulled_at: string
 }
 

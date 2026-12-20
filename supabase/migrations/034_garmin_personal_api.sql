@@ -1,6 +1,27 @@
 -- Garmin personal API: richer daily readings, activities, and a pull log.
 -- Only the service role writes these tables, so owners get SELECT only.
 
+-- An older, empty, unused garmin_activities (different schema) lives in the
+-- database. Keep it under a new name rather than dropping it, and free its
+-- index names so the new table's primary key can take garmin_activities_pkey.
+DO $$
+BEGIN
+  IF to_regclass('public.garmin_activities') IS NOT NULL
+     AND NOT EXISTS (
+       SELECT 1 FROM information_schema.columns
+       WHERE table_schema = 'public' AND table_name = 'garmin_activities' AND column_name = 'garmin_id'
+     ) THEN
+    ALTER TABLE public.garmin_activities RENAME TO garmin_activities_legacy;
+    ALTER TABLE public.garmin_activities_legacy
+      RENAME CONSTRAINT garmin_activities_pkey TO garmin_activities_legacy_pkey;
+    ALTER TABLE public.garmin_activities_legacy
+      RENAME CONSTRAINT garmin_activities_user_id_garmin_activity_id_key
+      TO garmin_activities_legacy_user_id_garmin_activity_id_key;
+    ALTER INDEX public.idx_garmin_activities_user RENAME TO idx_garmin_activities_legacy_user;
+    ALTER INDEX public.idx_garmin_activities_unprocessed RENAME TO idx_garmin_activities_legacy_unprocessed;
+  END IF;
+END $$;
+
 ALTER TABLE garmin_daily
   ADD COLUMN hrv_weekly_avg int,
   ADD COLUMN hrv_baseline_low int,

@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import type { Json } from '../types/database.types'
 import type { Endpoints, GarminActivityRow, GarminDailyRow } from './types'
 
 export class GarminShapeError extends Error {
@@ -53,13 +54,14 @@ const stressEntry = z
   .passthrough()
 const stressSchema = z.array(stressEntry)
 
+const STAMP = /^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/
 const activitySchema = z
   .object({
     activityId: z.number(),
     activityName: z.string().nullish(),
     activityType: z.object({ typeKey: z.string() }).passthrough(),
-    startTimeLocal: z.string(),
-    startTimeGMT: z.string(),
+    startTimeLocal: z.string().regex(STAMP),
+    startTimeGMT: z.string().regex(STAMP),
     duration: z.number(),
     distance: leaf,
     averageHR: leaf,
@@ -167,9 +169,9 @@ export function mapActivity(userId: string, a: unknown, pulledAt: string): Garmi
     training_load: num(x.activityTrainingLoad),
     aerobic_effect: num(x.aerobicTrainingEffect),
     anaerobic_effect: num(x.anaerobicTrainingEffect),
-    hr_zones_s: zones.every((z) => z === null) ? null : (zones.map((z) => z ?? 0) as number[]),
+    hr_zones_s: zones.every((z) => z === null) ? null : zones,
     active_sets: int(x.activeSets),
-    raw: a,
+    raw: a as Json,
     pulled_at: pulledAt,
   }
 }

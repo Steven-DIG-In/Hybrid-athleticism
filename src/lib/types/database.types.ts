@@ -1206,7 +1206,7 @@ export type Database = {
           distance_m: number | null
           duration_s: number
           garmin_id: number
-          hr_zones_s: number[] | null
+          hr_zones_s: (number | null)[] | null
           id: string
           max_hr: number | null
           name: string | null
@@ -1229,7 +1229,7 @@ export type Database = {
           distance_m?: number | null
           duration_s: number
           garmin_id: number
-          hr_zones_s?: number[] | null
+          hr_zones_s?: (number | null)[] | null
           id?: string
           max_hr?: number | null
           name?: string | null
@@ -1251,7 +1251,7 @@ export type Database = {
           distance_m?: number | null
           duration_s?: number
           garmin_id?: number
-          hr_zones_s?: number[] | null
+          hr_zones_s?: (number | null)[] | null
           id?: string
           max_hr?: number | null
           name?: string | null
