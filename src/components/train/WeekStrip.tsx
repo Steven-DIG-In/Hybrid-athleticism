@@ -1,4 +1,4 @@
-import { Check } from "lucide-react"
+import { Check, CircleDashed } from "lucide-react"
 import { cn } from "@/lib/utils"
 import { spokenDay, type StripDay } from "./train-days.state"
 
@@ -12,9 +12,10 @@ export function WeekStrip({ days }: { days: StripDay[] }) {
                     <div aria-hidden className="space-y-1">
                         <p className={day.isToday ? "font-semibold text-white" : "text-neutral-400"}>{day.label}</p>
                         {day.items.map(item => (
-                            <p key={item.domain} className={cn("flex items-center justify-center gap-0.5", item.done ? "text-cyan-400" : item.notFinished ? "text-neutral-500" : "text-neutral-100")}>
+                            <p key={item.domain} className={cn("flex items-center justify-center gap-0.5", item.done ? "text-cyan-400" : item.notFinished ? "text-neutral-400" : "text-neutral-100")}>
                                 {item.text}
                                 {item.done && <Check className="h-3 w-3 shrink-0" />}
+                                {item.notFinished && <CircleDashed aria-hidden className="h-3 w-3 shrink-0" />}
                             </p>
                         ))}
                         {day.items.length === 0 && <p className="text-neutral-400">–</p>}

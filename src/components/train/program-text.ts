@@ -15,9 +15,6 @@ import { clock, metres, num, runDistance } from '@/lib/train/numbers'
 import { formatPace } from '@/lib/train/runner-rower'
 import { NO_CONNECTION } from '@/components/workout/blank-session.state'
 
-/** Moved to numbers.ts; kept here for the screens that already import it from this file. */
-export { runDistance }
-
 /**
  * The words on the Train screens, written from a program's own definition so that any future
  * program reads correctly, not just the first two. Kept out of the .tsx so Vitest can run it.

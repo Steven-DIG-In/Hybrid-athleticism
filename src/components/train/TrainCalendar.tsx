@@ -2,7 +2,7 @@
 
 import { useState } from "react"
 import Link from "next/link"
-import { Check } from "lucide-react"
+import { Check, CircleDashed } from "lucide-react"
 import { monthDays } from "@/components/dashboard/month-grid"
 import { DayFrame, DayHeaders, getModalityMiniConfig, MonthHeader, type useMonth } from "@/components/dashboard/MonthGrid"
 import { cn } from "@/lib/utils"
@@ -28,7 +28,9 @@ function ChipText({ session }: { session: CalendarSession }) {
     const { icon: Icon, color } = iconOf(session)
     return (
         <>
-            {session.doneId && !session.notFinished
+            {session.notFinished
+                ? <CircleDashed aria-hidden className="w-3 h-3 shrink-0 text-neutral-400" />
+                : session.doneId
                 ? <Check aria-hidden className="w-3 h-3 shrink-0 text-cyan-400" />
                 : <Icon aria-hidden className={`hidden @xl:block w-3 h-3 shrink-0 ${color}`} />}
             <span aria-hidden className="@xl:hidden">{session.short}</span>

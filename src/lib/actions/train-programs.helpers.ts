@@ -72,10 +72,10 @@ export const TARGET_SENTENCE = 'Enter a 5K time between 12:00 and 60:00, like 28
 
 const ok = (n: unknown): n is number => typeof n === 'number' && Number.isFinite(n)
 
-/** One plain sentence for the first thing wrong with the start inputs, or null. */
 const FIVE_K_MIN = 12 * 60
 const FIVE_K_MAX = 60 * 60
 
+/** One plain sentence for the first thing wrong with the start inputs, or null. */
 export function validateInputs(def: ProgramDefinition, inputs: StartInputs): string | null {
     for (const [key, lift] of Object.entries(def.lifts)) {
         const v = inputs.bests?.[key]

@@ -212,7 +212,7 @@ function Programs({ home, today, hook }: Shown & { hook: Hook }) {
                                 ? <Check aria-hidden className="w-4 h-4 shrink-0 text-cyan-400" />
                                 : <CircleDashed aria-hidden className="w-4 h-4 shrink-0 text-neutral-500" />}
                             <span>
-                                <span className="sr-only">{f.completed ? "Done: " : "Not finished: "}</span>
+                                {f.completed && <span className="sr-only">Done: </span>}
                                 {f.title}{!f.completed && " · not finished"}
                             </span>
                         </Link>
