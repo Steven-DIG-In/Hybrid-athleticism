@@ -25,15 +25,16 @@ export function startLifting(def: ProgramDefinition, inputs: StartInputs): Progr
   return { cursor: 0, lifts, paces: {}, rowed: inputs.rowed, lastSessionOn: null }
 }
 
-function setWeight(set: RampSet, ls: LiftState, loading: Loading, slotProgresses: boolean): number {
-  const round = (w: number) => roundToLoadable(w, loading)
+function setWeight(set: RampSet, ls: LiftState, loading: Loading, lift: string, slotProgresses: boolean): number {
+  const round = (w: number) => roundToLoadable(w, loading, lift)
   if (set.of === 'current') return round(ls.current * set.fraction)
   const shown = round(ls.next * set.fraction)
   // In a slot that does not progress (heavy day), a try at next time's weight is
-  // always at least one loadable jump above today's. Warm-up sets in a progressing
+  // always at least one loadable jump above today's (round first, then the next total
+  // above, so plate loading keeps the jump). Warm-up sets in a progressing
   // slot follow the published tables with no such floor.
   if (!slotProgresses && ls.next > ls.current) {
-    return Math.max(shown, nextLoadable(ls.current * set.fraction, loading))
+    return Math.max(shown, nextLoadable(round(ls.current * set.fraction), loading, lift))
   }
   return shown
 }
@@ -45,6 +46,7 @@ function whyLift(
   ls: LiftState,
   reps: number | null,
   loading: Loading,
+  lift: string,
   dropAfter: number | null
 ): string {
   if (reps === null) {
@@ -60,7 +62,7 @@ function whyLift(
     return `Dropped after ${WORDS[n] || n} ${n === 1 ? 'miss' : 'misses'}. Build back from here.`
   }
   if (last.outcome === 'made') {
-    const rise = roundToLoadable(ls.next, loading) - roundToLoadable(ls.current, loading)
+    const rise = roundToLoadable(ls.next, loading, lift) - roundToLoadable(ls.current, loading, lift)
     return rise > 0
       ? `Up ${num(rise)} kg: you got all ${reps} last time.`
       : 'Same on the bar: small steps are adding up.'
@@ -87,10 +89,10 @@ export function prescribeLifting(
       kind: 'lift',
       lift: slot.lift,
       exerciseName: def.lifts[slot.lift].name,
-      why: whyLift(slot.sets, ls, progressing ? progressing.reps : null, meta.loading, def.dropOffer?.afterMisses ?? null),
+      why: whyLift(slot.sets, ls, progressing ? progressing.reps : null, meta.loading, slot.lift, def.dropOffer?.afterMisses ?? null),
       sets: slot.sets.map((s) => ({
         reps: s.reps,
-        weight: setWeight(s, ls, meta.loading, progressing !== undefined),
+        weight: setWeight(s, ls, meta.loading, slot.lift, progressing !== undefined),
         progresses: s.progresses === true,
       })),
     }
@@ -135,7 +137,7 @@ export function advanceLifting(
       ls.next = weight + def.lifts[item.lift].step
       ls.misses = 0
       ls.last = { outcome: 'made', reps: done.reps }
-      const shownNext = roundToLoadable(ls.next, rx.loading)
+      const shownNext = roundToLoadable(ls.next, rx.loading, item.lift)
       reasons.push(
         shownNext > done.weight
           ? `${name}: all ${top.reps} at ${num(done.weight)} kg. Next time ${num(shownNext)} kg.`

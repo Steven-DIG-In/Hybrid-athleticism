@@ -44,7 +44,7 @@ const lift = (rx: ReturnType<typeof prescribe>, key: string) => {
 const weights = (rx: ReturnType<typeof prescribe>, key: string) =>
   lift(rx, key).sets.map((s) => s.weight)
 
-const rxOf = (def: ProgramDefinition, st: ProgramState, sessionKey: string, loading = LB) =>
+const rxOf = (def: ProgramDefinition, st: ProgramState, sessionKey: string, loading: Loading = LB) =>
   prescribe(def, st, { sessionKey, variant: 'full', loading })
 
 describe('lifting runner: start', () => {
@@ -429,5 +429,24 @@ describe('lifting runner: reasons', () => {
       'Session done. These weights do not change your targets.',
       'Short session counted. Lifts you skipped keep their weight.',
     ])
+  })
+})
+
+describe('lifting runner: his plates', () => {
+  const def = madcow()
+  const PLATES: Loading = { kind: 'plates' as const, plates: [{ kg: 1.25, perSide: 2 }, { kg: 5, perSide: 1 }, { kg: 10, perSide: 1 }, { kg: 15, perSide: 2 }, { kg: 20, perSide: 1 }], bars: {}, defaultBar: 20 }
+
+  it('heavy day: the try is one loadable jump above today even when both round alike (82.5)', () => {
+    // 77.5 and 80 both round to 80 on his plates; the try must still go up to 82.5
+    const st = stateWith(def, { squat: ls(77.5, 80) }, 2)
+    expect(weights(rxOf(def, st, 'c', PLATES), 'squat')[4]).toBe(82.5)
+  })
+
+  it('an old stored prescription with step loading advances as before', () => {
+    const st = stateWith(def, { squat: ls(77.5, 80, { misses: 1 }) })
+    const rx = rxOf(def, st, 'a', { step: 2.5, min: 20 })
+    const out = advance(def, st, rx, { kind: 'lifting', tops: { squat: { reps: 5, weight: 80 } } }, '2026-12-20')
+    expect(out.state.lifts.squat).toMatchObject({ current: 80, next: 82.5 })
+    expect(out.reasons[0]).toContain('Next time 82.5 kg')
   })
 })

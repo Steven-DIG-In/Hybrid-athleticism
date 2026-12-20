@@ -121,8 +121,8 @@ export async function getTrainHome(today: string): Promise<ActionResult<TrainHom
                 drops: dropOffers(def, stored).map(d => ({
                     lift: d.lift,
                     name: def.lifts[d.lift].name,
-                    from: roundToLoadable(d.from, loading),
-                    to: roundToLoadable(d.to, loading),
+                    from: roundToLoadable(d.from, loading, d.lift),
+                    to: roundToLoadable(d.to, loading, d.lift),
                     misses: stored.lifts[d.lift].misses,
                 })).filter(d => d.from !== d.to), // near the empty bar both can round to the same weight
             }

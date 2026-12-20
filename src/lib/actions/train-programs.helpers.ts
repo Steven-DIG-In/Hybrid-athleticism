@@ -14,7 +14,7 @@ import {
     type ProgramDefinition,
     type StartInputs,
 } from '@/lib/train/format'
-import type { Loading } from '@/lib/train/loading'
+import { isPlates, loadableTotals, type Loading } from '@/lib/train/loading'
 import { metres, round6 } from '@/lib/train/numbers'
 import { needsRows } from '@/lib/train/runner'
 
@@ -36,13 +36,21 @@ export const loadingFrom = (settings: TrainSettings): Loading => ({ step: settin
 
 const floorToStep = (weight: number, step: number) => round6(Math.floor(weight / step + 1e-9) * step)
 
+/** With plates: the largest total he can build that is no more than the weight, never under the bar. */
+function floorToLoading(weight: number, loading: Loading | number, lift: string): number {
+    if (typeof loading === 'number') return floorToStep(weight, loading)
+    if (!isPlates(loading)) return floorToStep(weight, loading.step)
+    const totals = loadableTotals(loading, lift)
+    return [...totals].reverse().find((t) => t <= weight + 1e-9) ?? totals[0]
+}
+
 /**
  * What the athlete could lift for 5 reps. Only finished sets of 1-10 reps count; longer sets
  * overestimate. A set from the last 28 days gives `weight`; if there is none, `older` holds the
  * best of the last year. A date is the date part of `logged_at` (UTC): the server knows no timezone,
  * and `today` is the athlete's local date, so a set logged up to one day after `today` still counts.
  */
-export function bestFiveRep(sets: SetRow[], lift: LiftDef, today: string, step = 2.5): BestGuess {
+export function bestFiveRep(sets: SetRow[], lift: LiftDef, today: string, loading: Loading | number = 2.5, liftKey = ''): BestGuess {
     const names = new Set([lift.name, ...lift.aliases])
     const recentFrom = addDays(today, -28)
     const yearFrom = addDays(today, -365)
@@ -57,7 +65,7 @@ export function bestFiveRep(sets: SetRow[], lift: LiftDef, today: string, step =
         if (!Number.isFinite(kg) || kg <= 0) continue
         const date = s.logged_at.slice(0, 10)
         if (date > addDays(today, 1) || date < yearFrom) continue
-        const estimate = floorToStep((kg * (1 + reps / 30)) / (1 + 5 / 30), step)
+        const estimate = floorToLoading((kg * (1 + reps / 30)) / (1 + 5 / 30), loading, liftKey)
         if (estimate <= 0) continue
         if (date >= recentFrom && (recent === null || estimate > recent)) recent = estimate
         if (year === null || estimate > year.weight) year = { weight: estimate, date }

@@ -254,7 +254,7 @@ export async function getProgramStart(key: string, today: string): Promise<Actio
         ])
         if (blockError) throw new Error(blockError.message)
         const bests = Object.fromEntries(
-            lifts.map(([key, lift], i) => [key, bestFiveRep(sets[i], lift, today, settings.weightStepKg)]),
+            lifts.map(([key, lift], i) => [key, bestFiveRep(sets[i], lift, today, loadingFrom(settings), key)]),
         )
         const target = replaceable(withDefinitions(enrolments), def.domain)
 

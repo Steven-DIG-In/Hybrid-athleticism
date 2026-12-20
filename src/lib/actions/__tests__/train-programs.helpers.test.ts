@@ -44,6 +44,20 @@ describe('bestFiveRep', () => {
         expect(r.weight).toBe(95)
     })
 
+    it('on his plates takes the largest total he can build, on that lift bar', () => {
+        const plates = { kind: 'plates' as const, plates: [{ kg: 1.25, perSide: 2 }, { kg: 5, perSide: 1 }, { kg: 10, perSide: 1 }, { kg: 15, perSide: 2 }, { kg: 20, perSide: 1 }], bars: {}, defaultBar: 20 }
+        // 78.9 kg estimate: 77.5 is not loadable, so 75
+        const r = bestFiveRep([set('Back Squat', 5, 78.9, '2026-12-01T10:00:00Z')], squat, TODAY, plates, 'squat')
+        expect(r.weight).toBe(75)
+        const light = bestFiveRep([set('Back Squat', 5, 10, '2026-12-01T10:00:00Z')], squat, TODAY, plates, 'squat')
+        expect(light.weight).toBe(20)
+    })
+
+    it('with step loading gives what the plain step gives', () => {
+        const r = bestFiveRep([set('Back Squat', 8, 90, '2026-12-01T10:00:00Z')], squat, TODAY, { step: 5, min: 20 }, 'squat')
+        expect(r.weight).toBe(95)
+    })
+
     it('with only an old set gives no weight and fills older with its date', () => {
         const r = bestFiveRep([set('Back Squat', 5, 100, '2026-11-06T10:00:00Z')], squat, TODAY)
         expect(r).toEqual({ weight: null, older: { weight: 100, date: '2026-11-06' } })

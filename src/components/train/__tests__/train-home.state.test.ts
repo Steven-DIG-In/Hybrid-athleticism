@@ -120,6 +120,13 @@ describe('program page', () => {
             ],
         })
     })
+    it('lifts on his plates: an exact 77.5 squat shows as the nearest total he can build (80 kg)', () => {
+        const plates = { kind: 'plates' as const, plates: [{ kg: 1.25, perSide: 2 }, { kg: 5, perSide: 1 }, { kg: 10, perSide: 1 }, { kg: 15, perSide: 2 }, { kg: 20, perSide: 1 }], bars: {}, defaultBar: 20 }
+        const state = start(madcow, { bests: { squat: 100, bench: 80, row: 70, press: 50, deadlift: 120 }, rowed: [] })
+        state.lifts.squat.next = 77.5
+        const rows = currentNumbers({ def: madcow, state, status: 'active', loading: plates }, '2026-12-16').rows
+        expect(rows[0]).toEqual({ label: 'Back Squat', value: '80 kg' })
+    })
     it('rower: a target for each session in the cycle, slowed for time off as on the home screen', () => {
         const state = {
             ...start(pete, { bests: {}, rowed: [{ meters: 10000, seconds: 2400 }] }),

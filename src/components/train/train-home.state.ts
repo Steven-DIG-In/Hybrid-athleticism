@@ -119,7 +119,7 @@ export function currentNumbers(
         note: now.reason,
         rows: Object.entries(def.lifts).map(([key, lift]) => ({
             label: lift.name,
-            value: `${num(roundToLoadable(now.state.lifts[key].next, loading))} kg`,
+            value: `${num(roundToLoadable(now.state.lifts[key].next, loading, key))} kg`,
         })),
     }
 }
