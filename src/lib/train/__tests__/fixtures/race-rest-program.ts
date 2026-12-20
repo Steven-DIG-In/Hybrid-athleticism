@@ -1,4 +1,5 @@
 import type { ProgramDefinition } from '../../format'
+import { FIXTURE_FACTS } from './facts'
 
 /**
  * A made-up one-week run program shaped like a 5K plan: 400 m repeats with 400 m jog recoveries
@@ -16,7 +17,7 @@ export const raceRestProgram: ProgramDefinition = {
   goals: ['endurance'],
   coreDaysPerWeek: 3,
   maxDaysPerWeek: 5,
-  typicalMinutes: 40,
+  ...FIXTURE_FACTS,
   kit: [],
   description: 'Repeats, an easy run and a 5K race.',
   spacing: 'Rest before the race.',

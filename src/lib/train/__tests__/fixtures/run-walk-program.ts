@@ -1,4 +1,5 @@
 import type { ProgramDefinition, SessionDef } from '../../format'
+import { FIXTURE_FACTS } from './facts'
 
 type Block = { kind: 'run' | 'walk'; seconds: number; label?: string }
 
@@ -38,7 +39,7 @@ export const runWalkProgram: ProgramDefinition = {
   goals: ['fitness'],
   coreDaysPerWeek: 3,
   maxDaysPerWeek: 4,
-  typicalMinutes: 30,
+  ...FIXTURE_FACTS,
   kit: [],
   description: 'Three weeks of run and walk, then a 5K.',
   spacing: 'Rest a day between runs.',

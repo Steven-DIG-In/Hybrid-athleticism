@@ -74,7 +74,18 @@ export const concept2TwoK12: ProgramDefinition = {
   goals: ['fitness'],
   coreDaysPerWeek: 3,
   maxDaysPerWeek: 4,
-  typicalMinutes: 45,
+  time: { warmUp: [5, 10], work: [7, 50], coolDown: [5, 5], session: [17, 65], weekHours: [1, 3.5] },
+  estimated: ['work', 'coolDown'],
+  beforeAndAfter: [
+    { text: 'Warm up for 5 to 10 minutes: start easy, build to moderate, and add a few short, harder bursts near the end.', from: 'source' },
+    { text: 'Take the full 10 minutes before a 2,000 m test.', from: 'ours' },
+    { text: 'Row very easy for 5 minutes to cool down.', from: 'ours' },
+  ],
+  shortOnTime: [
+    { text: 'The fourth workout each week is optional.', from: 'source' },
+    { text: 'On a short day, warm up for 5 minutes rather than skip it, and row the whole workout.', from: 'ours' },
+    { text: 'Rough day is 15 easy minutes of rowing, and the planned session stays next.', from: 'app' },
+  ],
   kit: ['rower'],
   description:
     'A 12-week plan that builds to a 2,000 m test: three sessions a week of intervals set by time, and an optional steady row. Weeks 9 to 12 repeat weeks 5 to 8. Each workout is paced off your average the last time you did it.',

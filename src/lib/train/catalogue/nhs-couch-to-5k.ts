@@ -59,7 +59,21 @@ export const nhsCouchTo5k: ProgramDefinition = {
   goals: ['fitness', 'endurance'],
   coreDaysPerWeek: 3,
   maxDaysPerWeek: 3,
-  typicalMinutes: 35,
+  time: { warmUp: [5, 5], work: [15, 30], coolDown: [5, 5], session: [25, 40], weekHours: [1, 2] },
+  estimated: [],
+  beforeAndAfter: [
+    { text: 'Every run starts with a 5-minute warm-up walk and ends with a 5-minute cool-down walk.', from: 'source' },
+    { text: 'Before you start, take a few moments to stretch.', from: 'source' },
+    { text: 'Stretch after the cool-down walk: it helps your muscles recover and may stop them feeling tight the next day.', from: 'source' },
+    { text: 'Both walks are part of every run here, and are counted in its time.', from: 'app' },
+  ],
+  shortOnTime: [
+    { text: 'It is fine to repeat any run or week.', from: 'source' },
+    { text: 'You can always come back to the plan at any time.', from: 'source' },
+    { text: 'Keep the warm-up and cool-down walks, even on a busy day: they are part of the run.', from: 'ours' },
+    { text: 'Rough day is 15 minutes of brisk walking, and the planned run stays next.', from: 'app' },
+    { text: "Repeat this week, on your program's page, takes you back to the first run of the week.", from: 'app' },
+  ],
   kit: [],
   description:
     'A 9-week plan from walking to running 30 minutes without stopping. Three runs a week of running and walking set by time, each with a 5-minute walk to warm up and to cool down.',

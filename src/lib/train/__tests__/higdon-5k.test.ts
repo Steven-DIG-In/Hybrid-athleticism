@@ -60,7 +60,7 @@ describe('Hal Higdon Intermediate 5K', () => {
     expect(def).toMatchObject({
       key: 'higdon-intermediate-5k', version: 1, name: 'Hal Higdon Intermediate 5K', domain: 'run', author: 'Hal Higdon',
       level: 'intermediate', goals: ['fitness', 'endurance'], coreDaysPerWeek: 5, maxDaysPerWeek: 5,
-      typicalMinutes: 40, kit: [], weeks: 8, startRows: false, askTargetFiveK: true,
+      kit: [], weeks: 8, startRows: false, askTargetFiveK: true,
       timeOff: { kind: 'none' }, optional: [], lifts: {}, dropOffer: null,
     })
     expect(def.licence).toEqual({

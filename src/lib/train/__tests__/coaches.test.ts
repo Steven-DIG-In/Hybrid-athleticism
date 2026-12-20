@@ -57,7 +57,7 @@ describe('coaches', () => {
           'You have the kit: barbell and rack.',
           'Needs 3 days a week, which fits in your 5.',
           'Fits your goals: strength.',
-          'Fits your 60-minute sessions.',
+          'Sessions can run past your 60 minutes.',
         ],
       },
     ])
@@ -101,7 +101,7 @@ describe('coaches', () => {
           'Built for intermediates.',
           'Needs 3 days a week, which fits in your 5.',
           'Fits your goals: strength.',
-          'Fits your 60-minute sessions.',
+          'Sessions can run past your 60 minutes.',
         ],
       },
     ])
@@ -153,7 +153,7 @@ describe('coaches', () => {
       'Needs 3 days a week, and you have 2.',
       'Built for intermediates.',
       'Fits your goals: strength.',
-      'Fits your 60-minute sessions.',
+      'Sessions can run past your 60 minutes.',
     ])
   })
 

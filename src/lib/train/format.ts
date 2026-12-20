@@ -129,6 +129,47 @@ const timeOffSchema = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('none') }),
 ])
 
+export const spanSchema = z
+  .tuple([z.number().min(0), z.number().min(0)])
+  .refine(([low, high]) => low <= high, { message: 'a span runs from low to high' })
+
+/** Minutes, as [low, high]. */
+export type Span = [number, number]
+
+export const tipSchema = z.object({
+  text: z.string().min(1),
+  /** The source's own words, our addition, or what this app does. */
+  from: z.enum(['source', 'ours', 'app']),
+})
+
+export const factSchema = z.enum(['days', 'warmUp', 'work', 'coolDown', 'length'])
+
+const isHalfHour = (n: number) => Number.isInteger(n * 2)
+
+/** Minutes, except `weekHours`. `estimated` on the program says which of these are ours. */
+export const timeSchema = z
+  .object({
+    warmUp: spanSchema,
+    work: spanSchema,
+    coolDown: spanSchema,
+    session: spanSchema,
+    weekHours: spanSchema,
+  })
+  .superRefine((t, ctx) => {
+    const issue = (message: string) => ctx.addIssue({ code: 'custom', message })
+    if (!(t.work[0] > 0)) issue('the work takes some time')
+    if (t.warmUp[0] + t.work[0] + t.coolDown[0] > t.session[0]) {
+      issue('the shortest parts add up to more than the shortest session')
+    }
+    if (t.session[1] > t.warmUp[1] + t.work[1] + t.coolDown[1]) {
+      issue('the longest session is longer than the longest parts allow')
+    }
+    if (!t.weekHours.every(isHalfHour)) issue('hours a week go in half hours')
+    if (!(t.weekHours[0] > 0)) issue('a week takes some time')
+  })
+
+const TIP_ORDER = { source: 0, ours: 1, app: 2 } as const
+
 export const programSchema = z
   .object({
     key: z.string().min(1),
@@ -141,7 +182,11 @@ export const programSchema = z
     goals: z.array(goalSchema).min(1),
     coreDaysPerWeek: z.number().int().positive(),
     maxDaysPerWeek: z.number().int().positive(),
-    typicalMinutes: z.number().positive(),
+    time: timeSchema,
+    /** Which of the numbers in `time` (and the days) are our own estimates, not the source's. */
+    estimated: z.array(factSchema),
+    beforeAndAfter: z.array(tipSchema).min(1),
+    shortOnTime: z.array(tipSchema).min(1),
     kit: z.array(z.string()),
     description: z.string().min(1),
     spacing: z.string().min(1),
@@ -172,6 +217,14 @@ export const programSchema = z
   .superRefine((p, ctx) => {
     const all = [...p.sessions, ...p.optional]
     const issue = (message: string) => ctx.addIssue({ code: 'custom', message })
+    if (new Set(p.estimated).size !== p.estimated.length) issue('estimated names a fact twice')
+    for (const [name, tips] of [['beforeAndAfter', p.beforeAndAfter], ['shortOnTime', p.shortOnTime]] as const) {
+      for (let i = 1; i < tips.length; i++) {
+        if (TIP_ORDER[tips[i].from] < TIP_ORDER[tips[i - 1].from]) {
+          issue(`${name} tip ${i + 1} goes back in the order source, ours, app`)
+        }
+      }
+    }
     if (p.weeks !== undefined) {
       const weeks = p.weeks
       let prev = 0
@@ -303,6 +356,11 @@ export const programStateSchema = z.object({
   targetFiveK: z.number().positive().optional(),
 })
 
+export type Tip = z.infer<typeof tipSchema>
+export type TipSource = Tip['from']
+export type Fact = z.infer<typeof factSchema>
+export type ProgramTime = z.infer<typeof timeSchema>
+
 export type Domain = z.infer<typeof domainSchema>
 export type Level = z.infer<typeof levelSchema>
 export type Goal = z.infer<typeof goalSchema>
@@ -313,6 +371,12 @@ export type Slot = z.infer<typeof slotSchema>
 export type SessionDef = z.infer<typeof sessionDefSchema>
 export type LiftDef = z.infer<typeof liftDefSchema>
 export type ProgramDefinition = z.infer<typeof programSchema>
+export type Guidance = Pick<ProgramDefinition, 'time' | 'estimated' | 'beforeAndAfter'>
+
+export function guidanceOf(def: ProgramDefinition): Guidance {
+  return { time: def.time, estimated: def.estimated, beforeAndAfter: def.beforeAndAfter }
+}
+
 export type LiftState = z.infer<typeof liftStateSchema>
 export type RowedPiece = z.infer<typeof rowedPieceSchema>
 export type ProgramState = z.infer<typeof programStateSchema>

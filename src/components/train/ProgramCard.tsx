@@ -34,7 +34,7 @@ export function ProgramCard({
                 </Badge>
             </div>
             <p className="text-sm font-inter text-neutral-300">
-                {daysLabel(def)} &middot; {minutesLabel(def.typicalMinutes)} &middot; {LEVEL_LABELS[def.level]}
+                {daysLabel(def)} &middot; {minutesLabel(def.time.session[1])} &middot; {LEVEL_LABELS[def.level]}
             </p>
             <ul className="space-y-1">
                 {(allReasons ? rec.reasons : rec.reasons.slice(0, MAX_REASONS)).map((reason, i) => (

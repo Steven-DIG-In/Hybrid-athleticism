@@ -103,7 +103,7 @@ function reasonsFor(
 
   if (p.maxDaysPerWeek >= a.daysPerWeek) score += 1
 
-  if (p.typicalMinutes <= a.sessionMinutes) {
+  if (p.time.session[1] <= a.sessionMinutes) {
     reasons.push(`Fits your ${a.sessionMinutes}-minute sessions.`)
     score += 1
   } else {

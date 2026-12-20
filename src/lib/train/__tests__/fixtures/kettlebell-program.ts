@@ -1,4 +1,5 @@
 import type { ProgramDefinition, RampSet } from '../../format'
+import { FIXTURE_FACTS } from './facts'
 
 const sets = (fractions: number[], reps: number, progressLast = true): RampSet[] =>
   fractions.map((fraction, i) => ({
@@ -20,7 +21,7 @@ export const kettlebellProgram: ProgramDefinition = {
   goals: ['strength', 'fitness'],
   coreDaysPerWeek: 2,
   maxDaysPerWeek: 4,
-  typicalMinutes: 40,
+  ...FIXTURE_FACTS,
   kit: ['kettlebells'],
   description: 'Two kettlebell days a week: a press day and a squat day.',
   spacing: 'Rest a day between the two sessions.',

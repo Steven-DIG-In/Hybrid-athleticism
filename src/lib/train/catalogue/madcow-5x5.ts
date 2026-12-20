@@ -62,7 +62,20 @@ export const madcow5x5: ProgramDefinition = {
   goals: ['strength', 'muscle'],
   coreDaysPerWeek: 3,
   maxDaysPerWeek: 3,
-  typicalMinutes: 60,
+  time: { warmUp: [5, 10], work: [45, 60], coolDown: [5, 10], session: [55, 80], weekHours: [2.5, 4] },
+  estimated: ['warmUp', 'work', 'coolDown'],
+  beforeAndAfter: [
+    { text: 'The first three sets of each lift are like warm-ups.', from: 'source' },
+    { text: 'Before the first lift, warm up for 5 to 10 minutes: a few minutes of easy cardio, then wake up your hips, back and shoulders.', from: 'ours' },
+    { text: 'Finish with 5 to 10 minutes of easy movement and stretching.', from: 'ours' },
+  ],
+  shortOnTime: [
+    { text: 'Shorter rests are fine in the first weeks, while the weights are still light.', from: 'source' },
+    { text: 'Rest 1 to 2 minutes after the lighter ramp sets. Keep 3 to 5 minutes for the heavier sets and the top set.', from: 'source' },
+    { text: "Do not skip day C's back-off set: it changes the program and can stall your progress.", from: 'source' },
+    { text: "If you must cut a set, keep each lift's top set: it is the one that moves your weights up.", from: 'ours' },
+    { text: 'Rough day does the first lift only. It counts as the session, and the lifts you skip keep their weights.', from: 'app' },
+  ],
   kit: ['barbell_rack'],
   description:
     'Three barbell days a week: a medium day, a light day and a heavy day. Each lift ramps up through ' +

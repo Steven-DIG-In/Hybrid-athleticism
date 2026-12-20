@@ -27,7 +27,7 @@ describe('NHS Couch to 5K', () => {
     expect(def).toMatchObject({
       key: 'nhs-couch-to-5k', version: 1, name: 'NHS Couch to 5K', domain: 'run', author: 'NHS',
       level: 'beginner', goals: ['fitness', 'endurance'], coreDaysPerWeek: 3, maxDaysPerWeek: 3,
-      typicalMinutes: 35, kit: [], weeks: 9, repeatWeek: true, startRows: false,
+      kit: [], weeks: 9, repeatWeek: true, startRows: false,
       timeOff: { kind: 'none' }, optional: [], lifts: {}, dropOffer: null,
     })
     expect(def.sourceUrl).toBe('https://www.nhs.uk/better-health/get-active/get-running-with-couch-to-5k/couch-to-5k-running-plan/')

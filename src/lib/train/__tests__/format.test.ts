@@ -8,6 +8,7 @@ import { kettlebellProgram } from './fixtures/kettlebell-program'
 import { runWalkProgram } from './fixtures/run-walk-program'
 import { raceRestProgram } from './fixtures/race-rest-program'
 import { nhsCouchTo5k } from '../catalogue/nhs-couch-to-5k'
+import { FIXTURE_FACTS } from './fixtures/facts'
 
 const clone = (): ProgramDefinition => structuredClone(timedRowerProgram)
 const bad = (p: unknown) => expect(programSchema.safeParse(p).success).toBe(false)
@@ -201,5 +202,41 @@ describe('a run program holds only pieces, test and run-walk slots', () => {
     p.sessions[0].slots = [slot]
     const issues = programSchema.safeParse(p).error?.issues.map((i) => i.message) ?? []
     expect(issues).toContain(RULE)
+  })
+})
+
+describe('time facts and tips', () => {
+  const madcow = (): ProgramDefinition => structuredClone(madcow5x5)
+  const withTime = (time: Partial<ProgramDefinition['time']>) => ({ ...madcow(), time: { ...madcow().time, ...time } })
+
+  it('rejects work with the high end below the low end', () => bad(withTime({ work: [60, 45] })))
+  it('rejects work that takes no time', () => bad(withTime({ work: [0, 45] })))
+  it('rejects a session shorter than its parts', () => bad(withTime({ session: [50, 80] })))
+  it('rejects a session longer than its parts', () => bad(withTime({ session: [55, 100] })))
+  it('rejects hours that are not in half hours', () => bad(withTime({ weekHours: [2.4, 4] })))
+  it('rejects a week of no hours', () => bad(withTime({ weekHours: [0, 4] })))
+  it('rejects an unknown fact', () => bad({ ...madcow(), estimated: ['colour'] }))
+  it('rejects a fact named twice', () => bad({ ...madcow(), estimated: ['work', 'work'] }))
+  it('rejects no before-and-after tips', () => bad({ ...madcow(), beforeAndAfter: [] }))
+  it('rejects a tip with no text', () => bad({ ...madcow(), beforeAndAfter: [{ text: '', from: 'ours' }] }))
+  it('rejects a tip from no known place', () => bad({ ...madcow(), beforeAndAfter: [{ text: 'x', from: 'someone' }] }))
+  it('rejects an app tip before a source tip', () => {
+    bad({
+      ...madcow(),
+      shortOnTime: [
+        { text: 'a', from: 'app' },
+        { text: 'b', from: 'source' },
+      ],
+    })
+  })
+  it('rejects a definition without time', () => {
+    const { time: _omitted, ...without } = madcow()
+    bad(without)
+  })
+  it('parses the four fixtures with FIXTURE_FACTS', () => {
+    for (const p of [kettlebellProgram, timedRowerProgram, runWalkProgram, raceRestProgram]) {
+      expect(programSchema.safeParse(p).success).toBe(true)
+      expect(p.time).toEqual(FIXTURE_FACTS.time)
+    }
   })
 })

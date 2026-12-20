@@ -1,4 +1,4 @@
-import type { ProgramDefinition, SessionDef, Slot } from '../format'
+import type { ProgramDefinition, SessionDef, Slot, Tip } from '../format'
 
 /** Equal pieces with the same rest after each, none after the last. */
 const equal = (count: number, meters: number, restSec: number) =>
@@ -38,6 +38,23 @@ const STEADY_SLOT: Slot = {
   note: 'At least 10 seconds per 500 m slower than your endurance intervals.',
 }
 
+const PETE_BEFORE_AND_AFTER: Tip[] = [
+  { text: 'The harder the session, the more you should warm up. Steady rows need no real warm-up.', from: 'source' },
+  { text: 'Before endurance intervals, row 1 to 2 km at a steady pace. Before speed intervals, row 2 to 3 km with a few short, faster bursts.', from: 'source' },
+  { text: 'Warm up properly, but do not tire yourself out doing it.', from: 'source' },
+  { text: 'Before hard distance, row 1 to 2 km steady.', from: 'ours' },
+  { text: 'Row easy for 5 minutes to cool down.', from: 'ours' },
+]
+
+const PETE_SHORT_ON_TIME: Tip[] = [
+  { text: 'The speed and endurance interval sessions are the core of each week. The rest is as much distance as you have time for.', from: 'source' },
+  { text: '8 to 15 km for a steady row is a guide, not a rule. Go longer when you have the time.', from: 'source' },
+  { text: 'On a short day, shorten a steady row first and keep the interval sessions whole.', from: 'ours' },
+  { text: 'Keep the full rest between interval pieces: your pace targets assume it.', from: 'ours' },
+  { text: 'A steady row ended short still counts as done.', from: 'app' },
+  { text: 'Rough day is 15 easy minutes of rowing, and the planned session stays next.', from: 'app' },
+]
+
 export const petePlan: ProgramDefinition = {
   key: 'pete-plan',
   version: 1,
@@ -49,7 +66,10 @@ export const petePlan: ProgramDefinition = {
   goals: ['fitness', 'endurance'],
   coreDaysPerWeek: 2,
   maxDaysPerWeek: 6,
-  typicalMinutes: 65,
+  time: { warmUp: [0, 15], work: [20, 75], coolDown: [5, 5], session: [30, 80], weekHours: [1.5, 7.5] },
+  estimated: ['days', 'warmUp', 'work', 'coolDown'],
+  beforeAndAfter: PETE_BEFORE_AND_AFTER,
+  shortOnTime: PETE_SHORT_ON_TIME,
   kit: ['rower'],
   description:
     'A continuous three-week rowing cycle. Each week has one speed session and one endurance interval ' +
@@ -127,6 +147,8 @@ const weekV2 = (n: number): SessionDef[] => [
 export const petePlanV2: ProgramDefinition = {
   ...petePlan,
   version: 2,
+  time: { warmUp: [0, 15], work: [20, 75], coolDown: [5, 5], session: [30, 80], weekHours: [4, 7] },
+  estimated: ['warmUp', 'work', 'coolDown'],
   // No extra session: every picked day takes the next session in the queue.
   extraSession: undefined,
   coreDaysPerWeek: 6,

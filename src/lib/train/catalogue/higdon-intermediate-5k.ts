@@ -101,7 +101,22 @@ export const higdonIntermediate5k: ProgramDefinition = {
   goals: ['fitness', 'endurance'],
   coreDaysPerWeek: 5,
   maxDaysPerWeek: 5,
-  typicalMinutes: 40,
+  time: { warmUp: [0, 25], work: [19, 79], coolDown: [5, 10], session: [25, 85], weekHours: [2, 5] },
+  estimated: ['warmUp', 'work', 'coolDown'],
+  beforeAndAfter: [
+    { text: 'Before the 400 m repeats, warm up: jog 1.6 to 3.2 km, stretch, and run a few 100 m sprints. Cool down afterwards with a short jog.', from: 'source' },
+    { text: 'A tempo run has its own warm-up and cool-down: it starts with 5 to 10 minutes of easy running and ends with 5 to 10 minutes easy.', from: 'source' },
+    { text: 'Stretching is an important part of any training program.', from: 'source' },
+    { text: 'On easy and long runs, start slowly for the first few minutes. Afterwards, walk for 5 minutes and stretch.', from: 'ours' },
+    { text: 'Before the 5K test and the race, jog easy for 10 to 15 minutes and run a few short, faster strides.', from: 'ours' },
+  ],
+  shortOnTime: [
+    { text: 'On easy days, cover the distance suggested, or about that distance. Do not worry about how fast.', from: 'source' },
+    { text: 'Strength and stretching workouts can go on whatever day suits you.', from: 'source' },
+    { text: 'If you must cut, shorten an easy run. Keep the 400 m repeats, the tempo runs, the long run, the test and the race whole.', from: 'ours' },
+    { text: 'Keep the warm-up before the 400 m repeats: they are run hard.', from: 'ours' },
+    { text: 'Rough day is 15 easy minutes of running, and the planned run stays next.', from: 'app' },
+  ],
   kit: [],
   description:
     'An 8-week plan for a faster 5K, after Couch to 5K. Five runs a week: easy runs, 400 m repeats and tempo runs on alternate weeks, a fast or easy run on the weekend and a long run. A 5K test ends week 4 and the 5K race ends week 8.',

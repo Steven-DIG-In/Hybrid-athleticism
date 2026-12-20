@@ -1,4 +1,5 @@
 import type { ProgramDefinition, SessionDef } from '../../format'
+import { FIXTURE_FACTS } from './facts'
 
 const pieces = (key: string, week: number, n: number, seconds: number): SessionDef => ({
   key,
@@ -34,7 +35,7 @@ export const timedRowerProgram: ProgramDefinition = {
   goals: ['endurance'],
   coreDaysPerWeek: 2,
   maxDaysPerWeek: 3,
-  typicalMinutes: 40,
+  ...FIXTURE_FACTS,
   kit: ['rower'],
   description: 'Two weeks of timed pieces with a 2000 m test at each end.',
   spacing: 'Rest a day between sessions.',
