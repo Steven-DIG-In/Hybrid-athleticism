@@ -68,8 +68,10 @@ export async function fetchWindow(
   end: string,
   fetchFn: typeof fetch,
 ): Promise<{ endpoints: Endpoints; activities: unknown[] }> {
-  const get = async (step: string, path: string): Promise<unknown> => {
+  // Garmin answers 204 when a range holds no readings (seen live for HRV): that is an empty answer, not a failure.
+  const get = async (step: string, path: string, empty: unknown): Promise<unknown> => {
     const res = await send(step, fetchFn, `${BASE}${path}`, { headers: { Authorization: `Bearer ${token}` } })
+    if (res.status === 204) return empty
     if (res.status !== 200) throw new GarminHttpError(step, res.status)
     try {
       return await res.json()
@@ -81,10 +83,10 @@ export async function fetchWindow(
   const parts: Record<keyof Endpoints, unknown[]> = { summaries: [], sleep: [], hrv: [], stress: [] }
   for (const r of ranges(start, end)) {
     const q = `startDate=${r.start}&endDate=${r.end}`
-    parts.summaries.push(await get('summaries', `/usersummary-service/v2/dailysummaries?${q}`))
-    parts.sleep.push(await get('sleep', `/sleep-service/sleep/dailySleepSummariesByDate?${q}`))
-    parts.hrv.push(await get('hrv', `/hrv-service/hrv/daily/${r.start}/${r.end}`))
-    parts.stress.push(await get('stress', `/usersummary-service/stats/stress/daily/${r.start}/${r.end}`))
+    parts.summaries.push(await get('summaries', `/usersummary-service/v2/dailysummaries?${q}`, { data: [] }))
+    parts.sleep.push(await get('sleep', `/sleep-service/sleep/dailySleepSummariesByDate?${q}`, []))
+    parts.hrv.push(await get('hrv', `/hrv-service/hrv/daily/${r.start}/${r.end}`, { hrvSummaries: [] }))
+    parts.stress.push(await get('stress', `/usersummary-service/stats/stress/daily/${r.start}/${r.end}`, []))
   }
 
   const activities: unknown[] = []
@@ -92,6 +94,7 @@ export async function fetchWindow(
     const page = await get(
       'activities',
       `/activitylist-service/activities/search/activities?start=${offset}&limit=${PAGE}&startDate=${start}&endDate=${end}`,
+      [],
     )
     // A page that is not a list fails the whole run; only a single bad activity is skipped later.
     if (!Array.isArray(page)) throw new GarminShapeError('activities')

@@ -67,6 +67,12 @@ function router(opts: { activityPages?: unknown[][]; failOn?: [string, number] }
 }
 
 describe('fetchWindow', () => {
+  it('takes a 204 (no readings for that range) as an empty answer, not a failure', async () => {
+    const noContent = (async () => new Response(null, { status: 204 })) as unknown as typeof fetch
+    const out = await fetchWindow('t', '2026-12-01', '2026-12-10', noContent)
+    expect(out.endpoints).toEqual({ summaries: { data: [] }, sleep: [], hrv: { hrvSummaries: [] }, stress: [] })
+    expect(out.activities).toEqual([])
+  })
   it('cuts a 10-day window into two ranges per daily endpoint and concatenates them', async () => {
     const { fn, urls } = router()
     const { endpoints } = await fetchWindow('t', '2026-12-01', '2026-12-10', fn)
