@@ -440,6 +440,9 @@ export type Prescription = {
   items: PrescribedItem[]
 }
 
+/** Whether a session is a test or a race: the one kind that a stopped result leaves next, and that cannot end a program. */
+export const isTestSession = (rx: Prescription): boolean => rx.items.some((i) => i.kind === 'test')
+
 export type SessionResult =
   | { kind: 'lifting'; tops: Record<string, { reps: number; weight: number } | null> }
   | { kind: 'intervals'; avgPace: number | null; finished: boolean }

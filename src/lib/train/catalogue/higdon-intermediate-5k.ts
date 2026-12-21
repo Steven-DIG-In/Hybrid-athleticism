@@ -134,7 +134,7 @@ export const higdonIntermediate5k: ProgramDefinition = {
   gaps: [
     'Entry level from the source: you have raced a 5K and run 3 to 4 days and 15 to 20 miles a week.',
     'The source rests on Monday and Friday, and on the Saturday of weeks 4 and 8. Here the test and the race wait at least two clear days after the run before them; otherwise the runs take your picked days in order.',
-    'A run marked not finished stays next. An unfinished test or race does not end the program.',
+    'A run you stop early still counts and the plan moves on. A test or race you stop stays next, and an unfinished race does not end the program.',
     'A target 5K time, if you give one, only turns "race pace for the 5K" into a number on the 400 m repeats. Every other run is by feel, as the source sets it.',
     "Distances come from the source's kilometre version.",
     'The source has no rule for missed runs or time away; nothing changes.',

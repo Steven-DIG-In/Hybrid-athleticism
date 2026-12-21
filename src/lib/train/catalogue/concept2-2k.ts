@@ -104,7 +104,7 @@ export const concept2TwoK12: ProgramDefinition = {
     'The "intermediate" tag is ours; the source names no level.',
     'The source gives no first pace. The first time at an interval workout you aim at your latest 2,000 m test pace. A steady row has no target the first time; your average sets it.',
     'All steady rows share one target, whatever their distance.',
-    'A session marked not finished stays next and keeps its target. The source has no rule for missed or unfinished sessions.',
+    'A session you stop early still counts: the plan moves on and its target stays. A 2,000 m test you stop stays next.',
     "Day 4 belongs to its week: it is offered once that week's day 1 is done (week 1's from the start) until the next week's day 1 is done, and on a fourth picked day. It never moves the plan, but its average sets your steady target. The last week's day 4 is offered only before the last session.",
     "Weeks 9 to 12 are weeks 5 to 8 again, written out. Finishing week 12's test finishes the program.",
     'The source gives no rule for time away; nothing changes.',

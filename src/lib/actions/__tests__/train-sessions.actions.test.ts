@@ -1201,6 +1201,36 @@ describe('a program that ends', () => {
         expect(find('program_enrolments', 'e3').state.finished).toBe(true)
     })
 
+    const runEnrolment = (key: string, def: ProgramDefinition, cursor: number) => enrolment({
+        id: 'e4', program_key: key, domain: 'run',
+        state: { ...start(def, { bests: {}, rowed: [] }), cursor, lastSessionOn: '2026-12-10' },
+    })
+
+    it('a stopped last run of a plan can be corrected to stopped: only a stopped test or race stays unfinished', async () => {
+        const couch = getProgram('nhs-couch-to-5k') as ProgramDefinition
+        setup({ program_enrolments: [runEnrolment('nhs-couch-to-5k', couch, 26)] })
+        const id = await begin({ enrolmentId: 'e4', sessionKey: 'w9-r3' })
+        const walk = { kind: 'row', avgPace: null, finished: true, minutes: 30, meters: null, avgHr: null, rpe: null }
+        ok(await finishTrainSession(id, walk as any, MON))
+        expect(find('program_enrolments', 'e4')).toMatchObject({ status: 'finished' })
+        ok(await correctTrainSession(id, { ...walk, finished: false } as any, []))
+        expect(find('program_enrolments', 'e4')).toMatchObject({ status: 'finished' })
+        expect(session(id).outcome.finished).toBe(false)
+    })
+
+    it('a final race still cannot be corrected to stopped', async () => {
+        const higdon = getProgram('higdon-intermediate-5k') as ProgramDefinition
+        setup({ program_enrolments: [runEnrolment('higdon-intermediate-5k', higdon, higdon.sessions.length - 1)] })
+        const key = higdon.sessions[higdon.sessions.length - 1].key
+        const id = await begin({ enrolmentId: 'e4', sessionKey: key })
+        const race = { kind: 'row', avgPace: null, finished: true, minutes: 25, seconds: 1500, meters: null, avgHr: null, rpe: null }
+        ok(await finishTrainSession(id, race as any, MON))
+        expect(find('program_enrolments', 'e4')).toMatchObject({ status: 'finished' })
+        expect(await correctTrainSession(id, { ...race, finished: false } as any, [])).toEqual(
+            error('This session finished the program, so it stays finished.'),
+        )
+    })
+
     it('an ordinary finished session does not end the program', async () => {
         setup()
         const id = await finishedA()

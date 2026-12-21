@@ -18,7 +18,7 @@ import type { Json } from '@/lib/types/database.types'
 import { programShortName } from '@/components/train/program-text'
 import { getProgram, liftNames } from '@/lib/train/catalogue'
 import { isRealDate } from '@/lib/train/dates'
-import { guidanceOf, programStateSchema, type Prescription } from '@/lib/train/format'
+import { guidanceOf, isTestSession, programStateSchema, type Prescription } from '@/lib/train/format'
 import { roundToLoadable } from '@/lib/train/loading'
 import { nextSessionKey, optionalNow, prescribe } from '@/lib/train/runner'
 import { applyTimeOff, dropOffers, restartOffer } from '@/lib/train/time-off'
@@ -440,7 +440,7 @@ export async function correctTrainSession(
         }
         if (!(await isCorrectable(ctx, session))) return dbFail('session not correctable')
         // The database refuses it too. This says so before anything is written.
-        if (input.kind === 'row' && !input.finished && session.enrolment.status === 'finished') return fail(STAYS_FINISHED)
+        if (input.kind === 'row' && !input.finished && session.enrolment.status === 'finished' && isTestSession(session.rx)) return fail(STAYS_FINISHED)
 
         const before = inPlanOrder(session.rx, workout.exercise_sets)
         const merged = before.map(s => {

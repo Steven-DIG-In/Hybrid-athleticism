@@ -9,7 +9,7 @@ import { getProgram } from '@/lib/train/catalogue'
 import { sessionLines } from '@/lib/garmin/text'
 import { metres } from '@/lib/train/numbers'
 import { addDays, mondayOf } from '@/lib/train/dates'
-import { domainSchema, programStateSchema, type Domain, type Prescription, type ProgramDefinition } from '@/lib/train/format'
+import { domainSchema, isTestSession, programStateSchema, type Domain, type Prescription, type ProgramDefinition } from '@/lib/train/format'
 import { formatPace } from '@/lib/train/runner-rower'
 import { planSessions } from '@/lib/train/schedule'
 import { hasOpenSession, loadEnrolment, type Ctx, type EnrolmentRow, type StoredMove } from './train-db.helpers'
@@ -233,8 +233,8 @@ type FinishedRow = { date: string; enrolmentId: string; sessionKey: string; work
  */
 export function completedFrom(outcome: unknown, prescription: unknown): boolean {
     if ((outcome as { finished?: unknown } | null)?.finished !== false) return true
-    const items = (prescription as { items?: unknown } | null)?.items
-    return !(Array.isArray(items) && items.some(i => (i as { kind?: unknown } | null)?.kind === 'test'))
+    const rx = prescription as Prescription | null
+    return !(Array.isArray(rx?.items) && isTestSession(rx as Prescription))
 }
 
 /** The sessions finished since the Monday 8 weeks ago, by the day they were done. */

@@ -142,7 +142,7 @@ export type CalendarSession = {
     label: string
     /** The workout to open, when it is logged. */
     doneId: string | null
-    /** Set when it was logged as not finished: it links to its page, but has no tick. */
+    /** Set when a test or race was stopped: it links to its page, but has no tick. */
     notFinished?: true
     /** The session in the plan, when it is still to do. Only these can be moved. */
     planned: TrainPlanItem | null

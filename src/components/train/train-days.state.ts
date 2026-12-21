@@ -15,7 +15,7 @@ export const DAYS_HASH = '#days'
 
 type Home = Pick<TrainHome, 'programs' | 'plan' | 'finished' | 'daysKnown'>
 
-/** `notFinished`: logged with "Finished? No", and nothing completed of this kind that day. */
+/** `notFinished`: a test or race logged as stopped, and nothing completed of this kind that day. */
 type StripItem = { domain: Domain; text: string; done: boolean; notFinished?: true }
 export type StripDay = { label: string; isToday: boolean; items: StripItem[] }
 
@@ -31,7 +31,7 @@ export function weekStrip(home: Home, today: string): StripDay[] {
             const isHere = (s: { date: string; domain: Domain }) => s.date === date && s.domain === domain
             const here = home.finished.filter(isHere)
             const done = here.some(s => s.completed)
-            // Logged as not finished is not done: it shows as not finished, and the plan still shows what is next.
+            // A stopped test or race is not done: it shows as not finished, and the plan still shows what is next.
             const notFinished = !done && here.length > 0
             if (!done && !notFinished && !home.plan.some(isHere)) return []
             return [{ domain, text: DOMAIN_SHORT[domain], done, ...(notFinished ? { notFinished: true as const } : {}) }]

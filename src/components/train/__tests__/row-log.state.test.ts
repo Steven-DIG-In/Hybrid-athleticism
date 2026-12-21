@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import type { ProgramDefinition } from '@/lib/train/format'
 import { prescribe, start } from '@/lib/train/runner'
 import { outcomeFrom, rowInputFrom, type RowInput } from '@/lib/actions/train-sessions.helpers'
-import { buildRowInput, chooseFinished, correctHint, effectiveMetres, FINISHED_NO, finishedLabel, finishedQuestion, finishedYes, metresAsked, firstWrongRowField, isRun, paceSentence, rowKind, initialRowFields, rowLogLines, shownMinutes, workedOutPace, type RowFields } from '../row-log.state'
+import { buildRowInput, chooseFinished, correctHint, effectiveMetres, FINISHED_NO, finishedLabel, finishedWords, metresAsked, firstWrongRowField, isRun, paceSentence, rowKind, initialRowFields, rowLogLines, shownMinutes, workedOutPace, type RowFields } from '../row-log.state'
 import { higdonIntermediate5k } from '@/lib/train/catalogue/higdon-intermediate-5k'
 import { getProgram } from '@/lib/train/catalogue'
 import { runWalkProgram } from '@/lib/train/__tests__/fixtures/run-walk-program'
@@ -389,20 +389,26 @@ describe('the finished question', () => {
 
     it('asks about the reps by number', () => {
         const n = (intervals.items.find(i => i.kind === 'intervals') as { reps: unknown[] }).reps.length
-        expect(finishedQuestion(intervals)).toBe(`Did you row all ${n} reps?`)
-        expect(finishedYes(intervals)).toBe(`Yes, all ${n}`)
+        expect(finishedWords(intervals).question).toBe(`Did you row all ${n} reps?`)
+        expect(finishedWords(intervals).yes).toBe(`Yes, all ${n}`)
     })
     it('asks about timed pieces, a session, a piece, a run and a test', () => {
-        expect([finishedQuestion(timed), finishedYes(timed)]).toEqual(['Did you finish every piece?', 'Yes, every piece'])
-        expect([finishedQuestion(walk), finishedYes(walk)]).toEqual(['Did you finish the whole session?', 'Yes, the whole session'])
-        expect([finishedQuestion(byDistance), finishedYes(byDistance)]).toEqual(['Did you finish the whole run?', 'Yes, the whole run'])
-        expect([finishedQuestion(test), finishedYes(test)]).toEqual(['Did you finish the 2,000 m test?', 'Yes'])
+        expect([finishedWords(timed).question, finishedWords(timed).yes]).toEqual(['Did you finish every piece?', 'Yes, every piece'])
+        expect([finishedWords(walk).question, finishedWords(walk).yes]).toEqual(['Did you finish the whole session?', 'Yes, the whole session'])
+        expect([finishedWords(byDistance).question, finishedWords(byDistance).yes]).toEqual(['Did you finish the whole run?', 'Yes, the whole run'])
+        expect([finishedWords(test).question, finishedWords(test).yes]).toEqual(['Did you finish the 2,000 m test?', 'Yes'])
     })
     it('names a run test or race by its distance in km', () => {
         const higdon = getProgram('higdon-intermediate-5k')!
         const race = prescribe(higdon, start(higdon, { bests: {}, rowed: [] }), { sessionKey: 'w8-race', variant: 'full', loading })
-        expect([finishedQuestion(race), finishedYes(race)]).toEqual(['Did you finish the 5 km race?', 'Yes'])
-        expect(finishedQuestion(runRx('w3-test'))).toBe('Did you finish the 5 km test?')
+        expect([finishedWords(race).question, finishedWords(race).yes]).toEqual(['Did you finish the 5 km race?', 'Yes'])
+        expect(finishedWords(runRx('w3-test')).question).toBe('Did you finish the 5 km test?')
+    })
+    it('several run pieces (Higdon speed) are every piece, asked and logged the same way', () => {
+        const higdon = getProgram('higdon-intermediate-5k')!
+        const speed = prescribe(higdon, start(higdon, { bests: {}, rowed: [] }), { sessionKey: 'w1-speed', variant: 'full', loading })
+        expect(finishedWords(speed)).toMatchObject({ question: 'Did you finish every piece?', yes: 'Yes, every piece' })
+        expect(finishedLabel(speed)).toBe('Finished every piece')
     })
     it('has one fixed way to say no', () => expect(FINISHED_NO).toBe('No, I stopped early'))
     it('says stopped early in the log', () => {

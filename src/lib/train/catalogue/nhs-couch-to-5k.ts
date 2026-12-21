@@ -86,7 +86,7 @@ export const nhsCouchTo5k: ProgramDefinition = {
     'If you need to, repeat any run or week.',
   ],
   gaps: [
-    'A run marked not finished stays next, so you do it again. The source lets you repeat any run.',
+    'A run you stop early still counts and the plan moves on. To do a week again, use Repeat week.',
     '"Repeat week" goes back to the first run of the week you are in, or of the week you just finished.',
     'The plan sets no pace or distance. Log the distance if you want it.',
     'The source has no rule for time away: the plan carries on where you left it.',

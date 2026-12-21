@@ -111,6 +111,6 @@ describe('NHS Couch to 5K', () => {
   it('has its rules and the rules we added', () => {
     expect(def.rules).toHaveLength(4)
     expect(def.gaps).toHaveLength(4)
-    expect(def.gaps[0]).toBe('A run marked not finished stays next, so you do it again. The source lets you repeat any run.')
+    expect(def.gaps[0]).toBe('A run you stop early still counts and the plan moves on. To do a week again, use Repeat week.')
   })
 })

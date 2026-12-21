@@ -7,7 +7,7 @@ import {
     ROW_CHECKS,
     type RowInput,
 } from '@/lib/actions/train-sessions.helpers'
-import type { Prescription } from '@/lib/train/format'
+import { isTestSession, type Prescription } from '@/lib/train/format'
 import { clock, metres, num, round2, runDistance } from '@/lib/train/numbers'
 import { formatPace } from '@/lib/train/runner-rower'
 import { METRES_ERROR, parseDecimal, parseMeters, parseTime } from './start-form.state'
@@ -52,7 +52,7 @@ export function rowKind(rx: Prescription): 'intervals' | 'timed' | 'piece' | 'di
     if (rx.items.some(i => i.kind === 'run-walk')) return 'timed'
     const pieces = rx.items.find(i => i.kind === 'pieces')
     if (pieces?.kind === 'pieces') return pieces.pieces.length > 1 ? 'timed' : 'piece'
-    return rx.items.some(i => i.kind === 'test') ? 'piece' : 'easy'
+    return isTestSession(rx) ? 'piece' : 'easy'
 }
 
 /** The one piece, or the test, of a `piece` row: what is set, and whether it was rowed. */
@@ -87,17 +87,6 @@ export function effectiveMetres(rx: Prescription, f: RowFields): number | null {
     return f.finished ? piece.meters : null
 }
 
-/** The label of the "finished" switch. */
-export function finishedLabel(rx: Prescription): string {
-    const kind = rowKind(rx)
-    if (kind === 'piece') {
-        const piece = singlePiece(rx)
-        return piece.isTest ? `Finished the ${piece.label}` : piece.rows ? 'Finished the whole piece' : 'Finished the whole run'
-    }
-    if (kind === 'timed') return rx.items.some(i => i.kind === 'run-walk') ? 'Finished the whole session' : 'Finished every piece'
-    return 'Finished every rep'
-}
-
 export const FINISHED_NO = 'No, I stopped early'
 
 /** The reps of the session's intervals, or null when it has none. */
@@ -114,44 +103,55 @@ function namedTest(rx: Prescription): string {
     return `the ${isRun(rx) ? runDistance(piece.meters) : metres(piece.meters)} ${name}`
 }
 
-/** What he is asked, and the answer that says yes, for each kind of session. */
-function finishedWords(rx: Prescription): { question: string; yes: string } {
+/** What "finished" means for each kind of session: one phrase drives the question, the yes and the log line. */
+const WHAT = {
+    rep: 'every rep',
+    session: 'the whole session',
+    pieces: 'every piece',
+    piece: 'the whole piece',
+    run: 'the whole run',
+} as const
+
+type Words = {
+    question: string
+    yes: string
+    /** The past-tense line in the log. */
+    log: string
+    /** Whether he rowed it: the correction hint says "Rowed them all?" for these. */
+    rows: boolean
+}
+
+const words = (what: string, rows: boolean): Words => ({ question: `Did you finish ${what}?`, yes: `Yes, ${what}`, log: `Finished ${what}`, rows })
+
+/** The wording for a session: question, yes, log line, and whether it was rowed. Run/walk is "the whole session"; several pieces, "every piece". */
+export function finishedWords(rx: Prescription): Words {
     const kind = rowKind(rx)
     if (kind === 'intervals') {
         const n = repCount(rx)
-        if (n !== null) return { question: `Did you row all ${n} reps?`, yes: `Yes, all ${n}` }
-        return { question: 'Did you finish every rep?', yes: 'Yes, every rep' }
+        const base = words(WHAT.rep, true)
+        return n === null ? base : { ...base, question: `Did you row all ${n} reps?`, yes: `Yes, all ${n}` }
     }
     if (kind === 'timed') {
-        return isRun(rx)
-            ? { question: 'Did you finish the whole session?', yes: 'Yes, the whole session' }
-            : { question: 'Did you finish every piece?', yes: 'Yes, every piece' }
+        return rx.items.some(i => i.kind === 'run-walk') ? words(WHAT.session, false) : words(WHAT.pieces, !isRun(rx))
     }
     if (kind === 'piece') {
         const piece = singlePiece(rx)
-        if (piece.isTest) return { question: `Did you finish ${namedTest(rx)}?`, yes: 'Yes' }
-        return piece.rows
-            ? { question: 'Did you finish the whole piece?', yes: 'Yes, the whole piece' }
-            : { question: 'Did you finish the whole run?', yes: 'Yes, the whole run' }
+        if (piece.isTest) return { question: `Did you finish ${namedTest(rx)}?`, yes: 'Yes', log: `Finished the ${piece.label}`, rows: false }
+        return piece.rows ? words(WHAT.piece, true) : words(WHAT.run, false)
     }
-    return { question: 'Did you finish every rep?', yes: 'Yes, every rep' }
+    return words(WHAT.rep, true)
 }
 
-/** The question above the two answers. */
-export const finishedQuestion = (rx: Prescription): string => finishedWords(rx).question
+/** The label of the "finished" switch, in the words of the question. */
+export const finishedLabel = (rx: Prescription): string => finishedWords(rx).log
 
-/** The answer that says yes, in the words of the question. */
-export const finishedYes = (rx: Prescription): string => finishedWords(rx).yes
-
-/** Sets the answer to the one he tapped. Never flips: tapping the chosen answer keeps it. */
+/** Sets the answer to the one he tapped; tapping the chosen answer keeps it. */
 export const chooseFinished = (f: RowFields, finished: boolean): RowFields => ({ ...f, finished })
 
 /** What to tell him on a stopped session, so a wrong tap is easy to undo. Null when he finished. */
 export function correctHint(rx: Prescription, row: RowInput): string | null {
     if (row.finished) return null
-    const kind = rowKind(rx)
-    const rows = kind === 'intervals' || (kind === 'timed' && !isRun(rx))
-    return rows ? 'Rowed them all? Tap Correct to change it.' : 'Finished it? Tap Correct to change it.'
+    return finishedWords(rx).rows ? 'Rowed them all? Tap Correct to change it.' : 'Finished it? Tap Correct to change it.'
 }
 
 /** 450 -> "7:30.0"; from an hour on "1:02:30.0". */

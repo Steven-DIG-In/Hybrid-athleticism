@@ -127,7 +127,7 @@ describe('Hal Higdon Intermediate 5K', () => {
     expect(def.rules).toHaveLength(7)
     expect(def.rules[0]).toBe('When the schedule says run, run at an easy pace: you should be able to talk.')
     expect(def.gaps).toHaveLength(6)
-    expect(def.gaps[2]).toBe('A run marked not finished stays next. An unfinished test or race does not end the program.')
+    expect(def.gaps[2]).toBe('A run you stop early still counts and the plan moves on. A test or race you stop stays next, and an unfinished race does not end the program.')
   })
 
   it('runs from the first run to the finish', () => {

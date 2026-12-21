@@ -11,8 +11,7 @@ import {
     buildRowInput,
     chooseFinished,
     FINISHED_NO,
-    finishedQuestion,
-    finishedYes,
+    finishedWords,
     firstWrongRowField,
     initialRowFields,
     isRun,
@@ -46,7 +45,7 @@ export function RowForm({
     busyLabel: string
     busy: boolean
     error: string | null
-    /** The last session of a program is always finished: the switch is hidden. */
+    /** The last session of a program, when it is a test or a race, is always finished: the question is hidden. */
     finishedLocked?: boolean
     onSubmit: (input: RowInput) => void
     children?: React.ReactNode
@@ -57,6 +56,7 @@ export function RowForm({
     const [tried, setTried] = useState(false)
     const [more, setMore] = useState(initial.hr !== "" || initial.effort !== "")
     const kind = rowKind(rx)
+    const finished = finishedWords(rx)
     const built = buildRowInput(rx, fields)
     const errors: RowErrors = tried && "errors" in built ? built.errors : {}
     const minutes = shownMinutes(rx, fields)
@@ -111,9 +111,9 @@ export function RowForm({
         >
             {(kind === "intervals" || kind === "timed" || kind === "piece") && !finishedLocked && (
                 <fieldset className="space-y-2">
-                    <legend className="text-sm font-inter text-neutral-100">{finishedQuestion(rx)}</legend>
+                    <legend className="text-sm font-inter text-neutral-100">{finished.question}</legend>
                     <div className="grid grid-cols-2 gap-2">
-                        {([[true, finishedYes(rx)], [false, FINISHED_NO]] as const).map(([answer, text]) => (
+                        {([[true, finished.yes], [false, FINISHED_NO]] as const).map(([answer, text]) => (
                             <Button
                                 key={String(answer)}
                                 type="button"
