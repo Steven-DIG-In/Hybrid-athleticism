@@ -100,24 +100,48 @@ export function finishedLabel(rx: Prescription): string {
 
 export const FINISHED_NO = 'No, I stopped early'
 
-/** The pieces' reps, or the number of reps of the session's intervals. */
-const repCount = (rx: Prescription): number => {
+/** The reps of the session's intervals, or null when it has none. */
+const repCount = (rx: Prescription): number | null => {
     const item = rx.items.find(i => i.kind === 'intervals')
-    return item?.kind === 'intervals' ? item.reps.length : 0
+    return item?.kind === 'intervals' && item.reps.length > 0 ? item.reps.length : null
 }
 
-/** The question above the two answers: what he is asked about the session as a whole. */
-export function finishedQuestion(rx: Prescription): string {
-    if (rowKind(rx) === 'intervals') return `Did you row all ${repCount(rx)} reps?`
-    return finishedLabel(rx).replace(/^Finished/, 'Did you finish') + '?'
+/** "the 2,000 m test", "the 5 km race": what a single piece is called, by its set distance when it has one. */
+function namedTest(rx: Prescription): string {
+    const piece = singlePiece(rx)
+    const name = piece.label
+    if (piece.meters === null) return `the ${name}`
+    return `the ${isRun(rx) ? runDistance(piece.meters) : metres(piece.meters)} ${name}`
 }
+
+/** What he is asked, and the answer that says yes, for each kind of session. */
+function finishedWords(rx: Prescription): { question: string; yes: string } {
+    const kind = rowKind(rx)
+    if (kind === 'intervals') {
+        const n = repCount(rx)
+        if (n !== null) return { question: `Did you row all ${n} reps?`, yes: `Yes, all ${n}` }
+        return { question: 'Did you finish every rep?', yes: 'Yes, every rep' }
+    }
+    if (kind === 'timed') {
+        return isRun(rx)
+            ? { question: 'Did you finish the whole session?', yes: 'Yes, the whole session' }
+            : { question: 'Did you finish every piece?', yes: 'Yes, every piece' }
+    }
+    if (kind === 'piece') {
+        const piece = singlePiece(rx)
+        if (piece.isTest) return { question: `Did you finish ${namedTest(rx)}?`, yes: 'Yes' }
+        return piece.rows
+            ? { question: 'Did you finish the whole piece?', yes: 'Yes, the whole piece' }
+            : { question: 'Did you finish the whole run?', yes: 'Yes, the whole run' }
+    }
+    return { question: 'Did you finish every rep?', yes: 'Yes, every rep' }
+}
+
+/** The question above the two answers. */
+export const finishedQuestion = (rx: Prescription): string => finishedWords(rx).question
 
 /** The answer that says yes, in the words of the question. */
-export function finishedYes(rx: Prescription): string {
-    if (rowKind(rx) === 'intervals') return `Yes, all ${repCount(rx)}`
-    const label = finishedLabel(rx)
-    return /^Finished the (test|race)$/.test(label) ? 'Yes' : `Yes, ${label.replace(/^Finished /, '')}`
-}
+export const finishedYes = (rx: Prescription): string => finishedWords(rx).yes
 
 /** Sets the answer to the one he tapped. Never flips: tapping the chosen answer keeps it. */
 export const chooseFinished = (f: RowFields, finished: boolean): RowFields => ({ ...f, finished })

@@ -25,6 +25,7 @@ export function FinishedSession({ view, onCorrected, feel }: {
     const [correcting, setCorrecting] = useState(false)
     const [today] = useState(() => localDateString())
     const lifting = isLifting(rx)
+    const hint = correctable && cardio ? correctHint(rx, cardio) : null
 
     if (correcting) {
         const Correction = lifting ? LiftingCorrection : RowCorrection
@@ -36,9 +37,7 @@ export function FinishedSession({ view, onCorrected, feel }: {
                 Done on {dayLabel(workout.completed_date ?? workout.scheduled_date, today)}.
             </p>
             <SessionResult reasons={reasons} />
-            {correctable && cardio && correctHint(rx, cardio) && (
-                <p className="text-xs font-inter text-neutral-400">{correctHint(rx, cardio)}</p>
-            )}
+            {hint && <p className="text-xs font-inter text-neutral-400">{hint}</p>}
             {lifting ? (
                 <LiftSections
                     rx={rx}

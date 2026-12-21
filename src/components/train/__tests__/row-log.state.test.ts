@@ -396,7 +396,13 @@ describe('the finished question', () => {
         expect([finishedQuestion(timed), finishedYes(timed)]).toEqual(['Did you finish every piece?', 'Yes, every piece'])
         expect([finishedQuestion(walk), finishedYes(walk)]).toEqual(['Did you finish the whole session?', 'Yes, the whole session'])
         expect([finishedQuestion(byDistance), finishedYes(byDistance)]).toEqual(['Did you finish the whole run?', 'Yes, the whole run'])
-        expect([finishedQuestion(test), finishedYes(test)]).toEqual(['Did you finish the test?', 'Yes'])
+        expect([finishedQuestion(test), finishedYes(test)]).toEqual(['Did you finish the 2,000 m test?', 'Yes'])
+    })
+    it('names a run test or race by its distance in km', () => {
+        const higdon = getProgram('higdon-intermediate-5k')!
+        const race = prescribe(higdon, start(higdon, { bests: {}, rowed: [] }), { sessionKey: 'w8-race', variant: 'full', loading })
+        expect([finishedQuestion(race), finishedYes(race)]).toEqual(['Did you finish the 5 km race?', 'Yes'])
+        expect(finishedQuestion(runRx('w3-test'))).toBe('Did you finish the 5 km test?')
     })
     it('has one fixed way to say no', () => expect(FINISHED_NO).toBe('No, I stopped early'))
     it('says stopped early in the log', () => {
