@@ -3,14 +3,16 @@
 import { useEffect, useState } from "react"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
-import { cn } from "@/lib/utils"
 import { guardUnload } from "@/components/workout/blank-session.state"
 import type { RowInput } from "@/lib/actions/train-sessions.helpers"
 import type { Prescription } from "@/lib/train/format"
 import { focusSoon } from "./focus"
 import {
     buildRowInput,
-    finishedLabel,
+    chooseFinished,
+    FINISHED_NO,
+    finishedQuestion,
+    finishedYes,
     firstWrongRowField,
     initialRowFields,
     isRun,
@@ -108,18 +110,23 @@ export function RowForm({
             className="space-y-5"
         >
             {(kind === "intervals" || kind === "timed" || kind === "piece") && !finishedLocked && (
-                <button
-                    type="button"
-                    role="switch"
-                    aria-checked={fields.finished}
-                    onClick={() => setFields(f => ({ ...f, finished: !f.finished }))}
-                    className="w-full min-h-14 px-4 flex items-center justify-between border border-[#333333] text-sm font-inter text-neutral-100"
-                >
-                    {finishedLabel(rx)}
-                    <span aria-hidden className={cn("font-space-grotesk font-bold", fields.finished ? "text-cyan-400" : "text-neutral-400")}>
-                        {fields.finished ? "Yes" : "No"}
-                    </span>
-                </button>
+                <fieldset className="space-y-2">
+                    <legend className="text-sm font-inter text-neutral-100">{finishedQuestion(rx)}</legend>
+                    <div className="grid grid-cols-2 gap-2">
+                        {([[true, finishedYes(rx)], [false, FINISHED_NO]] as const).map(([answer, text]) => (
+                            <Button
+                                key={String(answer)}
+                                type="button"
+                                aria-pressed={fields.finished === answer}
+                                variant={fields.finished === answer ? "default" : "outline"}
+                                onClick={() => setFields(f => chooseFinished(f, answer))}
+                                className="min-h-14 h-auto px-2 py-2 normal-case whitespace-normal"
+                            >
+                                {text}
+                            </Button>
+                        ))}
+                    </div>
+                </fieldset>
             )}
             {kind === "timed" && run && field("meters", "Distance in metres (optional)", { inputMode: "numeric" })}
             {(kind === "intervals" || kind === "timed") && !run && (

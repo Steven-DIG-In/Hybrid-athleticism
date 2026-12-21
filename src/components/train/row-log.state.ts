@@ -98,7 +98,37 @@ export function finishedLabel(rx: Prescription): string {
     return 'Finished every rep'
 }
 
-const notFinished = (rx: Prescription) => finishedLabel(rx).replace(/^Finished/, 'Did not finish')
+export const FINISHED_NO = 'No, I stopped early'
+
+/** The pieces' reps, or the number of reps of the session's intervals. */
+const repCount = (rx: Prescription): number => {
+    const item = rx.items.find(i => i.kind === 'intervals')
+    return item?.kind === 'intervals' ? item.reps.length : 0
+}
+
+/** The question above the two answers: what he is asked about the session as a whole. */
+export function finishedQuestion(rx: Prescription): string {
+    if (rowKind(rx) === 'intervals') return `Did you row all ${repCount(rx)} reps?`
+    return finishedLabel(rx).replace(/^Finished/, 'Did you finish') + '?'
+}
+
+/** The answer that says yes, in the words of the question. */
+export function finishedYes(rx: Prescription): string {
+    if (rowKind(rx) === 'intervals') return `Yes, all ${repCount(rx)}`
+    const label = finishedLabel(rx)
+    return /^Finished the (test|race)$/.test(label) ? 'Yes' : `Yes, ${label.replace(/^Finished /, '')}`
+}
+
+/** Sets the answer to the one he tapped. Never flips: tapping the chosen answer keeps it. */
+export const chooseFinished = (f: RowFields, finished: boolean): RowFields => ({ ...f, finished })
+
+/** What to tell him on a stopped session, so a wrong tap is easy to undo. Null when he finished. */
+export function correctHint(rx: Prescription, row: RowInput): string | null {
+    if (row.finished) return null
+    const kind = rowKind(rx)
+    const rows = kind === 'intervals' || (kind === 'timed' && !isRun(rx))
+    return rows ? 'Rowed them all? Tap Correct to change it.' : 'Finished it? Tap Correct to change it.'
+}
 
 /** 450 -> "7:30.0"; from an hour on "1:02:30.0". */
 function tenthsText(seconds: number): string {
@@ -296,6 +326,8 @@ export function buildRowInput(rx: Prescription, f: RowFields): { input: RowInput
     }
 }
 
+const STOPPED = 'Stopped early'
+
 /** A finished row in words. */
 export function rowLogLines(rx: Prescription, row: RowInput): string[] {
     const kind = rowKind(rx)
@@ -306,16 +338,16 @@ export function rowLogLines(rx: Prescription, row: RowInput): string[] {
         lines.push(`${distance(row.meters)} in ${timeText(row.minutes)}`)
         pace = ((row.minutes * 60) / row.meters) * 500
     }
-    if (kind === 'intervals') lines.push(row.finished ? 'Finished every rep' : 'Did not finish every rep')
+    if (kind === 'intervals') lines.push(row.finished ? 'Finished every rep' : STOPPED)
     const run = isRun(rx)
     let perKm: number | null = null
-    if (kind === 'timed') lines.push(row.finished ? finishedLabel(rx) : notFinished(rx))
+    if (kind === 'timed') lines.push(row.finished ? finishedLabel(rx) : STOPPED)
     if (kind === 'timed' && run && isRunWalk(rx) && row.meters) perKm = (row.minutes * 60) / (row.meters / 1000)
     if (kind === 'piece') {
         const piece = singlePiece(rx)
         const seconds = row.seconds ?? row.minutes * 60
         const meters = row.meters ?? (row.finished ? piece.meters : null)
-        lines.push(row.finished ? finishedLabel(rx) : notFinished(rx), `Time ${tenthsText(seconds)}`)
+        lines.push(row.finished ? finishedLabel(rx) : STOPPED, `Time ${tenthsText(seconds)}`)
         if (meters) {
             lines.push(distance(meters))
             if (piece.rows) pace = (seconds / meters) * 500

@@ -8,7 +8,7 @@ import { isLifting, type TrainSessionView } from "@/lib/actions/train-sessions.h
 import { LiftingCorrection } from "./LiftingCorrection"
 import { CountsMark, LiftSections } from "./LiftSections"
 import { RowCorrection } from "./RowCorrection"
-import { isRun, rowLogLines } from "./row-log.state"
+import { correctHint, isRun, rowLogLines } from "./row-log.state"
 import { SessionResult } from "./SessionResult"
 import { SESSION_QUESTION, type Feel } from "./FeelingPicker"
 import { SECTION_HEADING } from "./styles"
@@ -36,6 +36,9 @@ export function FinishedSession({ view, onCorrected, feel }: {
                 Done on {dayLabel(workout.completed_date ?? workout.scheduled_date, today)}.
             </p>
             <SessionResult reasons={reasons} />
+            {correctable && cardio && correctHint(rx, cardio) && (
+                <p className="text-xs font-inter text-neutral-400">{correctHint(rx, cardio)}</p>
+            )}
             {lifting ? (
                 <LiftSections
                     rx={rx}

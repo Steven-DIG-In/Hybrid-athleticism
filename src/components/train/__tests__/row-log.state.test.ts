@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import type { ProgramDefinition } from '@/lib/train/format'
 import { prescribe, start } from '@/lib/train/runner'
 import { outcomeFrom, rowInputFrom, type RowInput } from '@/lib/actions/train-sessions.helpers'
-import { buildRowInput, effectiveMetres, finishedLabel, metresAsked, firstWrongRowField, isRun, paceSentence, rowKind, initialRowFields, rowLogLines, shownMinutes, workedOutPace, type RowFields } from '../row-log.state'
+import { buildRowInput, chooseFinished, correctHint, effectiveMetres, FINISHED_NO, finishedLabel, finishedQuestion, finishedYes, metresAsked, firstWrongRowField, isRun, paceSentence, rowKind, initialRowFields, rowLogLines, shownMinutes, workedOutPace, type RowFields } from '../row-log.state'
 import { higdonIntermediate5k } from '@/lib/train/catalogue/higdon-intermediate-5k'
 import { getProgram } from '@/lib/train/catalogue'
 import { runWalkProgram } from '@/lib/train/__tests__/fixtures/run-walk-program'
@@ -166,7 +166,7 @@ describe('rowLogLines', () => {
             'Finished every rep', 'Average 1:57.3 per 500 m', '40.1 minutes', 'Heart rate 150', 'Effort 8 of 10',
         ])
         expect(rowLogLines(intervals, { ...none, finished: false, minutes: 20, meters: 2500 })).toEqual([
-            'Did not finish every rep', '20 minutes', '2,500 m',
+            'Stopped early', '20 minutes', '2,500 m',
         ])
         expect(rowLogLines(steady, { ...none, finished: true, minutes: 41.28, meters: 10000 })).toEqual([
             '10,000 m in 41:17', 'Average 2:03.8 per 500 m',
@@ -355,7 +355,7 @@ describe('running', () => {
         const race = prescribe(higdon, start(higdon, { bests: {}, rowed: [] }), { sessionKey: 'w8-race', variant: 'full', loading })
         expect(finishedLabel(race)).toBe('Finished the race')
         const base = { avgPace: null, avgHr: null, rpe: null }
-        expect(rowLogLines(race, { ...base, finished: false, minutes: 10, seconds: 600, meters: 2000 })[0]).toBe('Did not finish the race')
+        expect(rowLogLines(race, { ...base, finished: false, minutes: 10, seconds: 600, meters: 2000 })[0]).toBe('Stopped early')
     })
     it('writes a finished run in words, per km', () => {
         const base = { avgPace: null, avgHr: null, rpe: null }
@@ -363,7 +363,7 @@ describe('running', () => {
             'Finished the whole session', '28.5 minutes', '3.9 km', 'Average 7:18 per km',
         ])
         expect(rowLogLines(walk, { ...base, finished: false, minutes: 12, meters: null })).toEqual([
-            'Did not finish the whole session', '12 minutes',
+            'Stopped early', '12 minutes',
         ])
         expect(rowLogLines(test5k, { ...base, finished: true, minutes: 25, seconds: 1500, meters: null })).toEqual([
             'Finished the test', 'Time 25:00.0', '5 km', 'Average 5:00 per km',
@@ -371,5 +371,53 @@ describe('running', () => {
         expect(rowLogLines(byTime, { ...base, finished: true, minutes: 20, seconds: 1200, meters: null })).toEqual([
             'Finished the whole run', 'Time 20:00.0',
         ])
+    })
+})
+
+describe('the finished question', () => {
+    const c2 = getProgram('concept2-2k-12-week') as ProgramDefinition
+    const c2state = start(c2, { bests: {}, rowed: [] })
+    const at = (i: number) => prescribe(c2, { ...c2state, cursor: i }, { variant: 'full', loading })
+    const test = at(0)
+    const timed = at(1)
+    const runState = start(runWalkProgram, { bests: {}, rowed: [] })
+    const runRx = (sessionKey: string) => prescribe(runWalkProgram, runState, { sessionKey, variant: 'full', loading })
+    const walk = runRx('w1-a')
+    const byDistance = runRx('w1-easy')
+    const stopped: RowInput = { ...none, finished: false, minutes: 20 }
+    const allDone: RowInput = { ...none, finished: true, avgPace: 117.3, minutes: 40 }
+
+    it('asks about the reps by number', () => {
+        const n = (intervals.items.find(i => i.kind === 'intervals') as { reps: unknown[] }).reps.length
+        expect(finishedQuestion(intervals)).toBe(`Did you row all ${n} reps?`)
+        expect(finishedYes(intervals)).toBe(`Yes, all ${n}`)
+    })
+    it('asks about timed pieces, a session, a piece, a run and a test', () => {
+        expect([finishedQuestion(timed), finishedYes(timed)]).toEqual(['Did you finish every piece?', 'Yes, every piece'])
+        expect([finishedQuestion(walk), finishedYes(walk)]).toEqual(['Did you finish the whole session?', 'Yes, the whole session'])
+        expect([finishedQuestion(byDistance), finishedYes(byDistance)]).toEqual(['Did you finish the whole run?', 'Yes, the whole run'])
+        expect([finishedQuestion(test), finishedYes(test)]).toEqual(['Did you finish the test?', 'Yes'])
+    })
+    it('has one fixed way to say no', () => expect(FINISHED_NO).toBe('No, I stopped early'))
+    it('says stopped early in the log', () => {
+        expect(rowLogLines(intervals, stopped)).toContain('Stopped early')
+        expect(rowLogLines(test, { ...stopped, seconds: 1200 })).toContain('Stopped early')
+    })
+    it('offers Correct only when stopped', () => {
+        expect(correctHint(intervals, stopped)).toBe('Rowed them all? Tap Correct to change it.')
+        expect(correctHint(timed, stopped)).toBe('Rowed them all? Tap Correct to change it.')
+        expect(correctHint(test, stopped)).toBe('Finished it? Tap Correct to change it.')
+        expect(correctHint(walk, stopped)).toBe('Finished it? Tap Correct to change it.')
+        expect(correctHint(intervals, allDone)).toBeNull()
+    })
+    it('tapping the chosen answer keeps it', () => {
+        const start = fields(intervals)
+        expect(start.finished).toBe(true)
+        expect(chooseFinished(start, true).finished).toBe(true)
+        const no = chooseFinished(start, false)
+        expect(no.finished).toBe(false)
+        expect(chooseFinished(no, false).finished).toBe(false)
+        expect(chooseFinished(no, true).finished).toBe(true)
+        expect(chooseFinished(start, false)).toEqual({ ...start, finished: false })
     })
 })
