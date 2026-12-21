@@ -179,24 +179,20 @@ describe('rower runner: advance intervals', () => {
     const out = advance(pete(), st, rx(st), done(118.24), '2026-12-16')
     expect(out.state.paces['w1-speed']).toBe(118.2)
   })
-  it('not finished: cursor and paces unchanged, date updated', () => {
+  it('stopped early: moves on, paces unchanged, date updated', () => {
     const st = withPaces({ 'w1-speed': 118.2 })
     const out = advance(pete(), st, rx(st), done(130, false), '2026-12-17')
-    expect(out.state.cursor).toBe(0)
+    expect(out.state.cursor).toBe(1)
     expect(out.state.paces).toEqual({ 'w1-speed': 118.2 })
     expect(out.state.lastSessionOn).toBe('2026-12-17')
-    expect(out.reasons).toEqual([
-      'Not finished, so your target stays at 1:58.2 and this session is still next.',
-    ])
+    expect(out.reasons).toEqual(['Done. You stopped early, so your target stays at 1:58.2.'])
   })
-  it('not finished on a first time quotes the first target and stores nothing', () => {
+  it('stopped early on a first time moves on and stores nothing', () => {
     const st = fresh()
     const out = advance(pete(), st, rx(st), done(null, false), '2026-12-17')
     expect(out.state.paces).toEqual({})
-    expect(out.state.cursor).toBe(0)
-    expect(out.reasons).toEqual([
-      'Not finished, so your target stays at 1:59.0 and this session is still next.',
-    ])
+    expect(out.state.cursor).toBe(1)
+    expect(out.reasons).toEqual(['Done. You stopped early, so your target stays at 1:59.0.'])
   })
   it('throws when finished without a pace', () => {
     const st = fresh()
@@ -313,7 +309,7 @@ describe('rower runner: after time off', () => {
     const easy = advance(pete(), st, rx(st, undefined, 'short'), { kind: 'untimed' }, '2026-11-23').state
     expect(item(easy).why).toBe(SLOWER)
     const stopped = advance(pete(), st, rx(st), done(null, false), '2026-11-23').state
-    expect(item(stopped).why).toBe(SLOWER)
+    expect(item(stopped, 'w1-speed').why).toBe(SLOWER)
   })
   it('stops saying so for the session he has rowed, and only for that one', () => {
     const st = back()

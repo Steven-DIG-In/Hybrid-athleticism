@@ -227,21 +227,28 @@ export const dayOf = (workout: unknown) => (workout as { completed_date: string 
 
 type FinishedRow = { date: string; enrolmentId: string; sessionKey: string; workoutId: string; completed: boolean }
 
-/** Lifting and untimed results have no `finished` field, and count as completed. Only a result that says `false` is not. */
-const completedFrom = (outcome: unknown) => (outcome as { finished?: unknown } | null)?.finished !== false
+/**
+ * Whether a finished session counts as done. Stopping early is still done; only a stopped test (or race) is not,
+ * because its time is the point and it stays next. Lifting and untimed results have no `finished` field.
+ */
+export function completedFrom(outcome: unknown, prescription: unknown): boolean {
+    if ((outcome as { finished?: unknown } | null)?.finished !== false) return true
+    const items = (prescription as { items?: unknown } | null)?.items
+    return !(Array.isArray(items) && items.some(i => (i as { kind?: unknown } | null)?.kind === 'test'))
+}
 
 /** The sessions finished since the Monday 8 weeks ago, by the day they were done. */
 export async function loadFinished(ctx: Ctx, today: string): Promise<FinishedRow[]> {
     const { data, error } = await ctx.supabase
         .from('program_sessions')
-        .select('enrolment_id, session_key, workout_id, outcome, workouts!inner(completed_date)')
+        .select('enrolment_id, session_key, workout_id, outcome, prescription, workouts!inner(completed_date)')
         .eq('user_id', ctx.userId)
         .not('finished_at', 'is', null)
         .gte('workouts.completed_date', addDays(mondayOf(today), -PLAN_DAYS))
         .order('finished_at', { ascending: true })
     if (error) throw new Error(error.message)
     return (data ?? [])
-        .map(s => ({ date: dayOf(s.workouts), enrolmentId: s.enrolment_id, sessionKey: s.session_key, workoutId: s.workout_id, completed: completedFrom(s.outcome) }))
+        .map(s => ({ date: dayOf(s.workouts), enrolmentId: s.enrolment_id, sessionKey: s.session_key, workoutId: s.workout_id, completed: completedFrom(s.outcome, s.prescription) }))
         .sort((a, b) => a.date.localeCompare(b.date))
 }
 

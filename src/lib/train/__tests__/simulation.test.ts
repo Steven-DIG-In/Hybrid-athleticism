@@ -304,10 +304,9 @@ describe('rower invariants', () => {
   const pete = getProgram('pete-plan', 1)!
   const rowerCases = CASES.filter((c) => c.key === 'pete-plan')
 
-  it.each(rowerCases)('$behaviour, seed $seed: cursor moves only on a finished, full, core session', ({ behaviour, seed }) => {
+  it.each(rowerCases)('$behaviour, seed $seed: cursor moves only on a full, core session, stopped early or not', ({ behaviour, seed }) => {
     for (const e of simulate(pete, behaviour, seed)) {
-      const finished = e.result.kind === 'intervals' && e.result.finished
-      const counts = e.rx.variant === 'full' && !e.rx.optional && finished
+      const counts = e.rx.variant === 'full' && !e.rx.optional && e.result.kind === 'intervals'
       expect(e.after.cursor - e.before.cursor).toBe(counts ? 1 : 0)
       if (!counts) expect(e.after.paces).toEqual(e.before.paces)
     }

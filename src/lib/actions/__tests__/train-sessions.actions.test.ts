@@ -800,12 +800,12 @@ describe('finishTrainSession: rowing', () => {
         expect(await finishTrainSession(id, { kind: 'lifting' }, MON)).toEqual(error('That log does not match this session.'))
     })
 
-    it('marked finished without a pace is refused; not finished keeps the target and the queue', async () => {
+    it('marked finished without a pace is refused; stopped early keeps the target and moves on', async () => {
         setup()
         const id = await beginRow()
         expect(await finishTrainSession(id, rowLog({ avgPace: null }), MON)).toEqual(error('Enter your average pace.'))
         ok(await finishTrainSession(id, rowLog({ avgPace: 100, finished: false }), MON))
-        expect(find('program_enrolments', 'e2').state).toMatchObject({ cursor: 0, paces: {} })
+        expect(find('program_enrolments', 'e2').state).toMatchObject({ cursor: 1, paces: {} })
     })
 
     it.each([
@@ -1013,6 +1013,19 @@ describe('correctTrainSession', () => {
         })
         expect(fake.writes.filter(w => w.table !== 'exercise_sets')).toEqual([])
         expect(refreshed().slice(-3)).toEqual(['/train', '/data', '/dashboard'])
+    })
+
+    it('correcting stopped early to all reps moves on once', async () => {
+        setup()
+        const id = await beginRow()
+        ok(await finishTrainSession(id, rowLog({ avgPace: 130, finished: false }), MON))
+        const stoppedState = find('program_enrolments', 'e2').state
+        expect(stoppedState.cursor).toBe(session(id).state_before.cursor + 1)
+        expect(stoppedState.paces).toEqual(session(id).state_before.paces)
+        ok(await correctTrainSession(id, { kind: 'row', ...rowLog({ avgPace: 118, finished: true }) }, []))
+        const after = find('program_enrolments', 'e2').state
+        expect(after.cursor).toBe(session(id).state_before.cursor + 1)
+        expect(after.paces['w1-speed']).toBe(118)
     })
 
     it('can be corrected twice', async () => {
@@ -1429,21 +1442,23 @@ describe('getTrainHome', () => {
         ])
     })
 
-    it('says whether a finished session was completed: only a result with finished false is not', async () => {
-        const stored = (id: string, outcome: unknown) => ({
+    it('says whether a finished session was completed: only a stopped test is not', async () => {
+        const stored = (id: string, outcome: unknown, prescription: unknown = { items: [{ kind: 'intervals' }] }) => ({
             ps: {
                 id: `ps-${id}`, user_id: 'u1', enrolment_id: 'e2', workout_id: id, session_key: 'steady', variant: 'full', optional: false,
-                finished_at: `${MON}T10:00:00Z`, outcome,
+                finished_at: `${MON}T10:00:00Z`, outcome, prescription,
             },
             w: { id, user_id: 'u1', source: 'train', is_completed: true, completed_date: MON },
         })
+        const test = { items: [{ kind: 'test' }] }
         const rows = [
+            stored('test-no', { kind: 'cardio', finished: false }, test), stored('test-yes', { kind: 'cardio', finished: true }, test),
             stored('row-no', { kind: 'row', finished: false }), stored('row-yes', { kind: 'row', finished: true }),
             stored('lift', { kind: 'lifting', sets: [] }), stored('none', null),
         ]
         setup({ program_enrolments: [rowing()], program_sessions: rows.map(r => r.ps), workouts: rows.map(r => r.w) })
         const done = Object.fromEntries(ok(await getTrainHome(MON)).finished.map(f => [f.workoutId, f.completed]))
-        expect(done).toEqual({ 'row-no': false, 'row-yes': true, lift: true, none: true })
+        expect(done).toEqual({ 'test-no': false, 'test-yes': true, 'row-no': true, 'row-yes': true, lift: true, none: true })
     })
 
     it('plans every active program 8 weeks on, in date order, strength first on one day', async () => {

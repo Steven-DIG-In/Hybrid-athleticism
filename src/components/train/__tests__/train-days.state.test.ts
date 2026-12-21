@@ -25,7 +25,7 @@ type Setup = {
     days?: Partial<Record<Domain, number[]>>
     moves?: Partial<Record<Domain, SessionMove[]>>
     done?: [date: string, domain: Domain][]
-    /** Logged with "Finished? No": the session stays next. */
+    /** A stopped test: the session stays next. */
     undone?: [date: string, domain: Domain][]
     daysKnown?: boolean
 }

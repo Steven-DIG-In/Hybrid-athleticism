@@ -175,19 +175,17 @@ export function advanceCardio(
   const target = item.kind === 'pieces' ? item.targetPace : null
   const runs = item.sport === 'run'
 
-  if (!result.finished) {
-    return {
-      state: next,
-      reasons: [
-        target !== null
-          ? `Not finished, so this session is still next and your target stays at ${formatPace(target)}.`
-          : 'Not finished, so this session is still next.',
-      ],
-    }
+  // A stopped test has no time to give and stays next. Any other stopped session is done: the plan moves
+  // on, and a short session's pace is no fair target, so shapes and lastTest are left alone.
+  const stopped = !result.finished
+  if (stopped && item.kind === 'test') {
+    return { state: next, reasons: ['Not finished, so this session is still next.'] }
   }
 
   let reason: string
-  if (item.kind === 'test') {
+  if (stopped) {
+    reason = target !== null ? `Done. You stopped early, so your target stays at ${formatPace(target)}.` : 'Done. You stopped early.'
+  } else if (item.kind === 'test') {
     if (result.seconds === null || result.meters === null) throw new Error('a finished test needs a time and a distance')
     next.lastTest = { meters: result.meters, seconds: result.seconds }
     reason = runs
@@ -204,7 +202,7 @@ export function advanceCardio(
 
   if (rx.optional) {
     // A run's reason says it moves you on, which an optional session does not.
-    const said = runs && item.kind !== 'test' ? 'Done.' : reason
+    const said = runs && item.kind !== 'test' && !stopped ? 'Done.' : reason
     return { state: next, reasons: [`${said} It does not move your program.`] }
   }
 

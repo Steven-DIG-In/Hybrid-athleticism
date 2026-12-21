@@ -162,10 +162,9 @@ export function advanceRower(
 
   const target = item.targetPace
   if (!result.finished) {
-    return {
-      state: next,
-      reasons: [`Not finished, so your target stays at ${formatPace(target)} and this session is still next.`],
-    }
+    // Stopped early still counts as done: the plan moves on, and a short session's pace is no fair target.
+    next.cursor += 1
+    return { state: next, reasons: [`Done. You stopped early, so your target stays at ${formatPace(target)}.`] }
   }
   if (result.avgPace === null) throw new Error('a finished interval session needs an average pace')
 

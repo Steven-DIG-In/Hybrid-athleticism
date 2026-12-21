@@ -75,13 +75,14 @@ describe('NHS Couch to 5K', () => {
     expect(last[last.length - 1]).toBe('That was the last session of NHS Couch to 5K. Program finished.')
   })
 
-  it('an unfinished last run stays next and active', () => {
+  it('a stopped last run moves on and finishes the program', () => {
     let st: ProgramState = { ...start(def, { bests: {}, rowed: [] }), cursor: 26 }
     const rx = prescribe(def, st, { variant: 'full', loading: LOADING })
     const out = advance(def, st, rx, { kind: 'cardio', finished: false, avgPace: null, seconds: null, meters: null }, '2026-12-19')
     st = out.state
-    expect(st.finished).toBeFalsy()
-    expect(nextSessionKey(def, st)).toBe('w9-r3')
+    expect(st.cursor).toBe(27)
+    expect(st.finished).toBe(true)
+    expect(out.reasons).toEqual(['Done. You stopped early.', 'That was the last session of NHS Couch to 5K. Program finished.'])
   })
 
   it('is recommended to a beginner on the run shelf', () => {

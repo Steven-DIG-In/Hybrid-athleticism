@@ -85,13 +85,37 @@ describe('cardio runner', () => {
     })
   })
 
-  it('not finished stays next and keeps the target', () => {
+  it('stopped early moves on and keeps the target', () => {
     const st = run(fresh(), 'w1-a', rowed(110)).state
     const out = run(st, 'w1-a', notDone)
-    expect(out.state.cursor).toBe(st.cursor)
+    expect(out.state.cursor).toBe(st.cursor + 1)
     expect(out.state.shapes).toEqual(st.shapes)
-    expect(out.reasons).toEqual(['Not finished, so this session is still next and your target stays at 1:50.0.'])
-    expect(run(fresh(), 'w1-a', notDone).reasons).toEqual(['Not finished, so this session is still next.'])
+    expect(out.reasons).toEqual(['Done. You stopped early, so your target stays at 1:50.0.'])
+    expect(run(fresh(), 'w1-a', notDone).reasons).toEqual(['Done. You stopped early.'])
+  })
+
+  it('a stopped test stays next and records nothing', () => {
+    const out = run(fresh(), 'w1-test', notDone)
+    expect(out.state.cursor).toBe(0)
+    expect(out.state.lastTest).toBeUndefined()
+    expect(out.reasons).toEqual(['Not finished, so this session is still next.'])
+  })
+
+  it('stopped early on the last session finishes the program', () => {
+    const last = { ...def, sessions: [def.sessions[0], def.sessions[1]] }
+    const st = { ...start(last, { bests: {}, rowed: [] }), cursor: 1 }
+    const out = advance(last, st, prescribe(last, st, { variant: 'full', loading: LOADING }), notDone, '2026-12-19')
+    expect(out.state.cursor).toBe(2)
+    expect(out.state.finished).toBe(true)
+    expect(out.reasons).toEqual(['Done. You stopped early.', `That was the last session of ${def.name}. Program finished.`])
+  })
+
+  it('a stopped optional session says it does not move the program', () => {
+    const st = run(fresh(), 'w1-steady', rowed(125, 1000, 5000)).state
+    const out = run(st, 'w1-steady', notDone)
+    expect(out.state.cursor).toBe(0)
+    expect(out.reasons).toEqual(['Done. You stopped early, so your target stays at 2:05.0. It does not move your program.'])
+    expect(run(fresh(), 'w1-steady', notDone).reasons).toEqual(['Done. You stopped early. It does not move your program.'])
   })
 
   it('an optional steady row writes the single memory and never moves the queue', () => {
@@ -232,10 +256,10 @@ describe('run and walk programs', () => {
     expect(out.reasons).toEqual(['Done. That moves you on to the next session.'])
   })
 
-  it('an unfinished run/walk stays', () => {
+  it('a stopped run/walk moves on', () => {
     const out = rrun(rfresh(), 'w1-a', notDone)
-    expect(out.state.cursor).toBe(0)
-    expect(out.reasons).toEqual(['Not finished, so this session is still next.'])
+    expect(out.state.cursor).toBe(1)
+    expect(out.reasons).toEqual(['Done. You stopped early.'])
   })
 
   it('single and multi-piece runs carry no target, finished or not', () => {
