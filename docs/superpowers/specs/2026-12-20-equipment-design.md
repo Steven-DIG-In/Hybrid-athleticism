@@ -1,3 +1,9 @@
+---
+lifecycle: closed
+closed_as: shipped
+evidence: bfa5c21
+updated: '2026-12-21'
+---
 # Equipment: what he has, and weights he can actually load (design, 2026-12-20)
 
 **Status: shipped 2026-12-20** (plan `docs/superpowers/plans/2026-12-20-equipment.md`). After the final review, a settings save sends equipment only once it is saved or the Equipment section was touched, so a plain save never turns plate loading on.

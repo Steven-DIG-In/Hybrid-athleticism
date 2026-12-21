@@ -1,6 +1,6 @@
 # Done means done, and a clear "all reps?" question (short design, 2026-12-21)
 
-Approved by Steven 2026-12-21 ("Yes to all three"). Small change; no builder check.
+**Status: shipped 2026-12-21.** Approved by Steven 2026-12-21 ("Yes to all three"). Small change; no builder check. Final review also fixed: Correct on a stopped last session (locked only for a test or race), and the program rules text for Concept2 2k, Higdon and Couch to 5K.
 
 ## Why
 On 21 Dec he rowed the whole Pete Plan 8 x 500 m and the app saved it as not finished: the whole-width

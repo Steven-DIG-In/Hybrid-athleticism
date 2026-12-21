@@ -1,3 +1,9 @@
+---
+lifecycle: closed
+closed_as: shipped
+evidence: 735511f
+updated: '2026-12-21'
+---
 # Garmin: readiness, the week's activities, and Garmin next to sessions (design, 2026-12-20)
 
 **Status: shipped 2026-12-20** (plan `docs/superpowers/plans/2026-12-20-garmin-readiness-and-activities.md`). VO2 max is not pulled yet.

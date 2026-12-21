@@ -8,7 +8,7 @@ Personal multi-agent AI coaching platform. Single real user (Steven); the archit
 ## Commands
 
 - `npm run dev` — Next dev server on port 3001 (not 3000).
-- `npm test` — `vitest run`; suite is 2,569 passing + 1 todo (2026-12-20). `npm run test:watch` for watch mode. Tests live in `src/**/__tests__/`, mock Supabase via `vi.mock` + `vi.hoisted` — no DB access.
+- `npm test` — `vitest run`; suite is 2,586 passing + 1 todo (2026-12-21). `npm run test:watch` for watch mode. Tests live in `src/**/__tests__/`, mock Supabase via `vi.mock` + `vi.hoisted` — no DB access.
 - `npm run build` / `npm run lint` — standard Next build and eslint.
 - One-off probes live in `scripts/` (`test-engine.ts`, `introspect-db.ts`, …) — run with `npx tsx`.
 
@@ -34,6 +34,7 @@ Personal multi-agent AI coaching platform. Single real user (Steven); the archit
   - The dashboard (`ProgramsDashboard`) and the Train tab both read `getTrainHome().plan`; keep it the only source of dates. An active AI block shows below the programs (`BlockDashboard`). Design: `docs/superpowers/specs/2026-12-17-train-dashboard-design.md`.
   - **How it felt** (`train_feelings`, 032): five faces and a note per lift and per session. For looking back only; nothing in a program may read it. It saves through `/api/train/feelings`, not a Server Action, because those wait for each other and a stuck one would hold up sets and Finish.
   - A missed lift repeats. Weights are stored exactly and rounded to the loadable step only when shown.
+  - **Done means done** (2026-12-21): a row or run he stops early counts as done everywhere and the plan moves on; its target stays where it was (no pace stored). Only a stopped **test or race** stays next and records nothing (`isTestSession` in `format.ts`; `completedFrom` in `train-session-reads.helpers.ts`). The form asks "Did you row all 8 reps?" with two answers that set, never toggle. Design: `docs/superpowers/specs/2026-12-21-done-means-done-design.md`.
   - **Equipment (2026-12-20, `train_settings.equipment`, 035):** bars, plates (count; a side = count ÷ 2) and the bar for each lift, set in Train settings. With equipment saved, every barbell weight rounds to the nearest total his plates can make on that lift's bar (ties go heavier, never below the bar, capped at the heaviest load) and shows the plates a side (`src/lib/train/loading.ts`). Null equipment = the old step rounding, unchanged. A settings save sends equipment only once it is saved or the section was touched; a kit list that failed to load is never saved over. Design: `docs/superpowers/specs/2026-12-20-equipment-design.md`.
   - **Plans that end** (catalogue batch 1, 2026-12-19): a definition with `weeks` is a fixed-length plan. Its last session finishes the enrolment in the same save (`train_save_result`, migration 033); a correction may rewrite that session but never reopens the program ("This session finished the program, so it stays finished.", enforced in the action and in SQL). Weeks are places in the queue, never dates; a session marked not finished stays next.
   - **New plans keep pace memory by workout shape** (`state.shapes`, keys like `t240/r120`, `m400/rm400`, `single`; `runner-cardio.ts`), and tests/races set `lastTest`. Pete and Madcow keep their own runners unchanged; routing is by slot kind (`usesCardioSlots`).

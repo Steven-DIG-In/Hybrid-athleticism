@@ -1,3 +1,9 @@
+---
+lifecycle: closed
+closed_as: shipped
+evidence: 735511f
+updated: '2026-12-21'
+---
 # Garmin readiness, the week's activities and Garmin next to sessions — Implementation Plan
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
