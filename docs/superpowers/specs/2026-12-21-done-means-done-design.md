@@ -1,3 +1,9 @@
+---
+lifecycle: closed
+closed_as: shipped
+evidence: 7a94859
+updated: '2026-12-21'
+---
 # Done means done, and a clear "all reps?" question (short design, 2026-12-21)
 
 **Status: shipped 2026-12-21.** Approved by Steven 2026-12-21 ("Yes to all three"). Small change; no builder check. Final review also fixed: Correct on a stopped last session (locked only for a test or race), and the program rules text for Concept2 2k, Higdon and Couch to 5K.

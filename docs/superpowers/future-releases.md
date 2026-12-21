@@ -26,6 +26,16 @@ He records his workouts on Garmin. His Garmin Personal API key (read-only, offic
 2 minutes after the first logged set, with time, heart rate, calories, training load, and sets and reps by Garmin's count.
 **Shipped 2026-12-20** (readiness, the week's activities, Garmin next to finished sessions; see CLAUDE.md). Still open: pushing workouts to the watch (Garmin Training API, own project), VO2 max, and a line saying when the watch last synced (Garmin has no row for today until it does).
 
+## Benchmarks (Steven, 2026-12-21) — next sprint
+Replaces the "7:30 2k goal on the Concept2 2k plan" idea: he stays on Pete Plan v2 (it has no end; a three-week cycle
+that repeats) and wants progress measured outside any one program. Agreed shape:
+- A Benchmarks area in Train with standard tests: 2k row, 5k row, 30-minute row first; 5K run next; lift maxes later.
+- **He tests when he chooses** (his pick, 2026-12-21). The app never schedules or suggests a test: that would plan
+  across programs. The page may show "last 2k: 6 weeks ago".
+- Tests inside programs (Concept2 2k test, Higdon 5K race) count automatically, so nothing is entered twice.
+- An optional goal per benchmark (first: 2k 7:30 = 1:52.5 /500 m); shows best, latest, gap to goal, history.
+- For looking at only, like Garmin and How it felt: nothing in `src/lib/train` programs reads a benchmark.
+
 ## Rowing: results from the Concept2 Logbook, sessions into ErgZone (Steven, 2026-12-21)
 He rows live with ErgZone (and ErgData). His ask: push Pete Plan sessions into the app on the monitor, then pull the
 result back on completion. Its own sprint, after the planned order (his call, 2026-12-21).
