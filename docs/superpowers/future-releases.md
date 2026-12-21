@@ -26,6 +26,20 @@ He records his workouts on Garmin. His Garmin Personal API key (read-only, offic
 2 minutes after the first logged set, with time, heart rate, calories, training load, and sets and reps by Garmin's count.
 **Shipped 2026-12-20** (readiness, the week's activities, Garmin next to finished sessions; see CLAUDE.md). Still open: pushing workouts to the watch (Garmin Training API, own project), VO2 max, and a line saying when the watch last synced (Garmin has no row for today until it does).
 
+## Rowing: results from the Concept2 Logbook, sessions into ErgZone (Steven, 2026-12-21)
+He rows live with ErgZone (and ErgData). His ask: push Pete Plan sessions into the app on the monitor, then pull the
+result back on completion. Its own sprint, after the planned order (his call, 2026-12-21).
+- **Pull: works.** ErgData and ErgZone upload finished rows to the Concept2 Logbook; its official API reads them
+  (`results:read`; read-only apps may use production; personal long-lived token under Edit Profile > Applications;
+  webhooks `result-added`). Match the row to the day's session by time, like Garmin, and fill in the result.
+  Check in the build: whether a fetched result carries per-interval splits (Pete interval days need them).
+- **Push to ErgData: no route found.** The Logbook API records finished workouts only; ErgData keeps favourites in the
+  app. Workaround: save Pete's few session shapes as favourites once.
+- **Push to ErgZone: indirect.** ErgZone reads planned workouts from an Intervals.icu calendar (beta behind ErgZone+,
+  Feb 2026; current status unconfirmed) and sends them to the PM5. Path: our app → Intervals.icu → ErgZone → PM5.
+  Not checked: whether Intervals.icu's API lets another app add planned workouts.
+- Research: `docs/superpowers/research/2026-12-21-concept2-logbook-ergzone.md`.
+
 ## Timers and a short-on-time button (Steven, 2026-12-19)
 - A "Short on time" button next to Rough day that builds a shorter session. Changes how a session is prescribed,
   so it needs its own design.
