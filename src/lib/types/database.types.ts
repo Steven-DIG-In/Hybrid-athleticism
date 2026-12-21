@@ -1281,40 +1281,6 @@ export type Database = {
           },
         ]
       }
-      garmin_credentials: {
-        Row: {
-          connected_at: string | null
-          last_sync_at: string | null
-          last_sync_status: string | null
-          session_expires_at: string | null
-          session_token_encrypted: string | null
-          user_id: string
-          vault_secret_id_email: string | null
-          vault_secret_id_password: string | null
-        }
-        ComputedFields: never
-        Insert: {
-          connected_at?: string | null
-          last_sync_at?: string | null
-          last_sync_status?: string | null
-          session_expires_at?: string | null
-          session_token_encrypted?: string | null
-          user_id: string
-          vault_secret_id_email?: string | null
-          vault_secret_id_password?: string | null
-        }
-        Update: {
-          connected_at?: string | null
-          last_sync_at?: string | null
-          last_sync_status?: string | null
-          session_expires_at?: string | null
-          session_token_encrypted?: string | null
-          user_id?: string
-          vault_secret_id_email?: string | null
-          vault_secret_id_password?: string | null
-        }
-        Relationships: []
-      }
       garmin_daily: {
         Row: {
           active_kcal: number | null
@@ -1727,34 +1693,6 @@ export type Database = {
           structured_data?: Json | null
           title?: string
           user_id?: string
-        }
-        Relationships: []
-      }
-      mesocycle_domain_targets: {
-        Row: {
-          domain_type: Database["public"]["Enums"]["training_domain_type"]
-          id: string
-          mesocycle_id: string
-          priority: Database["public"]["Enums"]["domain_priority"]
-          target_config: Json | null
-          volume_allocation_percent: number | null
-        }
-        ComputedFields: never
-        Insert: {
-          domain_type: Database["public"]["Enums"]["training_domain_type"]
-          id?: string
-          mesocycle_id: string
-          priority: Database["public"]["Enums"]["domain_priority"]
-          target_config?: Json | null
-          volume_allocation_percent?: number | null
-        }
-        Update: {
-          domain_type?: Database["public"]["Enums"]["training_domain_type"]
-          id?: string
-          mesocycle_id?: string
-          priority?: Database["public"]["Enums"]["domain_priority"]
-          target_config?: Json | null
-          volume_allocation_percent?: number | null
         }
         Relationships: []
       }
@@ -3233,15 +3171,6 @@ export type Database = {
           isOneToOne: true
           isSetofReturn: false
         }
-      }
-      disconnect_garmin: {
-        Args: Record<PropertyKey, never>
-        Returns: undefined
-      }
-      read_secret: { Args: { secret_id: string }; Returns: string }
-      store_garmin_credentials: {
-        Args: { p_email: string; p_password: string }
-        Returns: undefined
       }
       train_enrol: {
         Args: {
