@@ -36,6 +36,14 @@ that repeats) and wants progress measured outside any one program. Agreed shape:
 - An optional goal per benchmark (first: 2k 7:30 = 1:52.5 /500 m); shows best, latest, gap to goal, history.
 - For looking at only, like Garmin and How it felt: nothing in `src/lib/train` programs reads a benchmark.
 
+## Volume and load (Steven, 2026-12-23)
+After a 12 km steady row that was harder than expected: "I would look at the performance in dashboards but it will start to be considered in my total load. Like the Garmin load dashboard. I haven't figured out yet, but it will be good to see volume and load at some point."
+- Not designed. He has not decided what the screen shows; ask him before sketching anything.
+- The data is already kept: distance, time and pace of every row and run in `cardio_logs`; Garmin training load, heart rate zones and aerobic effect on each activity in `garmin_activities` (matched to its session, including sessions logged afterwards since 2026-12-24; unmatched activities still carry their load).
+- Ideas to put to him: weekly volume by kind of training, Garmin load over time, a steady row's pace against its "no faster than" ceiling and against the last one.
+- **Trap for any load total:** every row is on Garmin twice (Concept2 monitor and watch, about a minute apart), each with a full training load (2026-12-23: 155.0 and 153.8 for one 12 km row). Count one per workout (`onePerWorkout` in `src/lib/garmin/match.ts` has the rule) or the load doubles.
+- Look-only, like Benchmarks: no program reads it.
+
 ## Rowing: results from the Concept2 Logbook, sessions into ErgZone (Steven, 2026-12-21)
 He rows live with ErgZone (and ErgData). His ask: push Pete Plan sessions into the app on the monitor, then pull the
 result back on completion. Its own sprint, after the planned order (his call, 2026-12-21).

@@ -138,6 +138,70 @@ describe('runPull — happy path', () => {
   })
 })
 
+const sessionOf = (fake: ReturnType<typeof createFakeSupabase>, id: string) =>
+  fake.rows('garmin_activities').find((a) => a.id === id)?.workout_id
+
+describe('runPull — a session logged after the workout', () => {
+  const logged = (workouts: Record<string, unknown>[] = [{ id: 'w-row', completed_date: '2026-12-19', scheduled_date: '2026-12-19' }]) =>
+    setup({
+      program_enrolments: [
+        { id: 'enr-1', program_key: 'madcow-5x5', program_version: 1 },
+        { id: 'enr-row', program_key: 'pete-plan', program_version: 2 },
+      ],
+      program_sessions: [
+        madcow(),
+        { user_id: USER, enrolment_id: 'enr-row', workout_id: 'w-row', created_at: '2026-12-19T18:00:00Z', finished_at: '2026-12-19T18:00:30Z' },
+      ],
+      workouts,
+      garmin_activities: [
+        { id: 'row', user_id: USER, garmin_id: 555, type_key: 'indoor_rowing', start_gmt: '2026-12-19T17:00:00Z', start_local: '2026-12-19T17:00:00', workout_id: null },
+      ],
+    })
+
+  it('matches the activity that started an hour before Start, by the day of the workout', async () => {
+    const { fake, run } = logged()
+    const result = await run()
+    expect(result).toMatchObject({ status: 'ok', matched: 2 })
+    expect(sessionOf(fake, 'row')).toBe('w-row')
+  })
+
+  it('of the two activities one row leaves, takes the one with a distance and never matches the other', async () => {
+    const { fake, run } = logged()
+    fake.rows('garmin_activities')[0].distance_m = 12000
+    fake.rows('garmin_activities').push({
+      id: 'watch', user_id: USER, garmin_id: 556, type_key: 'indoor_rowing', start_gmt: '2026-12-19T17:01:36Z', start_local: '2026-12-19T17:01:36', distance_m: null, workout_id: null,
+    })
+    fake.rows('program_sessions').push({
+      user_id: USER, enrolment_id: 'enr-row', workout_id: 'w-row-2', created_at: '2026-12-19T19:00:00Z', finished_at: '2026-12-19T19:00:30Z',
+    })
+    fake.rows('workouts').push({ id: 'w-row-2', completed_date: '2026-12-19', scheduled_date: '2026-12-19' })
+    await run()
+    const again = await run()
+    expect(again.matched).toBe(0)
+    expect(sessionOf(fake, 'row')).toBe('w-row')
+    expect(sessionOf(fake, 'watch')).toBeNull()
+  })
+
+  it('falls back to the planned day when no done day is stored', async () => {
+    const { fake, run } = logged([{ id: 'w-row', completed_date: null, scheduled_date: '2026-12-19' }])
+    await run()
+    expect(sessionOf(fake, 'row')).toBe('w-row')
+  })
+
+  it('leaves it alone when the workout has no day, and the run is still ok', async () => {
+    const { fake, run } = logged([])
+    const result = await run()
+    expect(result).toMatchObject({ status: 'ok', matched: 1 })
+    expect(sessionOf(fake, 'row')).toBeNull()
+  })
+
+  it('records failed/save when the workouts read fails', async () => {
+    const { fake, run } = logged()
+    fake.failNext('workouts', 'select')
+    expect(await run()).toMatchObject({ status: 'failed', failedStep: 'save' })
+  })
+})
+
 describe('runPull — save failure', () => {
   it('records failed/save and keeps the daily rows already written', async () => {
     const { fake, run } = setup()

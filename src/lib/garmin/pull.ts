@@ -154,41 +154,48 @@ async function pull(
 }
 
 async function matchWindow(supabase: SupabaseClient, userId: string, windowStart: string): Promise<number> {
+  // Read from a day before the window. An activity that took a session in the window started a lead time
+  // before it at most, or earlier on the session's own day, so the margin sees every taken session.
+  // Matched ones go to the matcher too: an activity already on a session keeps its twin from another.
+  const from = `${addDays(windowStart.slice(0, 10), -1)}T00:00:00Z`
   const acts = await supabase
     .from('garmin_activities')
-    .select('id, start_gmt, type_key')
+    .select('id, start_gmt, start_local, type_key, distance_m, workout_id')
     .eq('user_id', userId)
-    .is('workout_id', null)
-    .gte('start_gmt', windowStart)
+    .gte('start_gmt', from)
   check(acts.error)
-  const activities: MatchActivity[] = (acts.data ?? []).map((a) => ({
+  const rows = acts.data ?? []
+  if (rows.every((a) => a.workout_id != null)) return 0
+  const activities: MatchActivity[] = rows.map((a) => ({
     id: a.id,
     startGmt: a.start_gmt,
+    startLocal: a.start_local,
     typeKey: a.type_key,
+    distanceM: a.distance_m,
+    taken: a.workout_id != null,
   }))
-  if (activities.length === 0) return 0
+  const takenIds = new Set(rows.flatMap((a) => (a.workout_id ? [a.workout_id as string] : [])))
 
-  // An activity that took a session in this window started at most a lead time before it,
-  // so a day of margin before the window is enough to see every taken session.
-  const takenFrom = `${addDays(windowStart.slice(0, 10), -1)}T00:00:00Z`
-  const [taken, sess] = await Promise.all([
-    supabase.from('garmin_activities').select('workout_id').eq('user_id', userId).not('workout_id', 'is', null).gte('start_gmt', takenFrom),
-    supabase
-      .from('program_sessions')
-      .select('workout_id, enrolment_id, created_at, finished_at')
-      .eq('user_id', userId)
-      .not('finished_at', 'is', null)
-      .gte('created_at', windowStart),
-  ])
-  check(taken.error)
+  const sess = await supabase
+    .from('program_sessions')
+    .select('workout_id, enrolment_id, created_at, finished_at')
+    .eq('user_id', userId)
+    .not('finished_at', 'is', null)
+    .gte('created_at', windowStart)
   check(sess.error)
-  const takenIds = new Set((taken.data ?? []).map((r) => r.workout_id as string))
   const open = (sess.data ?? []).filter((s) => s.workout_id && !takenIds.has(s.workout_id))
   if (open.length === 0) return 0
 
   const enrolIds = [...new Set(open.map((s) => s.enrolment_id as string))]
-  const enr = await supabase.from('program_enrolments').select('id, program_key, program_version').in('id', enrolIds)
+  const [enr, days] = await Promise.all([
+    supabase.from('program_enrolments').select('id, program_key, program_version').in('id', enrolIds),
+    supabase.from('workouts').select('id, completed_date, scheduled_date').in('id', open.map((s) => s.workout_id as string)),
+  ])
   check(enr.error)
+  check(days.error)
+  // The day he says he did it: what lets a session logged after the workout find its activity.
+  const dayOf = new Map<string, string | null>()
+  for (const w of days.data ?? []) dayOf.set(w.id, w.completed_date ?? w.scheduled_date ?? null)
   const domainOf = new Map<string, MatchSession['domain']>()
   for (const e of enr.data ?? []) {
     const domain = getProgram(e.program_key, e.program_version)?.domain
@@ -197,7 +204,9 @@ async function matchWindow(supabase: SupabaseClient, userId: string, windowStart
 
   const sessions: MatchSession[] = open.flatMap((s) => {
     const domain = domainOf.get(s.enrolment_id)
-    return domain ? [{ workoutId: s.workout_id, startedAt: s.created_at, finishedAt: s.finished_at, domain }] : []
+    return domain
+      ? [{ workoutId: s.workout_id, startedAt: s.created_at, finishedAt: s.finished_at, domain, day: dayOf.get(s.workout_id) }]
+      : []
   })
 
   const matches = matchActivities(activities, sessions)
